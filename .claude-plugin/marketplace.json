@@ -1,6 +1,6 @@
 {
   "name": "agent-coordinator",
-  "description": "本題から外れた作業を別のセッションに任せるプラグイン",
+  "description": "窓口になるコーディネーターと、目的ごとに作業するスレッドを提供するプラグイン",
   "owner": {
     "name": "daidaiiro"
   },
@@ -8,7 +8,7 @@
     {
       "name": "agent-coordinator",
       "source": "./plugins/agent-coordinator",
-      "description": "本題から外れた作業を別のセッション（子）に任せ、目的を共有のタスク一覧に残す"
+      "description": "コーディネーターは窓口に徹し、作業の依頼を目的ごとにスレッドへ渡す。ローカルの Claude Code と Claude Projects で同じ決まりを使う"
     }
   ]
 }
