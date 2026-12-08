@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 判断のシナリオを、対応するエージェントとして3回ずつ実行し、返信をファイルに書く。
+# シナリオの agent が none のときは、エージェントを指定せずに実行し、Skill の呼び出しが分かるように run<番号>.jsonl に書く。
 # 使い方: tests/run_judgments.sh [出力先のディレクトリ]
-# 判定: 出力先の <シナリオ>/run<番号>.txt を、tests/judgments/<シナリオ>/grader.md の基準で読んで判定する。
+# 判定: 出力先の <シナリオ>/run<番号>.txt（agent が none のシナリオは run<番号>.jsonl）を、tests/judgments/<シナリオ>/grader.md の基準で読んで判定する。
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$root/tests/judgments-results/$(date +%Y%m%d-%H%M%S)}"
@@ -11,9 +12,15 @@ for dir in "$root"/tests/judgments/*/; do
   agent="$(cat "$dir/agent")"
   mkdir -p "$out/$name"
   for i in $(seq 1 "$runs"); do
-    claude -p --plugin-dir "$root/plugins/agent-coordinator" \
-      --agent "agent-coordinator:$agent" "$(cat "$dir/prompt.md")" \
-      > "$out/$name/run$i.txt"
+    if [ "$agent" = "none" ]; then
+      claude -p --plugin-dir "$root/plugins/agent-coordinator" \
+        "$(cat "$dir/prompt.md")" \
+        --allowedTools Skill --output-format stream-json --verbose > "$out/$name/run$i.jsonl"
+    else
+      claude -p --plugin-dir "$root/plugins/agent-coordinator" \
+        --agent "agent-coordinator:$agent" \
+        "$(cat "$dir/prompt.md")" --allowedTools Skill > "$out/$name/run$i.txt"
+    fi
   done
   echo "$name: $runs 回の返信を $out/$name に書いた。基準は $dir/grader.md"
 done

@@ -1,0 +1,33 @@
+import pathlib
+import unittest
+
+PLUGIN = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator"
+
+# 日本語1文字を約1.5トークンと数え、compact 後に付け直される上限 5,000 トークンより十分小さくするため、9000 バイト以下にする。
+MAX_BYTES = 9000
+
+
+def body(path):
+    parts = path.read_text(encoding="utf-8").split("---\n", 2)
+    return parts[2].strip()
+
+
+class SkillSizeTest(unittest.TestCase):
+    def test_skills_are_small(self):
+        skills = list(PLUGIN.glob("skills/*/SKILL.md"))
+        self.assertTrue(skills)
+        for path in skills:
+            self.assertLessEqual(len(path.read_bytes()), MAX_BYTES, path)
+
+    def test_agent_body_calls_existing_skill(self):
+        names = {p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md")}
+        agents = list(PLUGIN.glob("agents/*.md"))
+        self.assertTrue(agents)
+        for path in agents:
+            text = body(path)
+            self.assertEqual(len(text.splitlines()), 1, path)
+            self.assertTrue(any(f"Skill「agent-coordinator:{n}」" in text for n in names), path)
+
+
+if __name__ == "__main__":
+    unittest.main()
