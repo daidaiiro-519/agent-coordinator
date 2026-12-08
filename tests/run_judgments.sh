@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# 判断のシナリオを、対応するエージェントとして3回ずつ実行し、返信をファイルに書く。
+# 使い方: tests/run_judgments.sh [出力先のディレクトリ]
+# 判定: 出力先の <シナリオ>/run<番号>.txt を、tests/judgments/<シナリオ>/grader.md の基準で読んで判定する。
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+out="${1:-$root/tests/judgments-results/$(date +%Y%m%d-%H%M%S)}"
+runs=3
+for dir in "$root"/tests/judgments/*/; do
+  name="$(basename "$dir")"
+  agent="$(cat "$dir/agent")"
+  mkdir -p "$out/$name"
+  for i in $(seq 1 "$runs"); do
+    claude -p --plugin-dir "$root/plugins/agent-coordinator" \
+      --agent "agent-coordinator:$agent" "$(cat "$dir/prompt.md")" \
+      > "$out/$name/run$i.txt"
+  done
+  echo "$name: $runs 回の返信を $out/$name に書いた。基準は $dir/grader.md"
+done

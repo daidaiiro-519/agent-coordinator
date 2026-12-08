@@ -1,6 +1,6 @@
 {
   "name": "agent-coordinator",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "本題から外れた作業を別のセッション（子）に任せ、目的を共有のタスク一覧に残す",
   "author": {
     "name": "daidaiiro"
