@@ -15,7 +15,35 @@
 
 ## 使い方
 
-コーディネーターとして起動します。`CLAUDE_CODE_TASK_LIST_ID` は、プラグインからは設定できません。`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` は、タスクのツール（`TaskCreate` など）が使えないモデルに要ります。
+### リポジトリをコーディネーターの場所にする
+
+リポジトリの `.claude/settings.json` に次を置きます。そのリポジトリで `claude` を起動すると、コーディネーターとして始まります。
+
+```json
+{
+  "agent": "agent-coordinator:coordinator",
+  "env": {
+    "CLAUDE_CODE_TASK_LIST_ID": "<一覧の名前>",
+    "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"
+  },
+  "extraKnownMarketplaces": {
+    "agent-coordinator": {
+      "source": { "source": "github", "repo": "daidaiiro-519/agent-coordinator" }
+    }
+  },
+  "enabledPlugins": { "agent-coordinator@agent-coordinator": true }
+}
+```
+
+| 項目 | 役割 |
+|---|---|
+| `agent` | 起動したセッションをコーディネーターにする |
+| `env` | 共有のタスク一覧の名前を決め、タスクのツール（`TaskCreate` など）を使えるようにする |
+| `extraKnownMarketplaces`・`enabledPlugins` | このリポジトリでプラグインを使えるようにする |
+
+### コマンドで起動する
+
+設定を置かずに使うときは、次のコマンドで起動します。`CLAUDE_CODE_TASK_LIST_ID` はプラグインからは設定できないので、環境変数かリポジトリの設定で渡します。
 
 ```
 CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claude --agent agent-coordinator:coordinator
