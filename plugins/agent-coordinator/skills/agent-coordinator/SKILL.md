@@ -20,13 +20,13 @@ description: 現在のセッションの目的と関係のない依頼や作業�
 
 | 番号 | 手順 | すること |
 |---|---|---|
-| 1 | 探す | `TaskList` と `claude agents --json --all` を見る。同じ目的の未完了のタスクがあれば、その子で手順 4 へ進む |
+| 1 | 探す | 動いている作業は `TaskList` で探す。終わった子は `claude agents --json --all` の名前で探す。同じ目的の未完了のタスク、または同じ目的の名前の子があれば、その子で手順 4 へ進む |
 | 2 | 目的を残す | `TaskCreate` で、題名を `<子の名前>: <目的>` にしてタスクを作る。子の名前は小文字の英数字をハイフンでつなぐ |
-| 3 | 子を立てる | `claude --bg -n <子の名前> --settings '{"env":{"CLAUDE_CODE_TASK_LIST_ID":""}}' "<頼むこと>"` を実行する。次に `claude agents --json` から子の sessionId を読み、`TaskUpdate` でタスクの説明の末尾に `session: <sessionId>` を足す |
-| 4 | 頼む・待つ | 子が生きている（`ListAgents` に出る）ときは、`SendMessage` を子の名前あてに `notify_when_idle: true` で送る。子が止まっているときは `claude --bg --resume <sessionId> "<続きの依頼>"` を実行する。再開は必ず sessionId で行い、名前では行わない（消した子の名前は再利用でき、名前で再開すると 2 つのセッションに一致するため） |
+| 3 | 子を立てる | 子の名前が `claude agents --json --all` にまだ無いことを確かめる（同じ名前を使い回さない）。`claude --bg -n <子の名前> --settings '{"env":{"CLAUDE_CODE_TASK_LIST_ID":""}}' "<頼むこと>"` を実行する。次に `claude agents --json` から子の sessionId を読み、`TaskUpdate` でタスクの説明の末尾に `session: <sessionId>` を足す |
+| 4 | 頼む・待つ | 子が生きている（`ListAgents` に出る）ときは、`SendMessage` を子の名前あてに `notify_when_idle: true` で送る。子が止まっているときは、sessionId をタスクの説明から読む。タスクが無いとき（終わったタスクは一覧から消えることがある）は、`claude agents --json --all` で子の名前から sessionId を読む。そのうえで `claude --bg --resume <sessionId> "<続きの依頼>"` を実行する。再開は必ず sessionId で行い、名前では行わない |
 | 5 | 閉じる | 目的が果たされたら、`TaskUpdate` で status を completed にする |
 
-手順 3 で `--settings` に空の `CLAUDE_CODE_TASK_LIST_ID` を渡すのは、子自身の to-do を共有の一覧に入れないため。子は起動した shell ではなく、裏で動く Claude Code の常駐プロセスから環境変数を受け継ぐので、`env -u` では外せない。
+手順 3 で `--settings` に空の `CLAUDE_CODE_TASK_LIST_ID` を渡すのは、子自身の to-do を共有の一覧に入れないため。子は起動した shell ではなく、裏で動く Claude Code の常駐プロセスから環境変数を受け継ぐので、`env -u` では外せない。完了にしたタスクは、画面を持つセッションでは一覧から消えることがある。終わった子の記録は `claude agents --json --all` に名前と sessionId で残るので、そこで探す。
 
 ## 判断
 
