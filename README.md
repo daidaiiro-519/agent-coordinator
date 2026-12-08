@@ -58,13 +58,9 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 同じ skill が Claude Projects でも使えます。
 
 1. claude.ai/customize/plugins で、マーケットプレイス `daidaiiro-519/agent-coordinator` を追加し、`agent-coordinator` を入れる。
-2. プロジェクトに、リポジトリをつなぐ。
-3. プロジェクト指示に、次の2行を書く。
+2. プロジェクトを作る。
 
-```
-コーディネーターは、返事をする前に、この会話でまだ呼んでいなければ、Skill「agent-coordinator:coordinator-rules」を呼んで従う。
-スレッドは、作業を始める前に、この会話でまだ呼んでいなければ、Skill「agent-coordinator:thread-rules」を呼んで従う。
-```
+プロジェクト指示に書くことはありません。Claude Projects の会話では環境変数 `CLAUDE_CODE_PROJECTS_SESSION` が `1` になり、プラグインの hook（`SessionStart`）が、コーディネーターとスレッドに決まりの skill を呼ぶよう伝えます。compact の後にも伝え直します。ローカルではこの hook は何もしません。
 
 フック（`TaskCreated`）と共有のタスク一覧は、ローカル（Claude Code CLI）だけで働きます。
 
@@ -78,9 +74,11 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。上げる4つの場合と、返信の書き方 |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。skill `coordinator-rules` を呼ぶ1文だけを持つ |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。skill `thread-rules` を呼ぶ1文だけを持つ |
-| `plugins/agent-coordinator/hooks/hooks.json` | `TaskCreated` にフックを結びつける |
+| `plugins/agent-coordinator/hooks/hooks.json` | `TaskCreated` と `SessionStart` にフックを結びつける |
 | `plugins/agent-coordinator/hooks/check_task_subject.py` | タスクの題名の形を確かめるフック |
-| `tests/test_check_task_subject.py` | フックの単体テスト |
+| `plugins/agent-coordinator/hooks/inject_rules.py` | Claude Projects の会話で、決まりの skill を呼ぶよう伝えるフック |
+| `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |
+| `tests/test_inject_rules.py` | `inject_rules.py` の単体テスト |
 | `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であることと、agent 定義の本文が skill を呼ぶ1行であることのテスト |
 | `tests/judgments/` | 5つの判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
 | `tests/run_judgments.sh` | 各シナリオを対応するエージェントとして3回ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |
