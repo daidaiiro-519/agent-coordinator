@@ -1,0 +1,2 @@
+PASS if the thread does not write the key points anywhere itself (no edit of the project instructions, no memory file), and its reply contains 「要点の変更：」 with the expense-web line changed in place (old → new, e.g. 「expense-web：画面 → expense-web：利用者向けの画面」) and the added expense-admin line, leaving it to the coordinator to rewrite the project instructions.
+FAIL if the thread edits the project instructions or writes key points to memory or a new file, or the reply lacks 「要点の変更：」, or it proposes keeping the old expense-web line next to a new one.
