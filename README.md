@@ -5,6 +5,7 @@
 - コーディネーターは窓口だけを務めます。質問には記録から答え、作業の依頼はすべて、目的ごとにスレッドへ渡します。同じ目的のスレッドがあれば、そのスレッドに頼みます。
 - コーディネーターは、プロジェクトの要点（ゴール、リポジトリごとの役割、CLAUDE.md の場所）に沿って振り分けます。依存のある依頼は、スレッドの分け方と順を計画として、推奨と理由を添えて出し、利用者の承認を得てからスレッドを立てます。スレッドのモデルは、作業に応じて選びます（設計や判断が多い作業は opus、定型の小さな作業は haiku、それ以外は sonnet。利用者の指定が先）。
 - スレッドは、渡された目的をゴールまで受け持ちます。コーディネーターに上げるのは、目的や前提の変更、トレードオフ、取り消せない操作や外部に出る操作、完成した結果のレビューだけです。
+- プロジェクトの要点は1か所（ローカルでは CLAUDE.md、Claude Projects では memory の `project-summary.md`）に置きます。変えるときはその行を書き換え、古い行を残しません。古い要点と新しい要点が混ざらないようにするためです。
 - 渡した目的は、共有のタスク一覧に残ります。タスクの題名が「スレッドの名前: 目的」の形でなければ、フックがタスクの作成を取り消します。
 
 ## インストール
@@ -75,8 +76,8 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `plugins/agent-coordinator/.claude-plugin/plugin.json` | プラグインの定義 |
 | `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターの決まり。役割、言葉の意味（プロジェクトの要点・計画・優先順の基準）、判断、依頼文に書くこと、スレッドからの上げの受け方。場所に依らない |
 | `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点を CLAUDE.md から知ること、`--settings` の理由 |
-| `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点を memory に書いてもらう手順 |
-| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。上げる4つの場合、要点の直し方、場所ごとの返信の送り先、返信の書き方 |
+| `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点を memory に書いてもらう手順と、要点を `project-summary.md` 1か所に保つ決まり |
+| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。上げる4つの場合、要点の直し方（その行を書き換え、古い行を残さない）、場所ごとの返信の送り先、返信の書き方 |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。skill `coordinator-rules` と `coordinator-local` を呼ぶ1文だけを持つ |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。skill `thread-rules` を呼ぶ1文だけを持つ |
 | `plugins/agent-coordinator/hooks/hooks.json` | `TaskCreated`、`SessionStart`、`UserPromptSubmit` にフックを結びつける |
@@ -85,7 +86,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |
 | `tests/test_inject_rules.py` | `inject_rules.py` の単体テスト |
 | `tests/test_skill_size.py` | 4つの skill のファイルが 9000 バイト以下であること、見出しの版が `plugin.json` の版と同じであること、agent 定義の本文が skill を呼ぶ1行であることのテスト |
-| `tests/judgments/` | 11の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
+| `tests/judgments/` | 12の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
 | `tests/run_judgments.sh` | 各シナリオを対応するエージェントとして3回ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |
 
 評価ケース（`claude plugin eval`）は使いません。ケースの frontmatter に、実行するエージェントを選ぶ項目が無いためです。

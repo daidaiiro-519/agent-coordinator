@@ -195,7 +195,7 @@ class InjectRules(unittest.TestCase):
 
     def test_long_bodies_fall_back_to_skill_call(self):
         old = hook.MAX_CHARS
-        hook.MAX_CHARS = 1500
+        hook.MAX_CHARS = 2000
         self.addCleanup(setattr, hook, "MAX_CHARS", old)
         path = transcript(self, [invoke("coordinator-rules"), invoke(), BOUNDARY])
         code, out = run({}, event("resume", transcript_path=path))
