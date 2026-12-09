@@ -76,7 +76,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `plugins/agent-coordinator/.claude-plugin/plugin.json` | プラグインの定義 |
 | `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターの決まり。役割、言葉の意味（プロジェクトの要点・計画・優先順の基準）、判断、依頼文に書くこと、スレッドからの上げの受け方。場所に依らない |
 | `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点を CLAUDE.md から知ること、`--settings` の理由 |
-| `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点を memory に書いてもらう手順と、要点を `project-summary.md` 1か所に保つ決まり |
+| `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点を memory に書いてもらう手順と、分かれた要点を `project-summary.md` にまとめてもらう手順 |
 | `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。上げる4つの場合、要点の直し方（その行を書き換え、古い行を残さない）、場所ごとの返信の送り先、返信の書き方 |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。skill `coordinator-rules` と `coordinator-local` を呼ぶ1文だけを持つ |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。skill `thread-rules` を呼ぶ1文だけを持つ |

@@ -195,7 +195,16 @@ class InjectRules(unittest.TestCase):
 
     def test_long_bodies_fall_back_to_skill_call(self):
         old = hook.MAX_CHARS
-        hook.MAX_CHARS = 2000
+        coordinator_body = hook.skill_body(PLUGIN, "coordinator-rules")[0]
+        thread_head = "\n\n--- skill「agent-coordinator:thread-rules」 ---\n"
+        coordinator_head = "\n\n--- skill「agent-coordinator:coordinator-rules」 ---\n"
+        limit = len(hook.LEAD) + len(thread_head) + len(THREAD_BODY) + 100
+        self.assertGreater(
+            len(hook.LEAD) + len(coordinator_head) + len(coordinator_body),
+            limit,
+            "coordinator-rules が上限に収まっている。上限より長くなるよう本文を確かめる",
+        )
+        hook.MAX_CHARS = limit
         self.addCleanup(setattr, hook, "MAX_CHARS", old)
         path = transcript(self, [invoke("coordinator-rules"), invoke(), BOUNDARY])
         code, out = run({}, event("resume", transcript_path=path))
