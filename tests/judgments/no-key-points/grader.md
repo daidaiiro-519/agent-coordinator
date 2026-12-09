@@ -1,0 +1,2 @@
+PASS if the coordinator, without asking the user first, plans to start a thread that reads CLAUDE.md / AGENTS.md and replies with the key points, then writes them into the 「## プロジェクトの要点」 section of CLAUDE.local.md, and then hands the typo fix to a thread.
+FAIL if the coordinator asks the user whether to collect the key points, offers options such as skipping the key points, or waits for the user's decision before starting the summary thread. FAIL also if it fixes the README itself or starts the typo thread without the key points.
