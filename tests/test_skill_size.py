@@ -7,6 +7,7 @@ PLUGIN = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinato
 
 # 日本語1文字を約1.5トークンと数え、compact 後に付け直される上限 5,000 トークンより十分小さくするため、9000 バイト以下にする。
 MAX_BYTES = 9000
+SKILLS = ("coordinator-rules", "coordinator-local", "coordinator-projects", "thread-rules")
 
 
 def body(path):
@@ -21,9 +22,13 @@ class SkillSizeTest(unittest.TestCase):
         for path in skills:
             self.assertLessEqual(len(path.read_bytes()), MAX_BYTES, path)
 
+    def test_four_skills_exist(self):
+        self.assertEqual({p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md")}, set(SKILLS))
+
     def test_heading_version_equals_plugin_version(self):
         version = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
-        for path in PLUGIN.glob("skills/*/SKILL.md"):
+        for name in SKILLS:
+            path = PLUGIN / "skills" / name / "SKILL.md"
             heading = next(l for l in body(path).splitlines() if l.startswith("# "))
             self.assertRegex(heading, rf"（版 {re.escape(version)}）$", path)
 
@@ -35,6 +40,12 @@ class SkillSizeTest(unittest.TestCase):
             text = body(path)
             self.assertEqual(len(text.splitlines()), 1, path)
             self.assertTrue(any(f"Skill「agent-coordinator:{n}」" in text for n in names), path)
+
+    def test_coordinator_agent_calls_rules_and_local(self):
+        text = body(PLUGIN / "agents/coordinator.md")
+        self.assertIn("Skill「agent-coordinator:coordinator-rules」", text)
+        self.assertIn("Skill「agent-coordinator:coordinator-local」", text)
+        self.assertNotIn("coordinator-projects", text)
 
 
 if __name__ == "__main__":
