@@ -5,7 +5,7 @@
 - コーディネーターは窓口だけを務めます。質問には記録から答え、作業の依頼はすべて、目的ごとにスレッドへ渡します。同じ目的のスレッドがあれば、そのスレッドに頼みます。
 - コーディネーターは、プロジェクトの要点（ゴール、リポジトリごとの役割、CLAUDE.md の場所）に沿って振り分けます。依存のある依頼は、スレッドの分け方と順を計画として、推奨と理由を添えて出し、利用者の承認を得てからスレッドを立てます。スレッドのモデルは、コーディネーターが作業に応じて選び、スレッドを立てるときに渡します（設計や判断が多い作業は opus、定型の小さな作業は haiku、それ以外は sonnet。利用者の指定が先）。スレッドは自分でモデルを切り替えません。
 - スレッドは、渡された目的をゴールまで受け持ちます。コーディネーターに上げるのは、目的や前提の変更、トレードオフ、取り消せない操作や外部に出る操作、完成した結果のレビューだけです。
-- プロジェクトの要点は1か所に置きます。ローカルでは CLAUDE.md で、スレッドがその行を書き換えます。Claude Projects ではプロジェクトの指示の「## プロジェクトの要点」で、スレッドが返事に書いた変更を、コーディネーターが利用者の承認を得て書き換えます。どちらも古い行を残しません。
+- プロジェクトの要点は1か所に置きます。ローカルでは CLAUDE.md で、スレッドがその行を書き換えます。Claude Projects ではプロジェクトの指示の「## プロジェクトの要点」で、スレッドが返事に書いた変更を、コーディネーターが書き換え、書き換えた行を利用者に伝えます。どちらも古い行を残しません。
 - 渡した目的は、共有のタスク一覧に残ります。タスクの題名が「スレッドの名前: 目的」の形でなければ、フックがタスクの作成を取り消します。
 
 ## インストール
@@ -62,7 +62,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 1. claude.ai/customize/plugins で、マーケットプレイス `daidaiiro-519/agent-coordinator` を追加し、`agent-coordinator` を入れる。
 2. プロジェクトを作る。
 
-決まりを呼ばせるために、プロジェクト指示に書くことはありません。Claude Projects の会話では環境変数 `CLAUDE_CODE_PROJECTS_SESSION` が `1` になり、プラグインの hook（`SessionStart` と、まだ決まりの skill を呼んでいない会話での `UserPromptSubmit`）が、コーディネーターには `coordinator-rules` と `coordinator-projects` を、スレッドには `thread-rules` を呼ぶよう伝えます。ローカルでは、agent 定義 `coordinator.md` が `coordinator-rules` と `coordinator-local` を呼ぶよう伝えます。プロジェクトの要点は、コーディネーターが利用者の承認を得て、プロジェクトの指示の「## プロジェクトの要点」に書きます。
+決まりを呼ばせるために、プロジェクト指示に書くことはありません。Claude Projects の会話では環境変数 `CLAUDE_CODE_PROJECTS_SESSION` が `1` になり、プラグインの hook（`SessionStart` と、まだ決まりの skill を呼んでいない会話での `UserPromptSubmit`）が、コーディネーターには `coordinator-rules` と `coordinator-projects` を、スレッドには `thread-rules` を呼ぶよう伝えます。ローカルでは、agent 定義 `coordinator.md` が `coordinator-rules` と `coordinator-local` を呼ぶよう伝えます。プロジェクトの要点は、コーディネーターがプロジェクトの指示の「## プロジェクトの要点」に書きます。
 
 この hook は、`SessionStart` と `UserPromptSubmit` で、会話で呼び済みの決まりの skill（4つのうち前に呼んだものすべて）を調べます。最後の compact 以降の会話に、その skill の今の版の本文が無いとき（compact で本文が付け直されないとき、プラグインの更新で版が変わったとき）、hook が今の本文を会話に入れます。これはローカルでも Claude Projects でも働きます。skill の本文の先頭の見出しにある版は、`plugin.json` の `version` と同じです。
 
@@ -76,7 +76,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `plugins/agent-coordinator/.claude-plugin/plugin.json` | プラグインの定義 |
 | `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターの決まり。役割、言葉の意味（プロジェクトの要点・計画・優先順の基準）、判断、依頼文に書くこと、スレッドからの上げの受け方。場所に依らない |
 | `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点を CLAUDE.md から知ること、`--settings` の理由 |
-| `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、利用者の承認を得てプロジェクトの指示に書く手順 |
+| `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、プロジェクトの指示に書く手順 |
 | `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。上げる4つの場合、要点の変更の返し方、場所ごとの返信の送り先、返信の書き方 |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。skill `coordinator-rules` と `coordinator-local` を呼ぶ1文だけを持つ |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。skill `thread-rules` を呼ぶ1文だけを持つ |
