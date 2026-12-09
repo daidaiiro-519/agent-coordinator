@@ -27,7 +27,7 @@ def check(env, raw_input, stderr):
     if SUBJECT_PATTERN.match(subject):
         return 0
     print(MESSAGE, file=stderr)
-    return 2
+    return 1
 
 
 def main():
