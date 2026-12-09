@@ -22,8 +22,13 @@ class SkillSizeTest(unittest.TestCase):
         for path in skills:
             self.assertLessEqual(len(path.read_bytes()), MAX_BYTES, path)
 
-    def test_four_skills_exist(self):
-        self.assertEqual({p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md")}, set(SKILLS))
+    def test_rule_skills_and_review_setup_exist(self):
+        self.assertEqual({p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md")}, set(SKILLS) | {"review-setup"})
+
+    def test_review_setup_workflow_equals_repository_workflow(self):
+        bundled = PLUGIN / "skills/review-setup/claude-review.yml"
+        own = PLUGIN.parents[1] / ".github/workflows/claude-review.yml"
+        self.assertEqual(bundled.read_bytes(), own.read_bytes())
 
     def test_heading_version_equals_plugin_version(self):
         version = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
