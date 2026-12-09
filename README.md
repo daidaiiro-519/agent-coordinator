@@ -24,6 +24,8 @@
 /plugin install agent-coordinator@agent-coordinator
 ```
 
+この入れ方は、既定ではユーザースコープです。自分のすべてのリポジトリで、このプラグインが有効になります。1つのリポジトリでだけ使うときは、この節ではなく、下の「既存のリポジトリに入れる」の手順で入れます。
+
 ## 使い方
 
 ### 既存のリポジトリに入れる
@@ -43,7 +45,7 @@
 }
 ```
 
-2. 使う人は、clone ごとに1回、リポジトリの直下で次を実行して、プラグインを入れます。プラグインの本体は `~/.claude/plugins/cache/` に置かれ、`~/.claude/plugins/installed_plugins.json` に、このリポジトリのパスとスコープ project が記録されます。このコマンドは `.claude/settings.json` を整形し直すので、中身が変わっていなければ、その差分はコミットしません。
+2. 使う人は、clone ごとに1回、リポジトリの直下で次を実行して、プラグインを入れます。プラグインの本体は `~/.claude/plugins/cache/` に置かれ、`~/.claude/plugins/installed_plugins.json` に、このリポジトリのパスとスコープ project が記録されます。このコマンドは `.claude/settings.json` を整形し直すので、中身が変わっていなければ、その差分はコミットしません。手順 1 と 2 の振る舞いは、Claude Code 2.1.339 で確かめました。
 
 ```
 claude plugin install agent-coordinator@agent-coordinator --scope project
@@ -65,7 +67,8 @@ claude plugin install agent-coordinator@agent-coordinator --scope project
 
 | 項目 | 置き場所 | 役割 |
 |---|---|---|
-| `extraKnownMarketplaces`・`enabledPlugins` | `.claude/settings.json` | このリポジトリでプラグインを使えるようにする |
+| `extraKnownMarketplaces`・`enabledPlugins` | `.claude/settings.json` | このリポジトリでプラグインを有効にする。本体は入れない |
+| プラグインの本体とインストールの記録 | `~/.claude/plugins/cache/`・`~/.claude/plugins/installed_plugins.json` | 手順 2 のコマンドが、使う人の手元に置く |
 | `agent` | `.claude/settings.local.json` | 起動したセッションをコーディネーターにする。`settings.json` に書くと、このリポジトリで起動した全員がコーディネーターになるので、書かない |
 | `env` | `.claude/settings.local.json` | 共有のタスク一覧の名前を決め、タスクのツール（`TaskCreate` など）を使えるようにする |
 
