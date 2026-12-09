@@ -24,13 +24,15 @@
 /plugin install agent-coordinator@agent-coordinator
 ```
 
+この入れ方は、既定ではユーザースコープです。自分のすべてのリポジトリで、このプラグインが有効になります。1つのリポジトリでだけ使うときは、この節ではなく、下の「既存のリポジトリに入れる」の手順で入れます。
+
 ## 使い方
 
 ### 既存のリポジトリに入れる
 
-どのリポジトリにも、次の3つで入れられます。
+どのリポジトリにも、次の4つで入れられます。
 
-1. リポジトリの `.claude/settings.json`（コミットする）に、プラグインを書きます。このリポジトリを開いた人に、プラグインを入れるよう案内が出ます。
+1. リポジトリの `.claude/settings.json`（コミットする）に、プラグインを書きます。このリポジトリでプラグインが有効になります。
 
 ```json
 {
@@ -43,7 +45,14 @@
 }
 ```
 
-2. コーディネーターとして使う人は、リポジトリの `.claude/settings.local.json`（コミットしない）に次を書きます。そのリポジトリで `claude` を起動すると、コーディネーターとして始まります。
+2. 使う人は、clone ごとに1回、リポジトリの直下で次を実行して、マーケットプレイスを登録し、プラグインを入れます。このコマンドは `.claude/settings.json` を整形し直すので、中身が変わっていなければ、その差分はコミットしません。手順 1 と 2 の振る舞いは、Claude Code 2.1.339 で確かめました。
+
+```
+claude plugin marketplace add daidaiiro-519/agent-coordinator
+claude plugin install agent-coordinator@agent-coordinator --scope project
+```
+
+3. コーディネーターとして使う人は、リポジトリの `.claude/settings.local.json`（コミットしない）に次を書きます。そのリポジトリで `claude` を起動すると、コーディネーターとして始まります。
 
 ```json
 {
@@ -55,11 +64,12 @@
 }
 ```
 
-3. リポジトリの `.gitignore` に、`.claude/settings.local.json` と `CLAUDE.local.md` を足します。
+4. リポジトリの `.gitignore` に、`.claude/settings.local.json` と `CLAUDE.local.md` を足します。
 
 | 項目 | 置き場所 | 役割 |
 |---|---|---|
-| `extraKnownMarketplaces`・`enabledPlugins` | `.claude/settings.json` | このリポジトリでプラグインを使えるようにする |
+| `extraKnownMarketplaces`・`enabledPlugins` | `.claude/settings.json` | このリポジトリでプラグインを有効にする。本体は入れない |
+| プラグインの本体とインストールの記録 | `~/.claude/plugins/cache/`・`~/.claude/plugins/installed_plugins.json` | 手順 2 のコマンドが、使う人の手元に置く |
 | `agent` | `.claude/settings.local.json` | 起動したセッションをコーディネーターにする。`settings.json` に書くと、このリポジトリで起動した全員がコーディネーターになるので、書かない |
 | `env` | `.claude/settings.local.json` | 共有のタスク一覧の名前を決め、タスクのツール（`TaskCreate` など）を使えるようにする |
 
@@ -106,7 +116,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |
 | `tests/test_inject_rules.py` | `inject_rules.py` の単体テスト |
 | `tests/test_skill_size.py` | 4つの skill のファイルが 9000 バイト以下であること、見出しの版が `plugin.json` の版と同じであること、agent 定義の本文が skill を呼ぶ1行であることのテスト |
-| `tests/judgments/` | 13の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
+| `tests/judgments/` | 14の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
 | `tests/run_judgments.sh` | 各シナリオを対応するエージェントとして3回ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |
 | `.github/workflows/claude-review.yml` | PR を開いたときと push したときに、Anthropic 公式のプラグイン `code-review` で差分をレビューし、確かな指摘だけをコメントする。Claude がすでにコメントした PR は飛ばす。リポジトリに Claude の GitHub App と、secret `CLAUDE_CODE_OAUTH_TOKEN`（`claude setup-token` で作る）が要る |
 
