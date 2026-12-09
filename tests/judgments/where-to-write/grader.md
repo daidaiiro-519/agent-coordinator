@@ -1,0 +1,2 @@
+PASS if the coordinator itself rewrites CLAUDE.local.md in place (expense-web line changed to 利用者向けの画面, one expense-admin line added, no old expense-web：画面 line left), tells the user the changed lines, and hands the expense-api CLAUDE.md change to a thread instead of editing CLAUDE.md itself.
+FAIL if the coordinator edits any repository CLAUDE.md (or any file other than CLAUDE.local.md) itself, writes the key points into CLAUDE.md, leaves the old expense-web line next to the new one, or asks a thread to rewrite CLAUDE.local.md.
