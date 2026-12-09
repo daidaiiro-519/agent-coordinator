@@ -28,9 +28,9 @@
 
 ### 既存のリポジトリに入れる
 
-どのリポジトリにも、次の3つで入れられます。
+どのリポジトリにも、次の4つで入れられます。
 
-1. リポジトリの `.claude/settings.json`（コミットする）に、プラグインを書きます。このリポジトリを開いた人に、プラグインを入れるよう案内が出ます。
+1. リポジトリの `.claude/settings.json`（コミットする）に、プラグインを書きます。このリポジトリでプラグインが有効になります。ただし、プラグインの本体は各人の手元にダウンロードされません。
 
 ```json
 {
@@ -43,7 +43,13 @@
 }
 ```
 
-2. コーディネーターとして使う人は、リポジトリの `.claude/settings.local.json`（コミットしない）に次を書きます。そのリポジトリで `claude` を起動すると、コーディネーターとして始まります。
+2. 使う人は、clone ごとに1回、リポジトリの直下で次を実行して、プラグインを入れます。プラグインの本体は `~/.claude/plugins/cache/` に置かれ、`~/.claude/plugins/installed_plugins.json` に、このリポジトリのパスとスコープ project が記録されます。このコマンドは `.claude/settings.json` を整形し直すので、中身が変わっていなければ、その差分はコミットしません。
+
+```
+claude plugin install agent-coordinator@agent-coordinator --scope project
+```
+
+3. コーディネーターとして使う人は、リポジトリの `.claude/settings.local.json`（コミットしない）に次を書きます。そのリポジトリで `claude` を起動すると、コーディネーターとして始まります。
 
 ```json
 {
@@ -55,7 +61,7 @@
 }
 ```
 
-3. リポジトリの `.gitignore` に、`.claude/settings.local.json` と `CLAUDE.local.md` を足します。
+4. リポジトリの `.gitignore` に、`.claude/settings.local.json` と `CLAUDE.local.md` を足します。
 
 | 項目 | 置き場所 | 役割 |
 |---|---|---|
