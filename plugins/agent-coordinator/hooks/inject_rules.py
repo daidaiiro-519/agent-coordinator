@@ -3,6 +3,7 @@
 
 呼び済みの決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
 Claude Projects の会話では、SessionStart で決まりの skill を呼ぶよう伝える。
+さらに UserPromptSubmit でも、会話にまだ決まりの skill の呼び出しが無いとき（transcript が無いか読めないときを含む）、同じ内容を伝える。
 """
 import json
 import os
@@ -163,12 +164,16 @@ def inject(env, raw_input, stdout, plugin_root=None):
         spath = state_path(env, data.get("session_id"))
         state = load_state(spath) if spath else {}
         transcript = data.get("transcript_path")
+        entries = []
         if isinstance(transcript, str) and transcript:
             entries = read_lines(transcript)
             if entries is not None:
                 text, inserted = refresh_text(entries, plugin_root, state)
-        if text is None and event_name == "SessionStart" and env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
-            text = COMPACT_MESSAGE if data.get("source") == "compact" else START_MESSAGE
+        if text is None and env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
+            if event_name == "SessionStart":
+                text = COMPACT_MESSAGE if data.get("source") == "compact" else START_MESSAGE
+            elif not any(invoked_skill(entry) for _, entry in entries or []):
+                text = START_MESSAGE
         if text is None:
             return 0
         output = {"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}}
