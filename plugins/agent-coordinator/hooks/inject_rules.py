@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""SessionStart フック。Claude Projects の会話で、決まりの skill を呼ぶよう会話に伝える。"""
+"""SessionStart と UserPromptSubmit のフック。
+
+呼び済みの決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
+Claude Projects の会話では、SessionStart で決まりの skill を呼ぶよう伝える。
+"""
 import json
 import os
+import pathlib
 import sys
 
 START_MESSAGE = (
@@ -18,20 +23,158 @@ COMPACT_MESSAGE = (
     "決まりの本文が会話に無ければ呼び直して、その決まりに従ってください。"
 )
 
+LEAD = (
+    "次の決まりの skill を、この会話で前に呼んでいます。"
+    "会話の要約か決まりの更新で、今の本文が会話にありません。"
+    "今の本文を入れるので、前の本文の代わりにこれに従ってください。"
+)
 
-def inject(env, raw_input, stdout):
-    """終了コードを返す。Claude Projects の会話のときだけ、additionalContext を書き出す。"""
-    if env.get("CLAUDE_CODE_PROJECTS_SESSION") != "1":
-        return 0
+PLUGIN_NAME = "agent-coordinator"
+SKILLS = ("coordinator-rules", "thread-rules")
+MAX_CHARS = 9000
+
+
+def read_lines(transcript_path):
+    """transcript の行を JSON にして返す。読めない行は飛ばす。"""
+    entries = []
+    try:
+        with open(transcript_path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    entries.append((line, json.loads(line)))
+                except ValueError:
+                    continue
+    except (OSError, UnicodeDecodeError):
+        return None
+    return entries
+
+
+def invoked_skill(entry):
+    """assistant の Skill 呼び出しから、決まりの skill の名前を集める。"""
+    names = set()
+    if not isinstance(entry, dict):
+        return names
+    message = entry.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, list):
+        return names
+    for block in content:
+        if not isinstance(block, dict) or block.get("type") != "tool_use" or block.get("name") != "Skill":
+            continue
+        inp = block.get("input")
+        skill = inp.get("skill") if isinstance(inp, dict) else None
+        if not isinstance(skill, str):
+            continue
+        bare = skill.removeprefix(PLUGIN_NAME + ":")
+        if bare in SKILLS:
+            names.add(bare)
+    return names
+
+
+def skill_body(plugin_root, name):
+    """SKILL.md の frontmatter を除いた本文と、先頭の見出し（版の印）を返す。"""
+    text = (plugin_root / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+    parts = text.split("---\n", 2)
+    body = parts[2].strip() if text.startswith("---\n") and len(parts) == 3 else text.strip()
+    for line in body.splitlines():
+        if line.startswith("# "):
+            return body, line[2:].strip()
+    return body, None
+
+
+def state_path(env, session_id):
+    if not isinstance(session_id, str) or not session_id or "/" in session_id or "\\" in session_id:
+        return None
+    tmp = env.get("TMPDIR") or env.get("TEMP") or env.get("TMP") or "/tmp"
+    return pathlib.Path(tmp) / PLUGIN_NAME / f"{session_id}.json"
+
+
+def load_state(path):
+    """入れた記録 {skill 名: {"marker", "boundary"}} を返す。読めないときは空。"""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_state(path, state):
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def refresh_text(entries, plugin_root, state=None):
+    """入れる本文の文章と、入れた skill の記録を返す。入れるものが無ければ (None, {})。
+
+    state にある同じ版の印と同じ compact の境目の skill は、入れない。
+    """
+    state = state or {}
+    invoked = set()
+    last_boundary = -1
+    for i, (_, entry) in enumerate(entries):
+        invoked |= invoked_skill(entry)
+        if isinstance(entry, dict) and entry.get("subtype") == "compact_boundary":
+            last_boundary = i
+    after = [line for line, _ in entries[last_boundary + 1:]]
+    sections = []
+    for name in SKILLS:
+        if name not in invoked:
+            continue
+        body, marker = skill_body(plugin_root, name)
+        if marker is None or any(marker in line for line in after):
+            continue
+        if state.get(name) == {"marker": marker, "boundary": last_boundary}:
+            continue
+        sections.append((name, body, marker))
+    if not sections:
+        return None, {}
+    text = LEAD
+    inserted = {}
+    for name, body, marker in sections:
+        head = f"\n\n--- skill「{PLUGIN_NAME}:{name}」 ---\n"
+        if len(text) + len(head) + len(body) <= MAX_CHARS:
+            text += head + body
+            inserted[name] = {"marker": marker, "boundary": last_boundary}
+        else:
+            text += f"\n\nSkill「{PLUGIN_NAME}:{name}」を呼んで、その決まりに従ってください。"
+    return text, inserted
+
+
+def inject(env, raw_input, stdout, plugin_root=None):
+    """終了コードを返す。常に 0。"""
     try:
         data = json.loads(raw_input)
-    except ValueError:
+        if not isinstance(data, dict) or data.get("agent_id"):
+            return 0
+        event_name = data.get("hook_event_name")
+        if event_name not in ("SessionStart", "UserPromptSubmit"):
+            event_name = "SessionStart"
+        if plugin_root is None:
+            root = env.get("CLAUDE_PLUGIN_ROOT")
+            plugin_root = pathlib.Path(root) if root else pathlib.Path(__file__).resolve().parent.parent
+        plugin_root = pathlib.Path(plugin_root)
+        text = None
+        inserted = {}
+        spath = state_path(env, data.get("session_id"))
+        state = load_state(spath) if spath else {}
+        transcript = data.get("transcript_path")
+        if isinstance(transcript, str) and transcript:
+            entries = read_lines(transcript)
+            if entries is not None:
+                text, inserted = refresh_text(entries, plugin_root, state)
+        if text is None and event_name == "SessionStart" and env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
+            text = COMPACT_MESSAGE if data.get("source") == "compact" else START_MESSAGE
+        if text is None:
+            return 0
+        output = {"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}}
+        print(json.dumps(output, ensure_ascii=False), file=stdout)
+        if inserted and spath:
+            save_state(spath, {**state, **inserted})
+    except Exception:
         return 0
-    if not isinstance(data, dict):
-        return 0
-    text = COMPACT_MESSAGE if data.get("source") == "compact" else START_MESSAGE
-    output = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
-    print(json.dumps(output, ensure_ascii=False), file=stdout)
     return 0
 
 

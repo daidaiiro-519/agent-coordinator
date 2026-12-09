@@ -4,6 +4,7 @@ import json
 import pathlib
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HOOK = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/hooks/inject_rules.py"
@@ -11,17 +12,43 @@ spec = importlib.util.spec_from_file_location("inject_rules", HOOK)
 hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)
 
+PLUGIN = HOOK.parents[1]
+THREAD = "agent-coordinator:thread-rules"
+THREAD_BODY = hook.skill_body(PLUGIN, "thread-rules")[0]
+THREAD_MARKER = hook.skill_body(PLUGIN, "thread-rules")[1]
+
 PROJECTS_ENV = {"CLAUDE_CODE_PROJECTS_SESSION": "1"}
 
 
 def run(env, raw_input):
     out = io.StringIO()
-    code = hook.inject(env, raw_input, out)
+    code = hook.inject(env, raw_input, out, PLUGIN)
     return code, out.getvalue()
 
 
-def event(source):
-    return json.dumps({"hook_event_name": "SessionStart", "source": source})
+def event(source, **extra):
+    return json.dumps({"hook_event_name": "SessionStart", "source": source, **extra})
+
+
+def invoke(skill=THREAD):
+    block = {"type": "tool_use", "name": "Skill", "input": {"skill": skill}}
+    return {"type": "assistant", "message": {"content": [block]}}
+
+
+def text_line(text):
+    return {"type": "user", "message": {"content": text}}
+
+
+BOUNDARY = {"type": "system", "subtype": "compact_boundary"}
+
+
+def transcript(test, entries):
+    f = tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8")
+    test.addCleanup(pathlib.Path(f.name).unlink)
+    with f:
+        for e in entries:
+            f.write(json.dumps(e, ensure_ascii=False) + "\n")
+    return f.name
 
 
 class InjectRules(unittest.TestCase):
@@ -40,12 +67,118 @@ class InjectRules(unittest.TestCase):
         self.assertIn("agent-coordinator:thread-rules", output["additionalContext"])
         self.assertEqual(output["additionalContext"], hook.START_MESSAGE)
 
-    def test_compact_uses_compact_text(self):
+    def test_compact_without_invocation_uses_compact_text(self):
         code, out = run(PROJECTS_ENV, event("compact"))
         self.assertEqual(code, 0)
         output = json.loads(out)["hookSpecificOutput"]
         self.assertEqual(output["additionalContext"], hook.COMPACT_MESSAGE)
-        self.assertNotEqual(hook.COMPACT_MESSAGE, hook.START_MESSAGE)
+
+    def test_never_invoked_prints_nothing(self):
+        path = transcript(self, [text_line("こんにちは")])
+        for env in ({}, {"CLAUDE_CODE_PROJECTS_SESSION": "0"}):
+            self.assertEqual(run(env, event("resume", transcript_path=path)), (0, ""))
+
+    def test_never_invoked_projects_startup_gives_start_message(self):
+        path = transcript(self, [text_line("こんにちは")])
+        code, out = run(PROJECTS_ENV, event("startup", transcript_path=path))
+        self.assertEqual(json.loads(out)["hookSpecificOutput"]["additionalContext"], hook.START_MESSAGE)
+
+    def test_body_present_without_boundary_prints_nothing(self):
+        path = transcript(self, [invoke(), text_line(THREAD_BODY)])
+        self.assertEqual(run({}, event("resume", transcript_path=path)), (0, ""))
+
+    def test_body_missing_after_boundary_inserts_current_body(self):
+        path = transcript(self, [invoke(), text_line(THREAD_BODY), BOUNDARY, text_line("要約")])
+        code, out = run({}, event("compact", transcript_path=path))
+        self.assertEqual(code, 0)
+        output = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "SessionStart")
+        self.assertIn(hook.LEAD, output["additionalContext"])
+        self.assertIn(THREAD_BODY, output["additionalContext"])
+        self.assertNotIn("coordinator-rules", output["additionalContext"])
+
+    def test_inserted_body_stops_next_insertion(self):
+        path = transcript(self, [invoke(), BOUNDARY, text_line(THREAD_MARKER)])
+        self.assertEqual(run({}, event("resume", transcript_path=path)), (0, ""))
+
+    def test_old_version_is_inserted(self):
+        path = transcript(self, [invoke(), BOUNDARY, text_line("# スレッドの決まり（版 0.4.0）")])
+        code, out = run({}, event("resume", transcript_path=path))
+        self.assertIn(THREAD_BODY, json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
+    def test_bare_skill_name_is_accepted(self):
+        path = transcript(self, [invoke("thread-rules"), BOUNDARY])
+        code, out = run({}, event("resume", transcript_path=path))
+        self.assertIn(THREAD_BODY, json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
+    def test_agent_id_prints_nothing(self):
+        path = transcript(self, [invoke(), BOUNDARY])
+        self.assertEqual(run(PROJECTS_ENV, event("resume", transcript_path=path, agent_id="a1")), (0, ""))
+
+    def test_user_prompt_submit_name_is_echoed(self):
+        path = transcript(self, [invoke(), BOUNDARY])
+        raw = json.dumps({"hook_event_name": "UserPromptSubmit", "transcript_path": path})
+        code, out = run({}, raw)
+        self.assertEqual(json.loads(out)["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
+
+    def test_unreadable_lines_are_skipped(self):
+        path = transcript(self, [invoke(), BOUNDARY])
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("not json\n")
+        code, out = run({}, event("resume", transcript_path=path))
+        self.assertIn(THREAD_BODY, json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
+    def state_env(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        return {"TMPDIR": d.name}
+
+    def test_second_call_in_same_session_prints_nothing(self):
+        env = self.state_env()
+        path = transcript(self, [invoke(), BOUNDARY])
+        first = run(env, event("resume", transcript_path=path, session_id="s1"))
+        self.assertIn(THREAD_BODY, json.loads(first[1])["hookSpecificOutput"]["additionalContext"])
+        raw = json.dumps({"hook_event_name": "UserPromptSubmit", "transcript_path": path, "session_id": "s1"})
+        self.assertEqual(run(env, raw), (0, ""))
+
+    def test_new_boundary_inserts_again(self):
+        env = self.state_env()
+        path = transcript(self, [invoke(), BOUNDARY])
+        run(env, event("resume", transcript_path=path, session_id="s1"))
+        path2 = transcript(self, [invoke(), BOUNDARY, text_line("x"), BOUNDARY])
+        code, out = run(env, event("compact", transcript_path=path2, session_id="s1"))
+        self.assertIn(THREAD_BODY, json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
+    def test_different_marker_inserts_again(self):
+        env = self.state_env()
+        path = transcript(self, [invoke(), BOUNDARY])
+        old = pathlib.Path(env["TMPDIR"]) / "agent-coordinator" / "s1.json"
+        old.parent.mkdir()
+        old.write_text(json.dumps({"thread-rules": {"marker": "# スレッドの決まり（版 0.4.0）", "boundary": 1}}))
+        code, out = run(env, event("resume", transcript_path=path, session_id="s1"))
+        self.assertIn(THREAD_BODY, json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
+    def test_broken_state_is_ignored(self):
+        env = self.state_env()
+        path = transcript(self, [invoke(), BOUNDARY])
+        f = pathlib.Path(env["TMPDIR"]) / "agent-coordinator" / "s1.json"
+        f.parent.mkdir()
+        f.write_text("broken")
+        code, out = run(env, event("resume", transcript_path=path, session_id="s1"))
+        self.assertIn(THREAD_BODY, json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
+    def test_missing_transcript_prints_nothing(self):
+        self.assertEqual(run({}, event("resume", transcript_path="/nonexistent/x.jsonl")), (0, ""))
+
+    def test_long_bodies_fall_back_to_skill_call(self):
+        old = hook.MAX_CHARS
+        hook.MAX_CHARS = 1500
+        self.addCleanup(setattr, hook, "MAX_CHARS", old)
+        path = transcript(self, [invoke("coordinator-rules"), invoke(), BOUNDARY])
+        code, out = run({}, event("resume", transcript_path=path))
+        text = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn(THREAD_BODY, text)
+        self.assertIn("Skill「agent-coordinator:coordinator-rules」を呼んで", text)
 
     def test_bad_input_prints_nothing(self):
         for raw in ["", "not json", "[1]"]:
