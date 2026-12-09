@@ -1,4 +1,6 @@
+import json
 import pathlib
+import re
 import unittest
 
 PLUGIN = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator"
@@ -18,6 +20,12 @@ class SkillSizeTest(unittest.TestCase):
         self.assertTrue(skills)
         for path in skills:
             self.assertLessEqual(len(path.read_bytes()), MAX_BYTES, path)
+
+    def test_heading_version_equals_plugin_version(self):
+        version = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+        for path in PLUGIN.glob("skills/*/SKILL.md"):
+            heading = next(l for l in body(path).splitlines() if l.startswith("# "))
+            self.assertRegex(heading, rf"（版 {re.escape(version)}）$", path)
 
     def test_agent_body_calls_existing_skill(self):
         names = {p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md")}
