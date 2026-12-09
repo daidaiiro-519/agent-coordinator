@@ -45,7 +45,7 @@
 }
 ```
 
-2. 使う人は、clone ごとに1回、リポジトリの直下で次を実行して、マーケットプレイスを登録し、プラグインを入れます。プラグインの本体は `~/.claude/plugins/cache/` に置かれ、`~/.claude/plugins/installed_plugins.json` に、このリポジトリのパスとスコープ project が記録されます。このコマンドは `.claude/settings.json` を整形し直すので、中身が変わっていなければ、その差分はコミットしません。手順 1 と 2 の振る舞いは、Claude Code 2.1.339 で確かめました。
+2. 使う人は、clone ごとに1回、リポジトリの直下で次を実行して、マーケットプレイスを登録し、プラグインを入れます。このコマンドは `.claude/settings.json` を整形し直すので、中身が変わっていなければ、その差分はコミットしません。手順 1 と 2 の振る舞いは、Claude Code 2.1.339 で確かめました。
 
 ```
 claude plugin marketplace add daidaiiro-519/agent-coordinator
