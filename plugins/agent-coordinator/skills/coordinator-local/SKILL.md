@@ -31,8 +31,8 @@ description: コーディネーターのローカル（Claude Code CLI）での�
 |---|---|---|
 | 1 | 探す | `TaskList` で未完了のタスクを見る。終わったスレッドは `claude agents --json --all` で名前から探す。同じ目的のスレッドがあれば、そのスレッドで手順 4 へ進む |
 | 2 | 目的を残す | `TaskCreate` で、題名を `<スレッドの名前>: <目的>` にしてタスクを作る。スレッドの名前は、小文字の英数字をハイフンでつなぐ。この形でなければ、フックがタスクの作成を取り消す。承認された計画で依存があるタスクには、`TaskUpdate` の `addBlockedBy` で先のタスクを足す |
-| 3 | スレッドを立てる | 先のタスクが完了してから立てる。スレッドの名前が `claude agents --json --all` に無いことを確かめる（名前は再利用しない）。`claude --bg --agent agent-coordinator:thread -n <名前> --settings '{"env":{"CLAUDE_CODE_TASK_LIST_ID":""}}' "<依頼文>"` を実行する。次に `claude agents --json` からスレッドの sessionId を読み、`TaskUpdate` でタスクの説明の末尾に `session: <sessionId>` を足す |
-| 4 | 頼む・待つ | スレッドが生きている（`ListAgents` に出る）ときは、`SendMessage` をスレッドの名前あてに `notify_when_idle: true` で送る。止まっているときは、タスクの説明の sessionId（タスクが一覧から消えていれば、`claude agents --json --all` の名前から読んだ sessionId）で `claude --bg --agent agent-coordinator:thread --resume <sessionId> "<続きの依頼>"` を実行する。再開は必ず sessionId で行い、名前では行わない |
+| 3 | スレッドを立てる | 先のタスクが完了してから立てる。スレッドの名前が `claude agents --json --all` に無いことを確かめる（名前は再利用しない）。`claude --bg --agent agent-coordinator:thread -n <名前> --model <モデル> --settings '{"env":{"CLAUDE_CODE_TASK_LIST_ID":""}}' "<依頼文>"` を実行する。次に `claude agents --json` からスレッドの sessionId を読み、`TaskUpdate` でタスクの説明の末尾に `session: <sessionId>` を足す |
+| 4 | 頼む・待つ | スレッドが生きている（`ListAgents` に出る）ときは、`SendMessage` をスレッドの名前あてに `notify_when_idle: true` で送る。止まっているときは、タスクの説明の sessionId（タスクが一覧から消えていれば、`claude agents --json --all` の名前から読んだ sessionId）で `claude --bg --agent agent-coordinator:thread --resume <sessionId> --model <モデル> "<続きの依頼>"` を実行する。再開は必ず sessionId で行い、名前では行わない |
 | 5 | 確かめて閉じる | スレッドの返信が完了条件を満たすか確かめる。満たせばユーザーに答え、`TaskUpdate` で status を completed にする。満たさなければ、足りない点をスレッドに頼む |
 
 スレッドからの上げへの答えは、`SendMessage` でスレッドの名前あてに送ります。
