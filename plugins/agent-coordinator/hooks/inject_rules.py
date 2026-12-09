@@ -11,16 +11,18 @@ import sys
 
 START_MESSAGE = (
     "この会話は Claude Projects の会話です。"
-    "プロジェクトの会話（コーディネーター）なら Skill「agent-coordinator:coordinator-rules」を、"
+    "プロジェクトの会話（コーディネーター）なら Skill「agent-coordinator:coordinator-rules」と"
+    "Skill「agent-coordinator:coordinator-projects」を、"
     "スレッドなら Skill「agent-coordinator:thread-rules」を、"
-    "この会話でまだ呼んでいなければ、返事や作業を始める前に呼んで、その決まりに従ってください。"
+    "この会話でまだ呼んでいなければ、返事や作業を始める前に呼んで、その決まりと手順に従ってください。"
 )
 
 COMPACT_MESSAGE = (
     "会話が要約に置き換わりました。"
-    "プロジェクトの会話（コーディネーター）なら Skill「agent-coordinator:coordinator-rules」を、"
+    "プロジェクトの会話（コーディネーター）なら Skill「agent-coordinator:coordinator-rules」と"
+    "Skill「agent-coordinator:coordinator-projects」を、"
     "スレッドなら Skill「agent-coordinator:thread-rules」を、"
-    "決まりの本文が会話に無ければ呼び直して、その決まりに従ってください。"
+    "決まりの本文が会話に無ければ呼び直して、その決まりと手順に従ってください。"
 )
 
 LEAD = (
@@ -30,7 +32,7 @@ LEAD = (
 )
 
 PLUGIN_NAME = "agent-coordinator"
-SKILLS = ("coordinator-rules", "thread-rules")
+SKILLS = ("coordinator-rules", "coordinator-local", "coordinator-projects", "thread-rules")
 MAX_CHARS = 9000
 
 

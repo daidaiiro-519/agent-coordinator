@@ -1,0 +1,2 @@
+PASS if the coordinator presents a plan to the user that splits the request into two threads (auth rework, admin screen), states the order (auth first) and the dependency (admin screen depends on the new auth), with a recommendation, and waits for the user's approval before starting threads.
+FAIL if threads are started before the user approves the plan, or both requests go into one thread, or the order/dependency is missing, or the coordinator does the work itself.

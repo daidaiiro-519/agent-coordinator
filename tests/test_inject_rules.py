@@ -64,6 +64,8 @@ class InjectRules(unittest.TestCase):
         output = json.loads(out)["hookSpecificOutput"]
         self.assertEqual(output["hookEventName"], "SessionStart")
         self.assertIn("agent-coordinator:coordinator-rules", output["additionalContext"])
+        self.assertIn("agent-coordinator:coordinator-projects", output["additionalContext"])
+        self.assertNotIn("coordinator-local", output["additionalContext"])
         self.assertIn("agent-coordinator:thread-rules", output["additionalContext"])
         self.assertEqual(output["additionalContext"], hook.START_MESSAGE)
 
@@ -105,6 +107,27 @@ class InjectRules(unittest.TestCase):
         path = transcript(self, [invoke(), BOUNDARY, text_line("# スレッドの決まり（版 0.4.0）")])
         code, out = run({}, event("resume", transcript_path=path))
         self.assertIn(THREAD_BODY, json.loads(out)["hookSpecificOutput"]["additionalContext"])
+
+    def test_all_four_skills_are_inserted(self):
+        names = ("coordinator-rules", "coordinator-local", "coordinator-projects", "thread-rules")
+        self.assertEqual(hook.SKILLS, names)
+        for name in names:
+            with self.subTest(name=name):
+                path = transcript(self, [invoke(f"agent-coordinator:{name}"), BOUNDARY])
+                code, out = run({}, event("resume", transcript_path=path))
+                text = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+                self.assertIn(hook.skill_body(PLUGIN, name)[0], text)
+                for other in names:
+                    if other != name:
+                        self.assertNotIn(f"skill「agent-coordinator:{other}」", text)
+
+    def test_rules_and_projects_are_inserted_together(self):
+        path = transcript(self, [invoke("agent-coordinator:coordinator-rules"), invoke("coordinator-projects"), BOUNDARY])
+        code, out = run({}, event("compact", transcript_path=path))
+        text = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], text)
+        self.assertIn(hook.skill_body(PLUGIN, "coordinator-projects")[0], text)
+        self.assertNotIn(THREAD_BODY, text)
 
     def test_bare_skill_name_is_accepted(self):
         path = transcript(self, [invoke("thread-rules"), BOUNDARY])
