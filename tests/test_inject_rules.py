@@ -203,6 +203,31 @@ class InjectRules(unittest.TestCase):
         self.assertIn(THREAD_BODY, text)
         self.assertIn("Skill「agent-coordinator:coordinator-rules」を呼んで", text)
 
+    def prompt_event(self, **extra):
+        return json.dumps({"hook_event_name": "UserPromptSubmit", **extra})
+
+    def test_projects_prompt_without_rules_skill_emits_start(self):
+        path = transcript(self, [text_line("こんにちは")])
+        code, out = run(PROJECTS_ENV, self.prompt_event(transcript_path=path))
+        output = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "UserPromptSubmit")
+        self.assertEqual(output["additionalContext"], hook.START_MESSAGE)
+
+    def test_projects_prompt_with_current_rules_prints_nothing(self):
+        marker = hook.skill_body(PLUGIN, "coordinator-rules")[1]
+        path = transcript(self, [invoke("agent-coordinator:coordinator-rules"), text_line(marker)])
+        self.assertEqual(run(PROJECTS_ENV, self.prompt_event(transcript_path=path)), (0, ""))
+
+    def test_prompt_without_projects_env_prints_nothing(self):
+        path = transcript(self, [])
+        self.assertEqual(run({}, self.prompt_event(transcript_path=path)), (0, ""))
+
+    def test_projects_prompt_without_transcript_path_emits_start(self):
+        code, out = run(PROJECTS_ENV, self.prompt_event())
+        output = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "UserPromptSubmit")
+        self.assertEqual(output["additionalContext"], hook.START_MESSAGE)
+
     def test_bad_input_prints_nothing(self):
         for raw in ["", "not json", "[1]"]:
             self.assertEqual(run(PROJECTS_ENV, raw), (0, ""))
