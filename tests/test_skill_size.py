@@ -22,8 +22,8 @@ class SkillSizeTest(unittest.TestCase):
         for path in skills:
             self.assertLessEqual(len(path.read_bytes()), MAX_BYTES, path)
 
-    def test_rule_skills_and_review_setup_exist(self):
-        self.assertEqual({p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md")}, set(SKILLS) | {"review-setup"})
+    def test_rule_skills_review_setup_and_repo_setup_exist(self):
+        self.assertEqual({p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md")}, set(SKILLS) | {"review-setup", "repo-setup"})
 
     def test_review_setup_workflow_equals_repository_workflow(self):
         bundled = PLUGIN / "skills/review-setup/claude-review.yml"

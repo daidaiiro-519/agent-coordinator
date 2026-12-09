@@ -3,7 +3,7 @@ name: coordinator-local
 description: コーディネーターのローカル（Claude Code CLI）での手順。agent 定義に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。
 ---
 
-# コーディネーターのローカルの手順（版 0.10.0）
+# コーディネーターのローカルの手順（版 0.11.0）
 
 ローカル（Claude Code CLI）で、coordinator-rules の役割と判断を行うための手順です。
 
