@@ -32,7 +32,7 @@
 
 どのリポジトリにも、次の4つで入れられます。
 
-1. リポジトリの `.claude/settings.json`（コミットする）に、プラグインを書きます。このリポジトリでプラグインが有効になります。ただし、プラグインの本体は各人の手元にダウンロードされません。
+1. リポジトリの `.claude/settings.json`（コミットする）に、プラグインを書きます。このリポジトリでプラグインが有効になります。
 
 ```json
 {
@@ -45,9 +45,10 @@
 }
 ```
 
-2. 使う人は、clone ごとに1回、リポジトリの直下で次を実行して、プラグインを入れます。プラグインの本体は `~/.claude/plugins/cache/` に置かれ、`~/.claude/plugins/installed_plugins.json` に、このリポジトリのパスとスコープ project が記録されます。このコマンドは `.claude/settings.json` を整形し直すので、中身が変わっていなければ、その差分はコミットしません。手順 1 と 2 の振る舞いは、Claude Code 2.1.339 で確かめました。
+2. 使う人は、clone ごとに1回、リポジトリの直下で次を実行して、マーケットプレイスを登録し、プラグインを入れます。プラグインの本体は `~/.claude/plugins/cache/` に置かれ、`~/.claude/plugins/installed_plugins.json` に、このリポジトリのパスとスコープ project が記録されます。このコマンドは `.claude/settings.json` を整形し直すので、中身が変わっていなければ、その差分はコミットしません。手順 1 と 2 の振る舞いは、Claude Code 2.1.339 で確かめました。
 
 ```
+claude plugin marketplace add daidaiiro-519/agent-coordinator
 claude plugin install agent-coordinator@agent-coordinator --scope project
 ```
 
@@ -115,7 +116,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |
 | `tests/test_inject_rules.py` | `inject_rules.py` の単体テスト |
 | `tests/test_skill_size.py` | 4つの skill のファイルが 9000 バイト以下であること、見出しの版が `plugin.json` の版と同じであること、agent 定義の本文が skill を呼ぶ1行であることのテスト |
-| `tests/judgments/` | 13の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
+| `tests/judgments/` | 14の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
 | `tests/run_judgments.sh` | 各シナリオを対応するエージェントとして3回ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |
 | `.github/workflows/claude-review.yml` | PR を開いたときと push したときに、Claude が差分をレビューしてコメントする。リポジトリに Claude の GitHub App と、secret `CLAUDE_CODE_OAUTH_TOKEN`（`claude setup-token` で作る）が要る |
 
