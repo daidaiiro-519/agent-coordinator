@@ -26,17 +26,14 @@
 
 ## 使い方
 
-### リポジトリをコーディネーターの場所にする
+### 既存のリポジトリに入れる
 
-リポジトリの `.claude/settings.json` に次を置きます。そのリポジトリで `claude` を起動すると、コーディネーターとして始まります。
+どのリポジトリにも、次の3つで入れられます。
+
+1. リポジトリの `.claude/settings.json`（コミットする）に、プラグインを書きます。このリポジトリを開いた人に、プラグインを入れるよう案内が出ます。
 
 ```json
 {
-  "agent": "agent-coordinator:coordinator",
-  "env": {
-    "CLAUDE_CODE_TASK_LIST_ID": "<一覧の名前>",
-    "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"
-  },
   "extraKnownMarketplaces": {
     "agent-coordinator": {
       "source": { "source": "github", "repo": "daidaiiro-519/agent-coordinator" }
@@ -46,13 +43,25 @@
 }
 ```
 
-| 項目 | 役割 |
-|---|---|
-| `agent` | 起動したセッションをコーディネーターにする |
-| `env` | 共有のタスク一覧の名前を決め、タスクのツール（`TaskCreate` など）を使えるようにする |
-| `extraKnownMarketplaces`・`enabledPlugins` | このリポジトリでプラグインを使えるようにする |
+2. コーディネーターとして使う人は、リポジトリの `.claude/settings.local.json`（コミットしない）に次を書きます。そのリポジトリで `claude` を起動すると、コーディネーターとして始まります。
 
-プロジェクトを始めるときに、リポジトリの .gitignore に CLAUDE.local.md を足します。
+```json
+{
+  "agent": "agent-coordinator:coordinator",
+  "env": {
+    "CLAUDE_CODE_TASK_LIST_ID": "<一覧の名前>",
+    "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"
+  }
+}
+```
+
+3. リポジトリの `.gitignore` に、`.claude/settings.local.json` と `CLAUDE.local.md` を足します。
+
+| 項目 | 置き場所 | 役割 |
+|---|---|---|
+| `extraKnownMarketplaces`・`enabledPlugins` | `.claude/settings.json` | このリポジトリでプラグインを使えるようにする |
+| `agent` | `.claude/settings.local.json` | 起動したセッションをコーディネーターにする。`settings.json` に書くと、このリポジトリで起動した全員がコーディネーターになるので、書かない |
+| `env` | `.claude/settings.local.json` | 共有のタスク一覧の名前を決め、タスクのツール（`TaskCreate` など）を使えるようにする |
 
 ### コマンドで起動する
 
