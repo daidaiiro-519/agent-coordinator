@@ -114,6 +114,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `tests/test_skill_size.py` | 4つの skill のファイルが 9000 バイト以下であること、見出しの版が `plugin.json` の版と同じであること、agent 定義の本文が skill を呼ぶ1行であることのテスト |
 | `tests/judgments/` | 13の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
 | `tests/run_judgments.sh` | 各シナリオを対応するエージェントとして3回ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |
+| `.github/workflows/claude-review.yml` | PR を開いたときと push したときに、Claude が差分をレビューしてコメントする。リポジトリに Claude の GitHub App と、secret `CLAUDE_CODE_OAUTH_TOKEN`（`claude setup-token` で作る）が要る |
 
 評価ケース（`claude plugin eval`）は使いません。ケースの frontmatter に、実行するエージェントを選ぶ項目が無いためです。
 
