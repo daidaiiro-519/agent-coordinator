@@ -126,6 +126,26 @@ class ThreadCommand(unittest.TestCase):
         self.assertIn(["claude", "stop", "s-1"], fake.calls)
         self.assertIn(["claude", "rm", "s-1"], fake.calls)
 
+    def test_end_passes_short_id_not_session_id(self):
+        sid = "3222bff6-bcd2-4785-9cf2-e20fcaded6ba"
+        fake = Fake([row("csv-reader", sid, 1)])
+        code, _, _ = self.run_main(fake, "end", "csv-reader")
+        self.assertEqual(code, 0)
+        self.assertIn(["claude", "stop", "3222bff6"], fake.calls)
+        self.assertIn(["claude", "rm", "3222bff6"], fake.calls)
+        self.assertNotIn(["claude", "stop", sid], fake.calls)
+
+    def test_end_fails_when_claude_fails(self):
+        base = Fake([row("csv-reader", "3222bff6-bcd2", 1)])
+
+        def run(cmd, **kw):
+            if cmd[:2] == ["claude", "stop"]:
+                return subprocess.CompletedProcess(cmd, 1, "", "No session matching")
+            return base(cmd, **kw)
+        code, _, err = self.run_main(run, "end", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("claude stop <id>", err)
+
     def test_bad_arguments_print_usage(self):
         code, _, err = self.run_main(Fake([]), "start", "only-name")
         self.assertEqual(code, 1)

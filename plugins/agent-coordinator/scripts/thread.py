@@ -99,9 +99,13 @@ def end(name):
     row = find(repo(), name)
     if not row:
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
-    for cmd in (["claude", "stop", row["sessionId"]], ["claude", "rm", row["sessionId"]]):
+    failed = False
+    for cmd in (["claude", "stop", row["id"]], ["claude", "rm", row["id"]]):
         r = subprocess.run(cmd, capture_output=True, text=True)
         print((r.stdout + r.stderr).strip())
+        failed = failed or r.returncode != 0
+    if failed:
+        fail(f"スレッド「{name}」を片づけられませんでした。`claude agents --json --all` で id を確かめ、`claude stop <id>` と `claude rm <id>` を実行してください。")
 
 
 def main(a):
