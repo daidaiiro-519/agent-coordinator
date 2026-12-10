@@ -53,5 +53,16 @@ class SkillSizeTest(unittest.TestCase):
         self.assertNotIn("coordinator-projects", text)
 
 
+    def test_local_thread_commands_edit_the_working_copy(self):
+        text = body(PLUGIN / "skills/coordinator-local/SKILL.md")
+        commands = re.findall(r"`(claude --bg [^`]*)`", text)
+        self.assertEqual(len([c for c in commands if "--resume" in c]), 1)
+        self.assertEqual(len([c for c in commands if "--resume" not in c]), 1)
+        for command in commands:
+            settings = json.loads(re.search(r"--settings '([^']*)'", command).group(1))
+            self.assertEqual(settings["worktree"], {"bgIsolation": "none"}, command)
+            self.assertEqual(settings["env"], {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread"}, command)
+
+
 if __name__ == "__main__":
     unittest.main()
