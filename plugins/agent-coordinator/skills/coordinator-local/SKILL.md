@@ -3,7 +3,7 @@ name: coordinator-local
 description: コーディネーターのローカル（Claude Code CLI）での手順。agent 定義に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。
 ---
 
-# コーディネーターのローカルの手順（版 0.12.0）
+# コーディネーターのローカルの手順（版 0.12.1）
 
 ローカル（Claude Code CLI）で、coordinator-rules の役割と判断を行うための手順です。
 
@@ -37,8 +37,8 @@ coordinator-rules の「要点の手順」を、次の置き場所で行いま�
 |---|---|---|
 | 1 | 探す | `TaskList` で未完了のタスクを見る。終わったスレッドは `claude agents --json --all` で、`cwd` が起動したリポジトリと同じスレッドの名前から探す。同じ目的のスレッドがあれば、そのスレッドで手順 4 へ進む |
 | 2 | 目的を残す | `TaskCreate` で、題名を `<スレッドの名前>: <目的>` にしてタスクを作る。下の「スレッドの Agent」で Agent を選び、タスクの説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。スレッドの名前は、小文字の英数字をハイフンでつなぐ。この形でなければ、フックがタスクの作成を取り消す。計画で依存があるタスクには、`TaskUpdate` の `addBlockedBy` で先のタスクを足す |
-| 3 | スレッドを立てる | 先のタスクが完了してから立てる。スレッドの名前が `claude agents --json --all` に無いことを確かめる（名前は再利用しない）。`claude --bg --agent <Agent の名前> -n <名前> --model <モデル> --settings '{"env":{"CLAUDE_CODE_TASK_LIST_ID":""}}' "<依頼文>"` を実行する。依頼文の1行目には「作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。」と書く。次に `claude agents --json` からスレッドの sessionId を読み、`TaskUpdate` でタスクの説明の末尾に `session: <sessionId>` を足す |
-| 4 | 頼む・待つ | スレッドが生きている（`ListAgents` に出る）ときは、`SendMessage` をスレッドの名前あてに `notify_when_idle: true` で送る。止まっているときは、タスクの説明の sessionId（タスクが一覧から消えていれば、`claude agents --json --all` の名前から読んだ sessionId）で `claude --bg --agent <タスクの説明の Agent の名前> --resume <sessionId> --model <モデル> "<続きの依頼>"` を実行する。再開は必ず sessionId で行い、名前では行わない |
+| 3 | スレッドを立てる | 先のタスクが完了してから立てる。スレッドの名前が `claude agents --json --all` に無いことを確かめる（名前は再利用しない）。`claude --bg --agent <Agent の名前> -n <名前> --model <モデル> --settings '{"env":{"CLAUDE_CODE_TASK_LIST_ID":"","AGENT_COORDINATOR_ROLE":"thread"}}' "<依頼文>"` を実行する。依頼文の1行目には「作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。」と書く。次に `claude agents --json` からスレッドの sessionId を読み、`TaskUpdate` でタスクの説明の末尾に `session: <sessionId>` を足す |
+| 4 | 頼む・待つ | スレッドが生きている（`ListAgents` に出る）ときは、`SendMessage` をスレッドの名前あてに `notify_when_idle: true` で送る。止まっているときは、タスクの説明の sessionId（タスクが一覧から消えていれば、`claude agents --json --all` の名前から読んだ sessionId）で `claude --bg --agent <タスクの説明の Agent の名前> --resume <sessionId> --model <モデル> --settings '{"env":{"CLAUDE_CODE_TASK_LIST_ID":"","AGENT_COORDINATOR_ROLE":"thread"}}' "<続きの依頼>"` を実行する。再開は必ず sessionId で行い、名前では行わない |
 | 5 | 確かめて閉じる | スレッドの返信が完了条件を満たすか確かめる。満たせばユーザーに答え、`TaskUpdate` で status を completed にする。満たさなければ、足りない点をスレッドに頼む |
 
 スレッドからの上げへの答えは、`SendMessage` でスレッドの名前あてに送ります。
@@ -56,6 +56,6 @@ coordinator-rules の「要点の手順」を、次の置き場所で行いま�
 
 2つ目を満たさない Agent で立てると、thread-rules を呼べず、コーディネーターに返信も送れません。その Agent が要る作業は、`agent-coordinator:thread` のスレッドに、その Agent をサブエージェントとして使うよう依頼文に書きます。
 
-## `--settings` で `CLAUDE_CODE_TASK_LIST_ID` を空にする理由
+## `--settings` で環境変数を渡す理由
 
-スレッドは、起動した shell ではなく、裏で動く Claude Code の常駐プロセスから環境変数を受け継ぎます。そのため `env -u` では外せません。空にすると、スレッド自身の to-do が共有の一覧に入りません。
+スレッドは、起動した shell ではなく、裏で動く Claude Code の常駐プロセスから環境変数を受け継ぎます。そのため `env -u` では外せません。`CLAUDE_CODE_TASK_LIST_ID` を空にすると、スレッド自身の to-do が共有の一覧に入りません。`AGENT_COORDINATOR_ROLE=thread` があると、どの Agent で立てたスレッドにも、フックが thread-rules の本文を入れます。

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """SessionStart と UserPromptSubmit のフック。
 
-呼び済みの決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
+呼び済みの決まりの skill と、セッションの役割の決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
+役割は、ローカルでは入力の agent_type（agent-coordinator:coordinator・agent-coordinator:thread）と、環境変数 AGENT_COORDINATOR_ROLE=thread で見分ける。
 Claude Projects の会話では、SessionStart で決まりの skill を呼ぶよう伝える。
 さらに UserPromptSubmit でも、会話にまだ決まりの skill の呼び出しが無いとき（transcript が無いか読めないときを含む）、同じ内容を伝える。
 """
@@ -26,6 +27,17 @@ COMPACT_MESSAGE = (
     "決まりの本文が会話に無ければ呼び直して、その決まりと手順に従ってください。"
 )
 
+LEAD_ROLE = {
+    "coordinator": (
+        "このセッションは、agent-coordinator のコーディネーター（agent-coordinator:coordinator）として起動しています。"
+        "ここまでの会話で自分で作業していても、これからは次の決まりと手順に従い、作業の依頼はスレッドに渡してください。"
+    ),
+    "thread": (
+        "このセッションは、agent-coordinator のスレッドとして起動しています。"
+        "ここまでの会話のやり方より先に、次の決まりに従ってください。"
+    ),
+}
+
 LEAD = (
     "次の決まりの skill を、この会話で前に呼んでいます。"
     "会話の要約か決まりの更新で、今の本文が会話にありません。"
@@ -35,6 +47,22 @@ LEAD = (
 PLUGIN_NAME = "agent-coordinator"
 SKILLS = ("coordinator-rules", "coordinator-local", "coordinator-projects", "thread-rules")
 MAX_CHARS = 9000
+ROLE_SKILLS = {
+    "coordinator": ("coordinator-rules", "coordinator-local"),
+    "thread": ("thread-rules",),
+}
+
+
+def session_role(env, data):
+    """ローカルのセッションの役割（coordinator・thread）を返す。Claude Projects と、役割の無いセッションでは None。"""
+    if env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
+        return None
+    agent_type = data.get("agent_type")
+    if agent_type == PLUGIN_NAME + ":coordinator":
+        return "coordinator"
+    if agent_type == PLUGIN_NAME + ":thread" or env.get("AGENT_COORDINATOR_ROLE") == "thread":
+        return "thread"
+    return None
 
 
 def read_lines(transcript_path):
@@ -109,13 +137,13 @@ def save_state(path, state):
         pass
 
 
-def refresh_text(entries, plugin_root, state=None):
+def refresh_text(entries, plugin_root, state=None, role=None):
     """入れる本文の文章と、入れた skill の記録を返す。入れるものが無ければ (None, {})。
 
-    state にある同じ版の印と同じ compact の境目の skill は、入れない。
+    呼び済みの skill と、役割の skill が対象。state にある同じ版の印と同じ compact の境目の skill は、入れない。
     """
     state = state or {}
-    invoked = set()
+    invoked = set(ROLE_SKILLS.get(role, ()))
     last_boundary = -1
     for i, (_, entry) in enumerate(entries):
         invoked |= invoked_skill(entry)
@@ -134,7 +162,7 @@ def refresh_text(entries, plugin_root, state=None):
         sections.append((name, body, marker))
     if not sections:
         return None, {}
-    text = LEAD
+    text = LEAD_ROLE.get(role, LEAD)
     inserted = {}
     for name, body, marker in sections:
         head = f"\n\n--- skill「{PLUGIN_NAME}:{name}」 ---\n"
@@ -164,11 +192,14 @@ def inject(env, raw_input, stdout, plugin_root=None):
         spath = state_path(env, data.get("session_id"))
         state = load_state(spath) if spath else {}
         transcript = data.get("transcript_path")
+        role = session_role(env, data)
         entries = []
         if isinstance(transcript, str) and transcript:
             entries = read_lines(transcript)
             if entries is not None:
-                text, inserted = refresh_text(entries, plugin_root, state)
+                text, inserted = refresh_text(entries, plugin_root, state, role)
+        if text is None and role and not entries:
+            text, inserted = refresh_text([], plugin_root, state, role)
         if text is None and env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
             if event_name == "SessionStart":
                 text = COMPACT_MESSAGE if data.get("source") == "compact" else START_MESSAGE
