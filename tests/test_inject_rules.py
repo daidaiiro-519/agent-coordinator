@@ -247,7 +247,8 @@ class InjectRules(unittest.TestCase):
         code, out = run({}, raw)
         self.assertEqual(code, 0)
         context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-        self.assertTrue(context.startswith(hook.LEAD_ROLE["coordinator"]))
+        self.assertTrue(context.startswith(hook.MOVED_MESSAGE + "\n\n" + hook.LEAD_ROLE["coordinator"]))
+        self.assertLessEqual(len(context), hook.MAX_CHARS)
         for name in ("coordinator-rules", "coordinator-local"):
             self.assertIn(hook.skill_body(PLUGIN, name)[0], context)
         self.assertNotIn(THREAD_BODY, context)
@@ -302,6 +303,39 @@ class InjectRules(unittest.TestCase):
         context = json.loads(run({}, raw)[1])["hookSpecificOutput"]["additionalContext"]
         self.assertLessEqual(len(context), hook.MAX_CHARS)
         self.assertNotIn("を呼んで、その決まりに従ってください", context)
+
+    def test_coordinator_moved_with_current_bodies_gets_moved_message_only(self):
+        markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
+        path = transcript(self, [text_line(m) for m in markers])
+        for source in ("fork", "resume"):
+            raw = event(source, agent_type="agent-coordinator:coordinator", transcript_path=path)
+            context = json.loads(run({}, raw)[1])["hookSpecificOutput"]["additionalContext"]
+            self.assertEqual(context, hook.MOVED_MESSAGE, source)
+            self.assertIn("「背景に移った後」", context)
+
+    def test_moved_message_names_existing_section(self):
+        self.assertIn("## 背景に移った後", (PLUGIN / "skills/coordinator-local/SKILL.md").read_text(encoding="utf-8"))
+
+    def test_coordinator_startup_and_compact_get_no_moved_message(self):
+        markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
+        path = transcript(self, [text_line(m) for m in markers])
+        for source in ("startup", "compact", "clear"):
+            raw = event(source, agent_type="agent-coordinator:coordinator", transcript_path=path)
+            self.assertEqual(run({}, raw), (0, ""), source)
+
+    def test_coordinator_prompt_gets_no_moved_message(self):
+        markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
+        path = transcript(self, [text_line(m) for m in markers])
+        raw = json.dumps({"hook_event_name": "UserPromptSubmit", "source": "fork", "agent_type": "agent-coordinator:coordinator", "transcript_path": path})
+        self.assertEqual(run({}, raw), (0, ""))
+
+    def test_thread_and_projects_fork_get_no_moved_message(self):
+        path = transcript(self, [text_line(THREAD_MARKER)])
+        raw = event("fork", agent_type="agent-coordinator:thread", transcript_path=path)
+        self.assertEqual(run({}, raw), (0, ""))
+        raw = event("fork", agent_type="agent-coordinator:coordinator", transcript_path=path)
+        out = run(PROJECTS_ENV, raw)[1]
+        self.assertNotIn(hook.MOVED_MESSAGE, out)
 
     def test_script_runs_with_env(self):
         result = subprocess.run(

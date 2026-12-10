@@ -4,7 +4,7 @@
 
 - コーディネーターは窓口だけを務めます。質問には記録から答え、作業の依頼はすべて、目的ごとにスレッドへ渡します。同じ目的のスレッドがあれば、そのスレッドに頼みます。
 - コーディネーターは、プロジェクトの要点（ゴール、リポジトリごとの役割、CLAUDE.md の場所）に沿って振り分けます。依存のある依頼は、スレッドの分け方と順を計画として自分で決め、理由と一緒に利用者に伝えます。スレッドのモデルは、コーディネーターが作業に応じて選び、スレッドを立てるときに渡します（設計や判断が多い作業は opus、定型の小さな作業は haiku、それ以外は sonnet。利用者の指定が先）。スレッドは自分でモデルを切り替えません。
-- コーディネーターが利用者に上げるのは、3つのときだけです。ゴールに関わるとき（ゴールから逸れる、ゴールを変えた方が良い、プロジェクトの目標や進め方が変わる）、取り消せない操作やほかの人に影響が出る操作（main へのマージ、公開、削除など）、行き詰まったときです。ほかは、ゴールと要点に沿って自分で決め、決めたことと理由を伝えます。
+- コーディネーターが利用者に上げるのは、3つのときだけです。ゴールに関わるとき（ゴールから逸れる、ゴールを変えた方が良い、プロジェクトの目標や進め方が変わる）、取り消せない操作やほかの人に影響が出る操作（main へのマージ、公開、削除など。自動レビューが通ったスレッドのプルリクエストのマージは含めない）、行き詰まったときです。ほかは、ゴールと要点に沿って自分で決め、決めたことと理由を伝えます。
 - スレッドは、渡された目的を、完了条件を満たすまで受け持ちます。コーディネーターに上げるのは、目的や前提の変更、トレードオフ、取り消せない操作やほかの人に影響が出る操作、スレッドの Agent の定義が求める承認、行き詰まり、完成した結果のレビューだけです。
 - スレッドは、既定では `agent-coordinator:thread` で立てます。目的に合う Agent があり、その定義の道具に `Skill` と `SendMessage` があれば（`tools` が無ければ満たす）、その Agent で立てます。選んだ Agent と理由は、タスクの説明に残ります。
 - プロジェクトの要点は1か所に置き、コーディネーターだけが書き換えます。ローカルでは、起動したリポジトリの直下の CLAUDE.local.md（コミットしない）の「## プロジェクトの要点」の節です。Claude Projects では、プロジェクトの指示の「## プロジェクトの要点」です。スレッドは要点を書かず、返事に「要点の変更」を書きます。どちらも古い行を残しません。
@@ -85,7 +85,7 @@ claude plugin install agent-coordinator@agent-coordinator --scope project
 CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claude --agent agent-coordinator:coordinator
 ```
 
-スレッドは、コーディネーターが `claude --bg --agent agent-coordinator:thread` で立てます。スレッドは、起動したリポジトリの作業コピーで作業します（コーディネーターが `--settings` で `worktree.bgIsolation` を `"none"` にして渡します）。
+スレッドは、コーディネーターが `claude --bg --agent agent-coordinator:thread` で立てます。スレッドは、起動したときから自分の worktree（`--worktree <スレッドの名前>`、origin の既定のブランチから作る）で作業し、作業ブランチに push してプルリクエストを開きます。自動レビューが通ったプルリクエストは、コーディネーターが `gh pr merge --squash --delete-branch` でマージし、手元の既定のブランチを pull して、スレッドの worktree を `claude rm` で消します。自動レビューが無いリポジトリでは、マージは利用者が行います。
 
 `CLAUDE_CODE_TASK_LIST_ID` が空のセッションでは、フックは何も確かめません。
 
@@ -100,7 +100,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 1. claude.ai/customize/plugins で、マーケットプレイス `daidaiiro-519/agent-coordinator` を追加し、`agent-coordinator` を入れる。
 2. プロジェクトを作る。
 
-決まりを呼ばせるために、プロジェクト指示に書くことはありません。Claude Projects の会話では環境変数 `CLAUDE_CODE_PROJECTS_SESSION` が `1` になり、プラグインの hook（`SessionStart` と、まだ決まりの skill を呼んでいない会話での `UserPromptSubmit`）が、コーディネーターには `coordinator-rules` と `coordinator-projects` を、スレッドには `thread-rules` を呼ぶよう伝えます。ローカルでは、agent 定義 `coordinator.md` が `coordinator-rules` と `coordinator-local` を呼ぶよう伝えます。プロジェクトの要点は、コーディネーターがプロジェクトの指示の「## プロジェクトの要点」に書きます。スレッドは、自分のブランチで作業して push し、プルリクエストを開きます。main へのマージは利用者が行います。
+決まりを呼ばせるために、プロジェクト指示に書くことはありません。Claude Projects の会話では環境変数 `CLAUDE_CODE_PROJECTS_SESSION` が `1` になり、プラグインの hook（`SessionStart` と、まだ決まりの skill を呼んでいない会話での `UserPromptSubmit`）が、コーディネーターには `coordinator-rules` と `coordinator-projects` を、スレッドには `thread-rules` を呼ぶよう伝えます。ローカルでは、agent 定義 `coordinator.md` が `coordinator-rules` と `coordinator-local` を呼ぶよう伝えます。プロジェクトの要点は、コーディネーターがプロジェクトの指示の「## プロジェクトの要点」に書きます。スレッドは、自分のブランチで作業して push し、プルリクエストを開きます（手元と同じ決まりで、thread-rules にあります）。Claude Projects では、main へのマージは利用者が行います。
 
 ローカルでは、同じ hook が、セッションの役割の決まりの本文を入れます。役割は、hook の入力の `agent_type` が `agent-coordinator:coordinator` なら `coordinator-rules` と `coordinator-local`、`agent-coordinator:thread` か、環境変数 `AGENT_COORDINATOR_ROLE` が `thread`（コーディネーターがスレッドを立てるときに `--settings` で渡す）なら `thread-rules` です。agent 定義の1行（決まりの skill を呼ぶ）を守らなかった会話や、前は普通の会話だったのをコーディネーターとして開き直した会話でも、決まりが会話に入ります。
 
@@ -115,9 +115,9 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `.claude-plugin/marketplace.json` | マーケットプレイスの定義 |
 | `plugins/agent-coordinator/.claude-plugin/plugin.json` | プラグインの定義 |
 | `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターの決まり。役割、言葉の意味（プロジェクトの要点・計画・優先順の基準）、判断、依頼文に書くこと、スレッドからの上げの受け方。場所に依らない |
-| `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい CLAUDE.local.md に書く手順、`--settings` の理由 |
-| `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、プロジェクトの指示に書く手順、スレッドの結果をブランチとプルリクエストで受け取る手順 |
-| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。上げる4つの場合、要点の変更の返し方、場所ごとの返信の送り先、返信の書き方 |
+| `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい CLAUDE.local.md に書く手順、スレッドを worktree で立てて再開する手順、自動レビューが通ったプルリクエストをマージして片づける手順、背景に移った後に返信先を知らせ直す手順、`--settings` の理由 |
+| `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、プロジェクトの指示に書く手順、スレッドの結果をプルリクエストで受け取る手順 |
+| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。上げる場合、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from-name）と届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト）、返信の書き方 |
 | `plugins/agent-coordinator/skills/repo-setup/SKILL.md` | リポジトリに agent-coordinator を入れる手順。「既存のリポジトリに入れる」の手順 1〜4 を行い、変えたファイル、コミットが要るもの、タスク一覧の名前、起動し直すとコーディネーターになることを返信に書き、PR の自動レビューも入れるかを聞く |
 | `plugins/agent-coordinator/skills/review-setup/SKILL.md` | PR の自動レビューを入れる手順。ワークフローを置いて PR にし、利用者がすること（GitHub App の確認、secret を置く、PR のマージ）と知らせることを返信に書く |
 | `plugins/agent-coordinator/skills/review-setup/claude-review.yml` | 入れるワークフロー。`.github/workflows/claude-review.yml` と中身が同じ |
@@ -125,11 +125,11 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。skill `thread-rules` を呼ぶ1文だけを持つ |
 | `plugins/agent-coordinator/hooks/hooks.json` | `TaskCreated`、`SessionStart`、`UserPromptSubmit` にフックを結びつける |
 | `plugins/agent-coordinator/hooks/check_task_subject.py` | タスクの題名の形を確かめるフック |
-| `plugins/agent-coordinator/hooks/inject_rules.py` | 呼び済みの決まりの skill と、ローカルのセッションの役割の決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を入れるフック。Claude Projects の会話では、skill を呼ぶよう伝える |
+| `plugins/agent-coordinator/hooks/inject_rules.py` | 呼び済みの決まりの skill と、ローカルのセッションの役割の決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を入れるフック。Claude Projects の会話では、skill を呼ぶよう伝える。ローカルのコーディネーターが背景に移ったか開き直したときは、スレッドに返信先を知らせ直すよう伝える |
 | `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |
 | `tests/test_inject_rules.py` | `inject_rules.py` の単体テスト |
-| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `review-setup` と `repo-setup` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、`review-setup` のワークフローが `.github/workflows/claude-review.yml` と同じ中身であること、agent 定義の本文が skill を呼ぶ1行であることのテスト |
-| `tests/judgments/` | 23の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
+| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `review-setup` と `repo-setup` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、`review-setup` のワークフローが `.github/workflows/claude-review.yml` と同じ中身であること、agent 定義の本文が skill を呼ぶ1行であること、ローカルのスレッドを worktree で立ててフラグなしで再開すること、コーディネーターがマージと片づけをすること、結果の渡し方が thread-rules だけにあることのテスト |
+| `tests/judgments/` | 28の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
 | `tests/run_judgments.sh` | 各シナリオを対応するエージェントとして3回ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |
 | `handover/agent-coordinator-handover.zip` | 引き継ぎ書（`HANDOVER.md`）。この環境（プラグイン、入れたリポジトリ、PR の自動レビュー、テスト、進め方）を同じ形で作り直す手順と、その理由 |
 | `.github/workflows/claude-review.yml` | PR を開いたときと push したときに、Anthropic 公式のプラグイン `code-review` で差分をレビューし、確かな指摘だけをコメントする。Claude がすでにコメントした PR は飛ばす。リポジトリに Claude の GitHub App と、secret `CLAUDE_CODE_OAUTH_TOKEN`（`claude setup-token` で作る）が要る |

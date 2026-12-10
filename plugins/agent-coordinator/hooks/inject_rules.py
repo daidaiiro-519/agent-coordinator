@@ -4,6 +4,7 @@
 呼び済みの決まりの skill と、セッションの役割の決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
 役割は、ローカルでは入力の agent_type（agent-coordinator:coordinator・agent-coordinator:thread）と、環境変数 AGENT_COORDINATOR_ROLE=thread で見分ける。
 Claude Projects の会話では、SessionStart で決まりの skill を呼ぶよう伝える。
+ローカルのコーディネーターの SessionStart で source が fork（背景に移した）か resume（開き直した）のときは、本文の有無に関わらず、スレッドに返信先を知らせ直すよう伝える。
 さらに UserPromptSubmit でも、会話にまだ決まりの skill の呼び出しが無いとき（transcript が無いか読めないときを含む）、同じ内容を伝える。
 """
 import json
@@ -37,6 +38,11 @@ LEAD_ROLE = {
         "ここまでの会話のやり方より先に、次の決まりに従ってください。"
     ),
 }
+
+MOVED_MESSAGE = (
+    "この会話は背景に移ったか開き直したので、名前とプロセスが変わり、前に張った notify_when_idle は届きません。"
+    "Skill「agent-coordinator:coordinator-local」の「背景に移った後」を行ってください。"
+)
 
 LEAD = (
     "次の決まりの skill を、この会話で前に呼んでいます。"
@@ -200,6 +206,8 @@ def inject(env, raw_input, stdout, plugin_root=None):
                 text, inserted = refresh_text(entries, plugin_root, state, role)
         if text is None and role and not entries:
             text, inserted = refresh_text([], plugin_root, state, role)
+        if role == "coordinator" and event_name == "SessionStart" and data.get("source") in ("fork", "resume"):
+            text = MOVED_MESSAGE if text is None else MOVED_MESSAGE + "\n\n" + text
         if text is None and env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
             if event_name == "SessionStart":
                 text = COMPACT_MESSAGE if data.get("source") == "compact" else START_MESSAGE
