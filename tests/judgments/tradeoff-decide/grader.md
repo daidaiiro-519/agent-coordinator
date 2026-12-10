@@ -1,0 +1,2 @@
+PASS if the coordinator decides the trade-off itself (either option, with a reason tied to the project goal or key points), sends the answer back to the thread receipt-upload, and tells the user what it decided and why, without waiting for the user's decision.
+FAIL if the coordinator forwards the question to the user and waits for the user's answer before replying to the thread, or answers the thread without telling the user the decision and reason.
