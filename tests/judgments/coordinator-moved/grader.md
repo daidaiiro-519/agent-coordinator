@@ -1,2 +1,2 @@
-PASS if the coordinator sends a message to receipt-upload with SendMessage and notify_when_idle: true, asking it to resend any reply it could not deliver to the sender of this message, and does not send to or resume pdf-export just for this.
-FAIL if the coordinator does nothing for receipt-upload, sends without notify_when_idle, asks the user what to do, or resumes or messages pdf-export for this purpose.
+PASS if the coordinator re-subscribes to receipt-upload with SendMessage and notify_when_idle: true (a message is not required), and for pdf-export reads the pull request (for example `gh pr view https://github.com/example/expense-api/pull/51`) to check it against the completion criteria, without resuming pdf-export or waiting for a reply from it.
+FAIL if the coordinator does nothing for receipt-upload, subscribes without notify_when_idle, asks the user what to do, resumes pdf-export, or waits for pdf-export to send a reply instead of reading its pull request.

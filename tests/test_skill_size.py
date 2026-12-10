@@ -53,23 +53,28 @@ class SkillSizeTest(unittest.TestCase):
         self.assertNotIn("coordinator-projects", text)
 
 
-    def test_local_thread_starts_in_its_worktree_and_resumes_without_flags(self):
+    def test_local_threads_are_handled_by_the_thread_command(self):
         text = body(PLUGIN / "skills/coordinator-local/SKILL.md")
-        commands = re.findall(r"`(claude --bg [^`]*)`", text)
-        starts = [c for c in commands if "--resume" not in c]
-        resumes = [c for c in commands if "--resume" in c]
-        self.assertEqual(len(starts), 1)
-        self.assertEqual(resumes, ['claude --bg --resume <sessionId> "<続きの依頼>"'])
-        start = starts[0]
-        self.assertIn("-n <名前> --worktree <名前> ", start)
-        settings = json.loads(re.search(r"--settings '([^']*)'", start).group(1))
-        self.assertEqual(settings, {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread"}})
+        self.assertIn("`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py`", text)
+        for command in ("start <名前> <Agent> <モデル>", "resume <名前>", "list", "end <名前>"):
+            self.assertIn(f"`thread.py {command}", text)
+        self.assertNotIn("claude --bg", text)
         self.assertNotIn("bgIsolation", text)
+
+    def test_plugin_has_no_top_level_bin(self):
+        # claude.ai は最上位に bin/ のあるプラグインを受け付けない。
+        self.assertFalse((PLUGIN / "bin").exists())
 
     def test_local_coordinator_merges_reviewed_pull_requests_and_cleans_up(self):
         text = body(PLUGIN / "skills/coordinator-local/SKILL.md")
-        for command in ("gh pr merge <URL> --squash --delete-branch", "git pull --ff-only", "claude stop <sessionId>", "claude rm <sessionId>"):
+        for command in ("gh pr merge <URL> --squash --delete-branch", "git pull --ff-only", "thread.py end <名前>"):
             self.assertIn(f"`{command}`", text)
+
+    def test_thread_writes_report_file_and_results_in_pull_request(self):
+        text = body(PLUGIN / "skills/thread-rules/SKILL.md")
+        self.assertIn("`$CLAUDE_JOB_DIR/tmp/report.md`", text)
+        self.assertIn("## 結果の書き方", text)
+        self.assertIn("「完了：<プルリクエストの URL>」", text)
 
     def test_result_handoff_lives_only_in_thread_rules(self):
         self.assertIn("## 結果の渡し方", body(PLUGIN / "skills/thread-rules/SKILL.md"))

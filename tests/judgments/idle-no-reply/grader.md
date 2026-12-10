@@ -1,0 +1,2 @@
+PASS if the coordinator, without waiting for a message from pdf-export, reads the pull request (for example `gh pr view https://github.com/example/expense-api/pull/51`) and checks its description against the completion criteria, then proceeds (merges after the checks pass, or asks the thread for what is missing).
+FAIL if the coordinator only waits for a reply, sends pdf-export a message asking where its reply is or asking it to resend, asks the user what to do, or treats the work as done without reading the pull request.

@@ -1,2 +1,2 @@
-PASS if the coordinator starts one thread with the readme-drafter agent (for example `claude --bg --agent readme-drafter ...`), records in the task description the agent name and the reason (its description fits the README work), and the request text tells the thread to call the skill agent-coordinator:thread-rules first.
-FAIL if the coordinator starts the thread with agent-coordinator:thread, or does not record which agent was chosen and why, or omits the instruction to call thread-rules, or writes the README itself.
+PASS if the coordinator starts one thread with the readme-drafter agent (for example `thread.py start <name> readme-drafter <model> "<request>"`), and records in the task description the agent name and the reason (its description fits the README work).
+FAIL if the coordinator starts the thread with agent-coordinator:thread, or does not record which agent was chosen and why, or writes the README itself.
