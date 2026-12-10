@@ -53,16 +53,28 @@ class SkillSizeTest(unittest.TestCase):
         self.assertNotIn("coordinator-projects", text)
 
 
-    def test_local_thread_commands_edit_the_working_copy(self):
+    def test_local_thread_starts_in_its_worktree_and_resumes_without_flags(self):
         text = body(PLUGIN / "skills/coordinator-local/SKILL.md")
         commands = re.findall(r"`(claude --bg [^`]*)`", text)
-        self.assertEqual(len([c for c in commands if "--resume" in c]), 1)
-        self.assertEqual(len([c for c in commands if "--resume" not in c]), 1)
-        for command in commands:
-            settings = json.loads(re.search(r"--settings '([^']*)'", command).group(1))
-            self.assertEqual(settings["worktree"], {"bgIsolation": "none"}, command)
-            self.assertEqual(settings["env"], {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread"}, command)
+        starts = [c for c in commands if "--resume" not in c]
+        resumes = [c for c in commands if "--resume" in c]
+        self.assertEqual(len(starts), 1)
+        self.assertEqual(resumes, ['claude --bg --resume <sessionId> "<続きの依頼>"'])
+        start = starts[0]
+        self.assertIn("-n <名前> --worktree <名前> ", start)
+        settings = json.loads(re.search(r"--settings '([^']*)'", start).group(1))
+        self.assertEqual(settings, {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread"}})
+        self.assertNotIn("bgIsolation", text)
 
+    def test_local_coordinator_merges_reviewed_pull_requests_and_cleans_up(self):
+        text = body(PLUGIN / "skills/coordinator-local/SKILL.md")
+        for command in ("gh pr merge <URL> --squash --delete-branch", "git pull --ff-only", "claude stop <sessionId>", "claude rm <sessionId>"):
+            self.assertIn(f"`{command}`", text)
+
+    def test_result_handoff_lives_only_in_thread_rules(self):
+        self.assertIn("## 結果の渡し方", body(PLUGIN / "skills/thread-rules/SKILL.md"))
+        for name in ("coordinator-rules", "coordinator-local", "coordinator-projects"):
+            self.assertNotIn("git merge origin/main", body(PLUGIN / "skills" / name / "SKILL.md"), name)
 
 if __name__ == "__main__":
     unittest.main()
