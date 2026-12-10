@@ -85,7 +85,7 @@ claude plugin install agent-coordinator@agent-coordinator --scope project
 CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claude --agent agent-coordinator:coordinator
 ```
 
-スレッドは、コーディネーターが `claude --bg --agent agent-coordinator:thread` で立てます。スレッドは、起動したときから自分の worktree（`--worktree <スレッドの名前>`、origin の既定のブランチから作る）で作業し、作業ブランチに push してプルリクエストを開きます。自動レビューが通ったプルリクエストは、コーディネーターが `gh pr merge --squash --delete-branch` でマージし、手元の既定のブランチを pull して、スレッドの worktree を `claude rm` で消します。自動レビューが無いリポジトリでは、マージは利用者が行います。
+スレッドは、コーディネーターがプラグインのコマンド `scripts/thread.py start` で立てます（中で `claude --bg --agent <Agent> --worktree <スレッドの名前> --settings …` を実行する）。スレッドは、起動したときから自分の worktree（origin の既定のブランチから作る）で作業し、作業ブランチに push してプルリクエストを開き、結果をプルリクエストの説明文に書きます。プルリクエストを作らない作業の結果と上げは、報告のファイル `$CLAUDE_JOB_DIR/tmp/report.md` に書きます。コーディネーターへのメッセージは、完了の合図（「完了：<URL>」）と途中経過と上げだけで、届かなくても、コーディネーターはスレッドが止まった知らせか `thread.py list` から、プルリクエストと報告のファイルを読みます。自動レビューが通ったプルリクエストは、コーディネーターが `gh pr merge --squash --delete-branch` でマージし、手元の既定のブランチを pull して、`thread.py end` でスレッドと worktree を消します。自動レビューが無いリポジトリでは、マージは利用者が行います。
 
 `CLAUDE_CODE_TASK_LIST_ID` が空のセッションでは、フックは何も確かめません。
 
@@ -115,9 +115,9 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `.claude-plugin/marketplace.json` | マーケットプレイスの定義 |
 | `plugins/agent-coordinator/.claude-plugin/plugin.json` | プラグインの定義 |
 | `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターの決まり。役割、言葉の意味（プロジェクトの要点・計画・優先順の基準）、判断、依頼文に書くこと、スレッドからの上げの受け方。場所に依らない |
-| `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい CLAUDE.local.md に書く手順、スレッドを worktree で立てて再開する手順、自動レビューが通ったプルリクエストをマージして片づける手順、背景に移った後に返信先を知らせ直す手順、`--settings` の理由 |
+| `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい CLAUDE.local.md に書く手順、スレッドのコマンド（`thread.py`）で立てる・再開する・一覧にする・片づける手順、止まった知らせを受けてプルリクエストか報告のファイルを読む手順、自動レビューが通ったプルリクエストをマージする手順、背景に移った後に知らせを張り直す手順 |
 | `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、プロジェクトの指示に書く手順、スレッドの結果をプルリクエストで受け取る手順 |
-| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。上げる場合、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from-name）と届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト）、返信の書き方 |
+| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。上げる場合、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from-name）と報告のファイル、途中経過、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト）、結果の書き方 |
 | `plugins/agent-coordinator/skills/repo-setup/SKILL.md` | リポジトリに agent-coordinator を入れる手順。「既存のリポジトリに入れる」の手順 1〜4 を行い、変えたファイル、コミットが要るもの、タスク一覧の名前、起動し直すとコーディネーターになることを返信に書き、PR の自動レビューも入れるかを聞く |
 | `plugins/agent-coordinator/skills/review-setup/SKILL.md` | PR の自動レビューを入れる手順。ワークフローを置いて PR にし、利用者がすること（GitHub App の確認、secret を置く、PR のマージ）と知らせることを返信に書く |
 | `plugins/agent-coordinator/skills/review-setup/claude-review.yml` | 入れるワークフロー。`.github/workflows/claude-review.yml` と中身が同じ |
@@ -125,12 +125,14 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。skill `thread-rules` を呼ぶ1文だけを持つ |
 | `plugins/agent-coordinator/hooks/hooks.json` | `TaskCreated`、`SessionStart`、`UserPromptSubmit` にフックを結びつける |
 | `plugins/agent-coordinator/hooks/check_task_subject.py` | タスクの題名の形を確かめるフック |
-| `plugins/agent-coordinator/hooks/inject_rules.py` | 呼び済みの決まりの skill と、ローカルのセッションの役割の決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を入れるフック。Claude Projects の会話では、skill を呼ぶよう伝える。ローカルのコーディネーターが背景に移ったか開き直したときは、スレッドに返信先を知らせ直すよう伝える |
+| `plugins/agent-coordinator/scripts/thread.py` | コーディネーターがスレッドを立てる（`start`：名前の形と重なりの確認、`--worktree`・`--settings`・依頼文の1行目）・再開する（`resume`：sessionId でフラグなし。動いているスレッドは断る）・一覧にする（`list`：状態・プルリクエスト・報告のファイル）・片づける（`end`）コマンド。最上位の `bin/` には置かない（claude.ai が受け付けないため） |
+| `plugins/agent-coordinator/hooks/inject_rules.py` | 呼び済みの決まりの skill と、ローカルのセッションの役割の決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を入れるフック。Claude Projects の会話では、skill を呼ぶよう伝える。ローカルのコーディネーターが背景に移ったか開き直したときは、スレッドの止まった知らせを張り直すよう伝える。入れる本文の `${CLAUDE_PLUGIN_ROOT}` はプラグインのパスに置き換える |
 | `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |
 | `tests/test_inject_rules.py` | `inject_rules.py` の単体テスト |
-| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `review-setup` と `repo-setup` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、`review-setup` のワークフローが `.github/workflows/claude-review.yml` と同じ中身であること、agent 定義の本文が skill を呼ぶ1行であること、ローカルのスレッドを worktree で立ててフラグなしで再開すること、コーディネーターがマージと片づけをすること、結果の渡し方が thread-rules だけにあることのテスト |
+| `tests/test_thread.py` | `thread.py` の単体テスト |
+| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `review-setup` と `repo-setup` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、`review-setup` のワークフローが `.github/workflows/claude-review.yml` と同じ中身であること、agent 定義の本文が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあることのテスト |
 | `tests/judgments/` | 28の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
-| `tests/run_judgments.sh` | 各シナリオを対応するエージェントとして3回ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |
+| `tests/run_judgments.sh` | 各シナリオ（名前を渡せば、そのシナリオだけ）を対応するエージェントとして `RUNS` 回（既定 3 回）ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |
 | `handover/agent-coordinator-handover.zip` | 引き継ぎ書（`HANDOVER.md`）。この環境（プラグイン、入れたリポジトリ、PR の自動レビュー、テスト、進め方）を同じ形で作り直す手順と、その理由 |
 | `.github/workflows/claude-review.yml` | PR を開いたときと push したときに、Anthropic 公式のプラグイン `code-review` で差分をレビューし、確かな指摘だけをコメントする。Claude がすでにコメントした PR は飛ばす。リポジトリに Claude の GitHub App と、secret `CLAUDE_CODE_OAUTH_TOKEN`（`claude setup-token` で作る）が要る |
 

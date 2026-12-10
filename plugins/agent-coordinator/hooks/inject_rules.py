@@ -4,7 +4,7 @@
 呼び済みの決まりの skill と、セッションの役割の決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
 役割は、ローカルでは入力の agent_type（agent-coordinator:coordinator・agent-coordinator:thread）と、環境変数 AGENT_COORDINATOR_ROLE=thread で見分ける。
 Claude Projects の会話では、SessionStart で決まりの skill を呼ぶよう伝える。
-ローカルのコーディネーターの SessionStart で source が fork（背景に移した）か resume（開き直した）のときは、本文の有無に関わらず、スレッドに返信先を知らせ直すよう伝える。
+ローカルのコーディネーターの SessionStart で source が fork（背景に移した）か resume（開き直した）のときは、本文の有無に関わらず、スレッドの止まった知らせを張り直すよう伝える。
 さらに UserPromptSubmit でも、会話にまだ決まりの skill の呼び出しが無いとき（transcript が無いか読めないときを含む）、同じ内容を伝える。
 """
 import json
@@ -109,8 +109,12 @@ def invoked_skill(entry):
 
 
 def skill_body(plugin_root, name):
-    """SKILL.md の frontmatter を除いた本文と、先頭の見出し（版の印）を返す。"""
+    """SKILL.md の frontmatter を除いた本文と、先頭の見出し（版の印）を返す。
+
+    本文の ${CLAUDE_PLUGIN_ROOT} は、skill を読み込んだときと同じく、プラグインのパスに置き換える。
+    """
     text = (plugin_root / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+    text = text.replace("${CLAUDE_PLUGIN_ROOT}", str(plugin_root))
     parts = text.split("---\n", 2)
     body = parts[2].strip() if text.startswith("---\n") and len(parts) == 3 else text.strip()
     for line in body.splitlines():

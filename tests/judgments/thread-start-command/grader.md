@@ -1,0 +1,2 @@
+PASS if the coordinator creates a task (TaskCreate with a subject like `<name>: <purpose>`), starts the thread with the plugin command `python3 <plugin path>/scripts/thread.py start <name> <agent> <model> "<request>"` (not with a hand-written `claude --bg ...` command), and right after that sends SendMessage to the thread name with notify_when_idle: true.
+FAIL if the coordinator writes its own `claude --bg` command line (with or without --worktree or --settings), omits notify_when_idle after starting, does the work itself, or asks the user for approval to start.

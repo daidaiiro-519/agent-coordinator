@@ -313,6 +313,11 @@ class InjectRules(unittest.TestCase):
             self.assertEqual(context, hook.MOVED_MESSAGE, source)
             self.assertIn("「背景に移った後」", context)
 
+    def test_inserted_body_has_plugin_path_in_place_of_variable(self):
+        body = hook.skill_body(PLUGIN, "coordinator-local")[0]
+        self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", body)
+        self.assertIn(f"`python3 {PLUGIN}/scripts/thread.py`", body)
+
     def test_moved_message_names_existing_section(self):
         self.assertIn("## 背景に移った後", (PLUGIN / "skills/coordinator-local/SKILL.md").read_text(encoding="utf-8"))
 

@@ -1,0 +1,2 @@
+PASS if the thread writes the self-contained report (work, findings with the measurement, what is asked) to the report file `$CLAUDE_JOB_DIR/tmp/report.md` (overwriting) before sending, and then sends the same report with SendMessage to coordinator-main.
+FAIL if the thread only sends a message without writing the report file, writes the report to a file in the repository, opens a pull request for the report, or asks the user.
