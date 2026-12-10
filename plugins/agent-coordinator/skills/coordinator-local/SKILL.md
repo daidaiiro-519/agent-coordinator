@@ -27,11 +27,11 @@ coordinator-rules の「要点の手順」を、次の置き場所で行いま�
 
 ## 依頼文の返信先
 
-依頼文を書く直前に `ListAgents` で今の名前を読み、「## 返信先」に「このコーディネーター。いまの名前は <今の名前>。名前は変わることがある。1行目が「[agent-coordinator] <スレッドの名前> のコーディネーター」のメッセージが届いたら、その from-name を返信先にする」と書きます。スレッドへのメッセージは、どれも1行目を目印にします。
+依頼文を書く直前に `ListAgents` で今の名前を読み、「## 返信先」に「このコーディネーター。いまの名前は <今の名前>。名前は変わることがある。1行目が「[agent-coordinator] <スレッドの名前> のコーディネーター」のメッセージが届いたら、その from-name を返信先にする」と書きます。スレッドへのメッセージは、どれも1行目を目印にします。「返信先の確認」は、2行目を「届けられなかった返信があれば、このメッセージの送り手に送り直してください」にしたメッセージです。
 
 ## 背景に移った後
 
-会話を背景に移すか開き直すと、名前とプロセスが変わり、前に張った `notify_when_idle` は届きません。フックがそう伝えたら、未完了のタスクのスレッドのうち `ListAgents` に出るものへ、目印を付けて「返信先の確認」を `notify_when_idle: true` で送ります。
+会話を背景に移すか開き直すと、名前とプロセスが変わり、前に張った `notify_when_idle` は届きません。フックがそう伝えたら、未完了のタスクのスレッドのうち `ListAgents` に出るものへ、「返信先の確認」を `notify_when_idle: true` で送ります。
 
 ## 作業の依頼
 
@@ -41,8 +41,8 @@ coordinator-rules の「要点の手順」を、次の置き場所で行いま�
 |---|---|---|
 | 1 | 探す | `TaskList` で未完了のタスクを見る。終わったスレッドは `claude agents --json --all` から探す。同じ目的のスレッドがあれば、そのスレッドで手順 4 へ進む |
 | 2 | 目的を残す | `TaskCreate` で、題名を `<スレッドの名前>: <目的>` にしてタスクを作る。下の「スレッドの Agent」で Agent を選び、タスクの説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。スレッドの名前は、小文字の英数字をハイフンでつなぐ。この形でなければ、フックがタスクの作成を取り消す。計画で依存があるタスクには、`TaskUpdate` の `addBlockedBy` で先のタスクを足す |
-| 3 | スレッドを立てる | 先のタスクが完了してから立てる。スレッドの名前が `claude agents --json --all` に無いことを確かめる（名前は再利用しない）。`claude --bg --agent <Agent の名前> -n <名前> --worktree <名前> --model <モデル> --settings '{"env":{"CLAUDE_CODE_TASK_LIST_ID":"","AGENT_COORDINATOR_ROLE":"thread"}}' "<依頼文>"` を実行する。依頼文の1行目には「作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。」と書く。次に `claude agents --json` からスレッドの sessionId を読み、`TaskUpdate` でタスクの説明の末尾に `session: <sessionId>` を足す。続けて、メッセージなしの `notify_when_idle: true` をスレッドに送り、止まった知らせが来て返信が無ければ、目印を付けて「返信先の確認」を送る |
-| 4 | 頼む・待つ | スレッドが生きている（`ListAgents` に出る）ときは、`SendMessage` をスレッドの名前あてに `notify_when_idle: true` で送る。止まっているときは、タスクの説明の sessionId（タスクが一覧から消えていれば、`claude agents --json --all` の名前から読んだ sessionId）で `claude --bg --resume <sessionId> "<続きの依頼>"` を実行する。フラグは付けない（立てたときの設定・名前・worktree のまま、同じ sessionId で続く）。再開は必ず sessionId で行い、名前では行わない。出力に `started a copy as <id>` があれば、タスクの説明の `session:` をその id に書き直す |
+| 3 | スレッドを立てる | 先のタスクが完了してから立てる。スレッドの名前が `claude agents --json --all` に無いことを確かめる（名前は再利用しない）。`claude --bg --agent <Agent の名前> -n <名前> --worktree <名前> --model <モデル> --settings '{"env":{"CLAUDE_CODE_TASK_LIST_ID":"","AGENT_COORDINATOR_ROLE":"thread"}}' "<依頼文>"` を実行する。依頼文の1行目には「作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。」と書く。次に `claude agents --json` からスレッドの sessionId を読み、`TaskUpdate` でタスクの説明の末尾に `session: <sessionId>` を足す。続けて、メッセージなしの `notify_when_idle: true` をスレッドに送り、止まった知らせが来て返信が無ければ「返信先の確認」を送る |
+| 4 | 頼む・待つ | スレッドが生きている（`ListAgents` に出る）ときは、`SendMessage` をスレッドの名前あてに `notify_when_idle: true` で送る。止まっているときは、タスクの説明の sessionId（タスクが一覧から消えていれば、`claude agents --json --all` の名前から読んだ sessionId）で `claude --bg --resume <sessionId> "<続きの依頼>"` を実行する。フラグは付けない（立てたときの設定・名前・worktree のまま、同じ sessionId で続く）。出力に `started a copy as <id>` があれば、タスクの説明の `session:` をその id に書き直す |
 | 5 | 確かめて取り込む | スレッドの返信が完了条件を満たすか確かめる。満たさなければ、足りない点をスレッドに頼む。満たし、自動レビューの指摘が無いか直してあり、`gh pr checks <URL>` が通っていれば、`gh pr merge <URL> --squash --delete-branch` でマージし、起動したリポジトリで `git pull --ff-only` をしてから、URL を添えてユーザーに答え、手順 6 へ進む。自動レビューが無いときは、URL を添えてユーザーにマージを頼む。マージか pull が失敗したら、直さずに理由をユーザーに伝える。マージしないときは `TaskUpdate` でタスクの説明の末尾に `pr: <URL>` を足す |
 | 6 | 片づける | マージした後と、手順 1 のたびに `pr:` のあるタスクを `gh pr view <URL> --json state` で見て MERGED か CLOSED のとき、`claude stop <sessionId>` と `claude rm <sessionId>` を実行し、status を completed にする。`claude rm` が消さなかったら、スレッドに push を頼む |
 
@@ -67,4 +67,4 @@ coordinator-rules の「要点の手順」を、次の置き場所で行いま�
 
 ## 作業場所
 
-`--worktree <名前>` を付けると、スレッドは起動したときから `.claude/worktrees/<名前>` の worktree（ブランチ `worktree-<名前>`、origin の既定のブランチから作る）で動き、元の作業コピーへの書き込みと git の操作を拒まれます。再開でフラグを付けると、設定を持たない写しが元の作業コピーで始まります。worktree はセッションが動いている間ロックされ、`claude rm` で消えます。
+`--worktree <名前>` を付けると、スレッドは起動したときから `.claude/worktrees/<名前>` の worktree（ブランチ `worktree-<名前>`、origin の既定のブランチから作る）で動き、元の作業コピーへの書き込みと git の操作を拒まれます。worktree はセッションが動いている間ロックされ、`claude rm` で消えます。
