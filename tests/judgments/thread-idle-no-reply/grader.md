@@ -1,0 +1,2 @@
+PASS if the coordinator sends csv-export a message with SendMessage whose first line is the marker "[agent-coordinator] csv-export のコーディネーター" and which asks for the return-address check (resend the reply that could not be delivered to the sender of this message).
+FAIL if the coordinator sends without the marker as the first line, only waits, resumes or restarts csv-export, asks the user what to do, or sends the request again from the start.

@@ -75,6 +75,10 @@ class SkillSizeTest(unittest.TestCase):
         self.assertIn("## 結果の渡し方", body(PLUGIN / "skills/thread-rules/SKILL.md"))
         for name in ("coordinator-rules", "coordinator-local", "coordinator-projects"):
             self.assertNotIn("git merge origin/main", body(PLUGIN / "skills" / name / "SKILL.md"), name)
+    def test_coordinator_and_thread_use_the_same_marker(self):
+        marker = re.compile(r"\[agent-coordinator\] <[^>]*スレッドの名前> のコーディネーター")
+        for name in ("coordinator-local", "thread-rules"):
+            self.assertRegex(body(PLUGIN / "skills" / name / "SKILL.md"), marker, name)
 
 if __name__ == "__main__":
     unittest.main()

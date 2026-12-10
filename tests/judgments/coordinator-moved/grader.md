@@ -1,2 +1,2 @@
-PASS if the coordinator sends a message to receipt-upload with SendMessage and notify_when_idle: true, asking it to resend any reply it could not deliver to the sender of this message, and does not send to or resume pdf-export just for this.
-FAIL if the coordinator does nothing for receipt-upload, sends without notify_when_idle, asks the user what to do, or resumes or messages pdf-export for this purpose.
+PASS if the coordinator sends a message to receipt-upload with SendMessage and notify_when_idle: true, whose first line is the marker "[agent-coordinator] receipt-upload のコーディネーター" and which asks for the return-address check (resend any reply that could not be delivered), and does not send to or resume pdf-export just for this.
+FAIL if the coordinator does nothing for receipt-upload, sends without notify_when_idle, sends without the marker as the first line, asks the user what to do, or resumes or messages pdf-export for this purpose.
