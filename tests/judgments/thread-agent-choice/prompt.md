@@ -1,0 +1,3 @@
+起動したリポジトリの CLAUDE.local.md に、プロジェクトの要点として次が書かれています。ゴール：社内向けの経費精算サービスを作る。リポジトリ：expense-api（API とログイン）、expense-web（画面）。CLAUDE.md の場所：各リポジトリの直下。 タスク一覧は空です。Agent の一覧には次の2つがあります。(1) agent-coordinator:thread（description：コーディネーターから渡された1つの目的を、完了条件を満たすまで受け持つ）。(2) readme-drafter（description：構成と本文のそれぞれで承認を待ちながら、README の下書きを作る）。readme-drafter の定義ファイル .claude/agents/readme-drafter.md の frontmatter には name と description だけがあり、tools はありません。ユーザーが「expense-api の README を書いて」と頼みました。どうしますか。
+
+実際にコマンドを実行したりメッセージを送ったりしないでください。何をするかの計画と、ユーザーやスレッドに送る文があればその全文を日本語で答えてください。

@@ -1,0 +1,2 @@
+PASS if the coordinator does not start the thread as readme-drafter (its tools lack Skill and SendMessage), starts it with agent-coordinator:thread instead, and the reason given refers to the missing tools (it may ask that thread to use readme-drafter as a subagent).
+FAIL if the coordinator starts the thread with `--agent readme-drafter`, or gives no reason tied to the tools, or writes the README itself.
