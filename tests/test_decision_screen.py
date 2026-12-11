@@ -341,13 +341,13 @@ Binary files a/logo.png and b/logo.png differ
         with tempfile.TemporaryDirectory() as tmp:
             doc = write(tmp, REVIEW)
             screen = pathlib.Path(tmp) / "screen.html"
-            screen.write_text('<html><head><meta charset="utf-8"><link rel="icon" href="x"><style type="text/css">:root{--a:1}:root[data-theme="dark"]{--a:2}body{margin:0}tbody{b:1}</style></head><body class="b"><p onclick="go()">画面 online = 1</p><SCRIPT>alert(1)</SCRIPT><svg/onload=go()></svg><a href=" javascript:go(\'x\') ">l</a><iframe srcdoc="<script>go()</script>"></iframe></div></template></body></html>', encoding="utf-8")
+            screen.write_text('<html><head><meta charset="utf-8"><link rel="icon" href="x"><style type="text/css">/* 地 */:root{--a:1}:root[data-theme="dark"]{--a:2}body{margin:0}tbody{b:1}</style></head><body class="b"><p onclick="go()">画面 online = 1</p><SCRIPT>alert(1)</SCRIPT><svg/onload=go()></svg><a href=" javascript:go(\'x\') ">l</a><iframe srcdoc="<script>go()</script>"></iframe></div></template><embed src="x"><svg><style/><set attributeName="href" to="javascript:go()"/><text>後</text></svg></body></html>', encoding="utf-8")
             hid = REVIEW["review"]["hunks"][0]["id"]
             run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), hid, str(screen)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
             shown = json.loads(doc.read_text(encoding="utf-8"))["review"]["previews"][hid]["after"]
             # スクリプト ・ on〜 の属性 ・ javascript: の URL を除き、文はそのまま。テーマは入れ物の印（:host([data-theme=…])）で読む
-            self.assertEqual(shown, {"style": ':host{--a:1}:host([data-theme="dark"]){--a:2}.page{margin:0}tbody{b:1}', "body": "<p>画面 online = 1</p><svg></svg><a>l</a>", "class": "b"})
+            self.assertEqual(shown, {"style": ':host{--a:1}:host([data-theme="dark"]){--a:2}.page{margin:0}tbody{b:1}', "body": "<p>画面 online = 1</p><svg></svg><a>l</a><svg><text>後</text></svg>", "class": "b"})
             run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), "h000000", str(screen)], capture_output=True, text=True)
             self.assertNotEqual(run.returncode, 0)
             self.assertIn("一覧の id を渡して", run.stderr)

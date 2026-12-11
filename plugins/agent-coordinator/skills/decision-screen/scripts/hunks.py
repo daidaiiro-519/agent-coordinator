@@ -212,7 +212,9 @@ def markdown(lines):
 
 
 URL_ATTRS = {"href", "src", "action", "formaction", "xlink:href", "data", "poster", "background"}
-DROP = {"script", "style", "iframe", "frame", "frameset", "object", "embed", "template", "noscript", "title", "textarea", "base", "meta", "link"}
+DROP = {"script", "style", "iframe", "frame", "frameset", "object", "embed", "template", "noscript", "title", "textarea", "base", "meta", "link",
+        "plaintext", "xmp", "noembed", "noframes", "set", "animate"}
+VOID_DROP = {"base", "meta", "link", "embed", "frame"}  # 終わりのタグの無い要素。深さに数えない
 VOID = {"area", "br", "col", "hr", "img", "input", "source", "track", "wbr"}
 
 
@@ -243,8 +245,8 @@ class Shown(HTMLParser):
             self.in_body = self.in_body or tag == "body"
             return
         if tag in DROP:
-            self.in_style = tag == "style" and not self.drop
-            self.drop += 0 if closed or tag in ("base", "meta", "link") else 1  # 終わりのタグの無い要素は、深さに数えない
+            self.in_style = tag == "style" and not closed and not self.drop
+            self.drop += 0 if closed or tag in VOID_DROP else 1
             return
         if self.in_body and not self.drop:
             self.body.append(f"<{tag}{self.attrs(attrs)}{' /' if closed else ''}>")
@@ -325,7 +327,8 @@ def page_parts(html):
     p = Shown()
     p.feed(html if re.search(r"<body\b", html, re.I) else f"<body>{html}</body>")
     body = p.finish()
-    return {"style": restyle("\n".join(p.style)), "body": body, **({"class": " ".join(p.classes)} if p.classes else {})}
+    css = re.sub(r"/\*.*?\*/", "", "\n".join(p.style), flags=re.S).replace("</", "<\\/")  # 注釈を除き、style を閉じる並びを崩す
+    return {"style": restyle(css), "body": body, **({"class": " ".join(p.classes)} if p.classes else {})}
 
 
 def violation(location, reason, path):
