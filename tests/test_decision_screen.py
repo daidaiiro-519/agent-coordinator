@@ -179,6 +179,10 @@ class CopiedParts(unittest.TestCase):
         text = (ROOT / "plugins/agent-coordinator/skills/coordinator-local/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("## 決める画面", text)
         self.assertIn("Skill「agent-coordinator:decision-screen」", text)
+        self.assertIn("手順 5 のマージは、ユーザーが「承認する」を返すまで待ちます", text)
+
+    def test_skill_runs_the_command_in_its_own_folder(self):
+        self.assertIn("この Skill のフォルダ（呼んだときに示される Base directory）に移って", (SKILL / "SKILL.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
