@@ -3,7 +3,7 @@
     "title": "PR #33 決める画面",
     "summary": "判断と PR の承認を、端末の文から推奨つきの画面へ移す。",
     "intent": {
-      "text": "判断と PR の承認を、推奨と出所つきの画面で、選ぶだけで決める。",
+      "text": "利用者が決めること（判断と、承認が要る PR）を、端末の長い文で読んで答えるのでなく、推奨と理由と出所の付いた画面で見て、選ぶだけで決められるようにする。承認が要る PR は、利用者が承認するまでマージしない。",
       "sources": [
         {
           "kind": "承認済みの決定",
@@ -17,6 +17,7 @@
     },
     "behavior": {
       "before": {
+        "text": "コーディネーターは、決めることと推奨と理由を端末に文で出し、利用者はそれを読んで文で答える。承認が要る PR も、自動レビューと検査が通ればマージされていた。",
         "steps": [
           {
             "who": "コーディネーター",
@@ -60,6 +61,7 @@
         ]
       },
       "after": {
+        "text": "コーディネーターは決める画面を描いて開き、利用者は推奨の付いた選択肢を選んで、返す 1 行（D1-A など）を端末に貼る。承認が要る PR は、D1-A が返るまでマージされない。",
         "steps": [
           {
             "who": "コーディネーター",
@@ -176,37 +178,59 @@
           }
         ]
       },
+      "changes": [
+        "coordinator-local：決める場面で、端末に文で聞く代わりに decision-screen を呼び、返った 1 行で進める。承認が要る PR は、承認の画面で D1-A が返ってからマージする。",
+        "decision-screen（新しい Skill）：事項の JSON をスキーマで確かめ、テンプレートで決める画面の HTML を描く。図の壊れは、描く前に違反として返す。",
+        "Agents Skills Builder から、スキーマを確かめて描く仕組みを写した。描くには uv と、jsonschema ・ jinja2 を使う。"
+      ],
       "note": "ほかの Skill は版だけ変わる。"
     },
     "impact": [
       {
         "who": "利用者",
         "kind": "良い影響",
-        "text": "選んで 1 行返すだけ。承認が要る PR は D1-A まで待つ。"
+        "text": "選んで 1 行を返すだけで決まる。承認が要る PR は、D1-A を返すまでマージされない。",
+        "basis": {
+          "kind": "原典",
+          "ref": "decision-screen/SKILL.md の手順 5"
+        }
       },
       {
         "who": "コーディネーター",
         "kind": "良い影響",
-        "text": "JSON を書いて描く（0.16 秒、実測）。"
+        "text": "事項を JSON に書いて描く。描く時間は 0.16 秒。",
+        "basis": {
+          "kind": "実測",
+          "ref": "render decision tests/decision/sample.json を 3 回（中央値）"
+        }
       },
       {
         "who": "配布先の環境",
         "kind": "負担",
-        "text": "uv が要る。無ければ文で聞く形に戻る（未確認）。"
+        "text": "uv が要る。無ければ、uv の入れ方を伝えて端末の文で聞く形に戻る。この戻り方は動かして確かめていない。",
+        "basis": {
+          "kind": "原典",
+          "ref": "decision-screen/SKILL.md の拡張シナリオ"
+        }
       },
       {
         "who": "取り消し",
         "kind": "取り消し",
-        "text": "revert で main と差分 0 行（実測）。"
+        "text": "この PR を revert すれば、main と同じに戻る。",
+        "basis": {
+          "kind": "実測",
+          "ref": "origin/main に squash で入れて git revert → origin/main との差分 0 行"
+        }
       }
     ],
     "facts": [
-      "試験：python3 -m unittest discover -s tests → 90 件 OK（実測）",
+      "自動レビュー：手元の code-review（medium）の指摘 6 件のうち 5 件を直した。残る 1 件（承認が要る理由の欄）は、外すと決めた欄なので直していない（実測）",
+      "試験：python3 -m unittest discover -s tests → 94 件 OK（実測）",
       "描画：uv run --directory <decision-screen> scripts/cli.py render decision tests/decision/sample.json → 0.16 秒（3 回の中央値、実測）",
       "取り消し：origin/main に squash で入れて git revert → origin/main との差分 0 行（実測）",
       "前の手順 5：「人の承認が要るか」を見ずに、自動レビューと検査が通ればマージしていた（origin/main の coordinator-local）",
       "uv が無いとき：decision-screen の拡張シナリオが、uv の入れ方を伝えて端末の文で聞くと定める（Skill の起動の評価はしていない）",
-      "図 4 枚：diagram-check で合格（ライト ・ ダーク × 欄の幅 358px ・ 480px）"
+      "図 4 枚：diagram-check で合格（ライト ・ ダーク × 図の幅 341px ・ 442px）"
     ],
     "code": [
       {

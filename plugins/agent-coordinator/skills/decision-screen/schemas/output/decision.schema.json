@@ -520,7 +520,7 @@
     },
     "review": {
       "title": "PR の変更",
-      "description": "PR の承認を求めるときの中身。手で描いた見本から導いた節（意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響）だけを持つ。主役は図で、確かめた事実と差分は開く欄に置く。変化が無い節は書かない",
+      "description": "PR の承認を求めるときの中身。手で描いた見本から導いた節（意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響）だけを持つ。節ごとに図と、その中身を言葉で書いた文の両方を出す。確かめた事実は最後に見える形で出し、実際の差分だけを開く欄に置く。変化が無い節は書かない",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -599,7 +599,7 @@
               "title": "意図",
               "type": "string",
               "minLength": 1,
-              "maxLength": 50,
+              "maxLength": 160,
               "x-semantics": {
                 "rules": [
                   {
@@ -661,7 +661,8 @@
           "additionalProperties": false,
           "required": [
             "before",
-            "after"
+            "after",
+            "changes"
           ],
           "properties": {
             "before": {
@@ -698,6 +699,38 @@
                   }
                 ]
               }
+            },
+            "changes": {
+              "title": "変わった点",
+              "description": "図で印の付いた物が、何から何へ変わったかの文。1 つの変化に 1 行",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160,
+                "x-semantics": {
+                  "rules": [
+                    {
+                      "id": "change-from-to",
+                      "rule": "変わった部品かつながりを名前で示し、前と後でどう変わったかを書く",
+                      "principle": "構成の変わった点は、図の印を言葉で読める形にする",
+                      "related_fields": [],
+                      "good": [
+                        {
+                          "value": "coordinator-local：決める場面で、文で聞く代わりに decision-screen を呼ぶ。"
+                        }
+                      ],
+                      "bad": [
+                        {
+                          "value": "いくつかのファイルを直した"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
             }
           }
         },
@@ -722,7 +755,7 @@
         },
         "facts": {
           "title": "確かめた事実",
-          "description": "影響の行の根拠。開く欄の中に出す",
+          "description": "確かめた事実（試験 ・ 自動レビュー ・ 戻し方の実測など）。画面の最後に、見える形で出す",
           "type": "array",
           "minItems": 1,
           "maxItems": 8,
@@ -1025,9 +1058,37 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "text",
         "steps"
       ],
       "properties": {
+        "text": {
+          "title": "説明",
+          "description": "図の段を、言葉で説明した文。誰が何を見て、何をするか",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "flow-text-explains",
+                "rule": "図と同じ場面を、誰が何を見て何をするかの順に、要求の言葉で書く。ファイル名や件数を書かない",
+                "principle": "図は文を補う。文だけでも同じことが読める",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "コーディネーターは端末に推奨と理由を文で出し、利用者は読んで文で答える。承認が要る PR も、検査が通ればマージされる。"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "図のとおり"
+                  }
+                ]
+              }
+            ]
+          }
+        },
         "steps": {
           "title": "段",
           "type": "array",
@@ -1874,7 +1935,8 @@
       "required": [
         "who",
         "kind",
-        "text"
+        "text",
+        "basis"
       ],
       "properties": {
         "who": {
@@ -1918,7 +1980,7 @@
           "description": "起きることを 1 文で。実測なら（実測）、確かめていなければ（未確認）を添える",
           "type": "string",
           "minLength": 1,
-          "maxLength": 50,
+          "maxLength": 120,
           "x-semantics": {
             "rules": [
               {
@@ -1945,6 +2007,11 @@
               }
             ]
           }
+        },
+        "basis": {
+          "$ref": "#/$defs/source",
+          "title": "根拠",
+          "description": "この行の根拠（実測なら測った物、原典なら箇所）"
         }
       }
     }

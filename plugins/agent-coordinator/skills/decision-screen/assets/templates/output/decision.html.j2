@@ -23,7 +23,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:{{ tokens.font.f
 h1,h2,p,ul,ol{margin:0}
 h1{font-size:{{ tokens.font.title.css }};line-height:{{ tokens['leading-heading'].css }};margin-bottom:{{ tokens.space.small.css }}}
 h2{font-size:{{ tokens.font.heading.css }};line-height:{{ tokens['leading-heading'].css }};margin-bottom:{{ tokens.space.small.css }}}
-section.r{margin-top:{{ tokens.space.large.css }}}
+section.r{margin-top:{{ tokens.space.between.css }}}
 a{color:var(--accent)}
 code{font-family:{{ tokens.font.mono.css | safe }};font-size:{{ tokens.font.small.css }};overflow-wrap:anywhere}
 .sub,.remaining{color:var(--muted)}
@@ -31,24 +31,35 @@ code{font-family:{{ tokens.font.mono.css | safe }};font-size:{{ tokens.font.smal
 .lead{font-size:{{ tokens.font.lead.css }};margin:0 0 {{ tokens.space.large.css }}}
 section.r h2{margin-bottom:{{ tokens.space.medium.css }}}
 .chips{display:flex;flex-wrap:wrap;gap:{{ tokens.space.small.css }};margin-top:{{ tokens.space.small.css }}}
-.chips span{font-size:{{ tokens.font.small.css }};color:var(--muted);background:var(--surface);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.xsmall.css }} {{ tokens.space.small.css }}}
+.chips span{font-size:{{ tokens.font.small.css }};color:var(--muted);background:var(--bg);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.xsmall.css }} {{ tokens.space.small.css }}}
 .pair{display:grid;grid-template-columns:minmax(0,1fr);gap:{{ tokens.space.section.css }}}
 @media (min-width: {{ tokens.size.page.css }}){.pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:{{ tokens.size['pair-gap'].css }}}}
 .pair h3{font-size:{{ tokens.font.body.css }};margin:0 0 {{ tokens.space.small.css }};color:var(--muted)}
 .pair .af h3{color:var(--accent)}
+.pair>.card+.card{margin-top:0}
+.card{background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size['card-radius'].css }};padding:{{ tokens.space.card.css }}}
+.card+.card{margin-top:{{ tokens.space.small.css }}}
+.card>p+*,.card>h3+p{margin-top:{{ tokens.space.small.css }}}
+.stack-gap{margin-top:{{ tokens.space.medium.css }}}
+@media (max-width: {{ tokens.size.narrow.css }}){.card .fig{margin-left:calc(-1 * {{ tokens.space.card.css }} + {{ tokens.space.xsmall.css }});margin-right:calc(-1 * {{ tokens.space.card.css }} + {{ tokens.space.xsmall.css }})}}
+.card .fig{margin-top:{{ tokens.space.medium.css }}}
+.card h3{font-size:{{ tokens.font.body.css }};margin:0 0 {{ tokens.space.small.css }}}
+.card ul{margin:0;padding-left:1.2em}
+.card li+li{margin-top:{{ tokens.space.small.css }}}
+.basis{font-size:{{ tokens.font.small.css }};color:var(--muted);margin-top:{{ tokens.space.small.css }}}
+.kind{font-size:{{ tokens.font.small.css }};font-weight:{{ tokens.font.strong.css }};color:var(--muted)}
+.kind.warn{color:var(--warn)}
+.imp-h{display:flex;gap:{{ tokens.space.small.css }};align-items:baseline;flex-wrap:wrap;margin-bottom:{{ tokens.space.xsmall.css }}}
 .pair svg{display:block;width:100%;height:auto}
 .note{color:var(--muted);font-size:{{ tokens.font.small.css }};margin-top:{{ tokens.space.small.css }}}
 .imp{margin:0;padding:0;list-style:none}
 .imp li{display:grid;grid-template-columns:minmax(0,1fr);gap:{{ tokens.space.xsmall.css }};padding:{{ tokens.space.small.css }} 0;border-top:{{ tokens.size.rule.css }} solid var(--line)}
 @media (min-width: {{ tokens.size.narrow.css }}){.imp li{grid-template-columns:9em minmax(0,1fr);gap:{{ tokens.space.medium.css }}}}
 .imp b{font-weight:{{ tokens.font.strong.css }}}
-.tag{font-size:{{ tokens.font.small.css }};font-weight:{{ tokens.font.strong.css }};color:var(--warn);margin-right:{{ tokens.space.xsmall.css }}}
-details.box{margin-top:{{ tokens.space.small.css }};background:var(--surface);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }}}
+details.box{margin-top:{{ tokens.space.small.css }};background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size['card-radius'].css }};padding:{{ tokens.space.small.css }} {{ tokens.space.card.css }}}
 details.box>summary{cursor:pointer;font-weight:{{ tokens.font.strong.css }}}
 details.box ul{padding-left:1.2em;margin:{{ tokens.space.small.css }} 0 0;font-size:{{ tokens.font.small.css }}}
 details.box li{overflow-wrap:anywhere}
-details.why>summary{cursor:pointer;font-size:{{ tokens.font.small.css }};color:var(--muted)}
-details.why{margin-top:{{ tokens.space.small.css }}}
 svg text{font-family:{{ tokens.font.family.css | safe }};font-size:{{ tokens.font.figure.css }};fill:var(--ink)}
 svg .tx{fill:var(--ink)}
 svg .mu{fill:var(--muted)}
@@ -113,28 +124,37 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 <h1>{{ r.title }}</h1>
 <p class="lead">{{ r.summary }}</p>
 <section class="r"><h2>{{ review_schema.intent.title }}</h2>
-<p>{{ r.intent.text }}</p>
-<div class="chips">{% for s in r.intent.sources %}<span>{{ s.kind }}：{{ s.ref }}</span>{% endfor %}</div>
+<div class="card"><p>{{ r.intent.text }}</p>
+<div class="chips">{% for s in r.intent.sources %}<span>{{ s.kind }}：{{ s.ref }}</span>{% endfor %}</div></div>
 </section>
 {%- for name in ["behavior", "structure"] %}{% if r[name] %}
 {%- set pair = r[name] %}{% set ps = review_schema[name] %}
 <section class="r"><h2>{{ ps.title }}</h2>
 <div class="pair">
 {%- for side in ["before", "after"] %}{% set label = ps.title ~ "：" ~ ps.properties[side].title %}
-<div{% if side == "after" %} class="af"{% endif %}><h3>{{ ps.properties[side].title }}{% if side == "after" %} ・ {{ p.changed_mark() }}{% endif %}</h3>
-{%- if name == "behavior" %}{% set rows = [] %}{% for i in range([pair.before.steps | length, pair.after.steps | length] | max) %}{% set _ = rows.append([(pair.before.steps[i].lines | length) if i < pair.before.steps | length else 0, (pair.after.steps[i].lines | length) if i < pair.after.steps | length else 0] | max) %}{% endfor %}{{ fig.flow(pair[side], name ~ "-" ~ side, label, step_schema.look.enum, line_schema.as.enum, states[1], item_schema.pick.title, rows) }}{% else %}{{ fig.diagram(pair[side], name ~ "-" ~ side, label, states) }}{% endif %}</div>
+<div class="card{% if side == "after" %} af{% endif %}"><h3>{{ ps.properties[side].title }}{% if side == "after" %} ・ {{ p.changed_mark() }}{% endif %}</h3>
+{%- if pair[side].text %}<p>{{ pair[side].text }}</p>{% endif %}
+<div class="fig">
+{%- if name == "behavior" %}{% set rows = [] %}{% for i in range([pair.before.steps | length, pair.after.steps | length] | max) %}{% set _ = rows.append([(pair.before.steps[i].lines | length) if i < pair.before.steps | length else 0, (pair.after.steps[i].lines | length) if i < pair.after.steps | length else 0] | max) %}{% endfor %}{{ fig.flow(pair[side], name ~ "-" ~ side, label, step_schema.look.enum, line_schema.as.enum, states[1], item_schema.pick.title, rows) }}{% else %}{{ fig.diagram(pair[side], name ~ "-" ~ side, label, states) }}{% endif %}</div></div>
 {%- endfor %}
 </div>
-{%- if pair.note %}<p class="note">{{ pair.note }}</p>{% endif %}
+{%- if pair.changes %}
+<div class="card stack-gap"><h3>{{ ps.properties.changes.title }}</h3><ul>{% for c in pair.changes %}<li>{{ c }}</li>{% endfor %}</ul>
+{%- if pair.note %}<p class="note">{{ pair.note }}</p>{% endif %}</div>
+{%- endif %}
 </section>
 {%- endif %}{% endfor %}
 <section class="r"><h2>{{ review_schema.impact.title }}</h2>
-<ul class="imp">
+<div class="stack">
 {%- for x in r.impact %}
-<li><b>{{ x.who }}</b><span>{% if x.kind == impact_schema.kind.enum[1] %}<span class="tag">{{ x.kind }}</span>{% endif %}{{ x.text }}</span></li>
+<div class="card"><div class="imp-h"><b>{{ x.who }}</b><span class="kind{% if x.kind == impact_schema.kind.enum[1] %} warn{% endif %}">{{ x.kind }}</span></div>
+<p>{{ x.text }}</p>
+<p class="basis">{{ impact_schema.basis.title }}：{{ x.basis.kind }}：{{ x.basis.ref }}</p></div>
 {%- endfor %}
-</ul>
-<details class="box"><summary>{{ review_schema.facts.title }}</summary><ul>{% for f in r.facts %}<li>{{ f }}</li>{% endfor %}</ul></details>
+</div>
+</section>
+<section class="r"><h2>{{ review_schema.facts.title }}</h2>
+<div class="card"><ul>{% for f in r.facts %}<li>{{ f }}</li>{% endfor %}</ul></div>
 {%- for f in r.code or [] %}
 <details class="box"><summary>{{ review_schema.code.title }}（{{ f.path.split("/")[-2:] | join("/") }}）<span class="n">{{ p.excerpt_counts(f, file_schema.excerpt.title) }}</span></summary>
 {%- if f.note %}<p class="fnote">{{ f.note }}</p>{% endif %}
@@ -157,7 +177,7 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 <h2><span class="id">{{ id }}</span>{{ item.decide }}</h2>
 <fieldset><legend class="vh">{{ p.options_of(id) }}</legend>
 {%- for o in item.options %}
-<label class="opt"><input type="radio" name="{{ id }}" value="{{ o.key }}"{% if o.key == item.pick %} checked{% endif %}><span class="key">{{ o.key }}</span><span><span class="lb">{{ o.label }}</span>{% if o.key == item.pick %}<span class="rec">{{ item_schema.pick.title }}</span>{% endif %}</span>{% if not r %}<span class="d">{{ option_schema.visible.title }}：{{ o.visible }} ・ {{ option_schema.cost.title }}：{{ o.cost }}</span>{% endif %}</label>
+<label class="opt"><input type="radio" name="{{ id }}" value="{{ o.key }}"{% if o.key == item.pick %} checked{% endif %}><span class="key">{{ o.key }}</span><span><span class="lb">{{ o.label }}</span>{% if o.key == item.pick %}<span class="rec">{{ item_schema.pick.title }}</span>{% endif %}</span><span class="d">{{ option_schema.visible.title }}：{{ o.visible }} ・ {{ option_schema.cost.title }}：{{ o.cost }}</span></label>
 {%- endfor %}
 </fieldset>
 {%- if item.evidence %}
@@ -166,10 +186,10 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- if item.evidence.output %}<div class="full"><span class="h">{{ evidence_schema.output.title }}</span><pre>{{ item.evidence.output }}</pre></div>{% endif %}
 </div>
 {%- endif %}
-{%- if r %}<details class="why"><summary>{{ item_schema.reason.title }}</summary>{% endif %}
+
 <p class="why"><span class="h">{{ item_schema.reason.title }}</span>{{ item.reason }}</p>
 <p class="src"><span class="h">{{ item_schema.sources.title }}</span>{% for s in item.sources %}{{ s.kind }}：{{ s.ref }}{% if not loop.last %} ・ {% endif %}{% else %}{{ p.no_source() }}{% endfor %}<br><span class="h">{{ item_schema.confidence.title }}</span>{{ item.confidence }}</p>
-{%- if r %}</details>{% endif %}
+
 </section>
 {%- endfor %}
 </div>

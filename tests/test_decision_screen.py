@@ -114,11 +114,14 @@ class DecisionScreen(unittest.TestCase):
         self.assertEqual(page.count('class="hi"'), 6)  # 後の振る舞いの 3 段と、構成の 3 箱
         self.assertEqual(page.count('class="dash"'), 2)  # 前に無い decision-screen と uv
         self.assertEqual(page.count('class="lnh"'), 3)
-        self.assertIn('<span class="tag">負担</span>', page)
-        self.assertIn("<details class=\"box\"><summary>確かめた事実</summary>", page)
+        self.assertIn('<span class="kind warn">負担</span>', page)
+        self.assertIn('<h2>確かめた事実</h2>\n<div class="card"><ul>', page)  # 開く欄に隠さない
+        self.assertIn("<h3>変わった点</h3>", page)
+        self.assertEqual(page.count('<p class="basis">根拠：'), 4)
+        self.assertIn("<p>コーディネーターは、決めることと推奨と理由を端末に文で出し", page)
+        self.assertEqual(page.count("<details"), 1)  # 実際の差分だけ
         self.assertIn("差分（coordinator-local/SKILL.md）", page)
-        self.assertNotIn('<span class="d">', page)  # 承認の選択肢には、見える違いと量を出さない
-        self.assertIn('<details class="why"><summary>理由</summary>', page)
+        self.assertIn('<span class="d">', page)
         self.assertNotIn('class="remaining"', page)
         self.assertIn('<code id="line">D1-A</code>', page)
 
@@ -177,6 +180,10 @@ class DecisionScreen(unittest.TestCase):
             "影響に取り消しが無い": (lambda d: d["review"]["impact"].pop(), "/review/impact", "does not contain items"),
             "取り消しが 2 つ": (lambda d: d["review"]["impact"].insert(0, dict(d["review"]["impact"][-1])), "/review/impact", "Too many items match"),
             "影響の種類の語": (lambda d: d["review"]["impact"][0].update(kind="大事"), "/review/impact/0/kind", "is not one of"),
+            "振る舞いの説明が無い": (lambda d: d["review"]["behavior"]["after"].pop("text"), "/review/behavior/after", "'text' is a required property"),
+            "構成の変わった点が無い": (lambda d: d["review"]["structure"].pop("changes"), "/review/structure", "'changes' is a required property"),
+            "影響に根拠が無い": (lambda d: d["review"]["impact"][0].pop("basis"), "/review/impact/0", "'basis' is a required property"),
+            "根拠の種類": (lambda d: d["review"]["impact"][0]["basis"].update(kind="推測"), "/review/impact/0/basis/kind", "is not one of"),
             "確かめた事実が無い": (lambda d: d["review"].pop("facts"), "/review", "'facts' is a required property"),
             "差分の記号": (lambda d: d["review"]["code"][0]["lines"][0].update(sign="*"), "/review/code/0/lines/0/sign", "is not one of"),
             "承認の画面に残っていること": (lambda d: d.update(remaining=["a"]), "", "remaining を消す"),
