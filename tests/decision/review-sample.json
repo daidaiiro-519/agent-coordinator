@@ -108,16 +108,16 @@
      "text": "利用者に決めてもらう場面で、コーディネーターは端末に表を書く代わりに、決める画面を描いて開き、返った 1 行で進める。",
      "diffs": [
       {
-       "hunk": "h85c5b8",
-       "rows": [
+       "hunk": "h6c417c",
+       "lines": [
         7,
-        11
+        14
        ],
        "meaning": "ここで、決める場面では決める画面の Skill を呼ぶようにした"
       },
       {
        "hunk": "hf92757",
-       "rows": [
+       "lines": [
         1,
         4
        ],
@@ -130,10 +130,10 @@
      "text": "承認が要る PR は、自動レビューと検査が通っても、利用者が D1-A を返すまでマージしない。",
      "diffs": [
       {
-       "hunk": "h85c5b8",
-       "rows": [
+       "hunk": "h6c417c",
+       "lines": [
         1,
-        3
+        4
        ],
        "meaning": "ここで、承認が要る PR は決める画面のマージを通すようにした"
       }
@@ -221,10 +221,10 @@
      "text": "決める場面の手順（coordinator-local）が、決める画面を描く部品を呼ぶようになった。",
      "diffs": [
       {
-       "hunk": "h85c5b8",
-       "rows": [
-        9,
-        11
+       "hunk": "h6c417c",
+       "lines": [
+        10,
+        13
        ],
        "meaning": "ここで、Skill「agent-coordinator:decision-screen」を呼ぶようにした"
       }
@@ -236,7 +236,7 @@
      "diffs": [
       {
        "hunk": "h4622c1",
-       "rows": [
+       "lines": [
         1,
         12
        ],
@@ -244,7 +244,7 @@
       },
       {
        "hunk": "h5efdd7",
-       "rows": [
+       "lines": [
         1,
         5
        ],
@@ -262,7 +262,7 @@
       },
       {
        "hunk": "ha0ca3f",
-       "rows": [
+       "lines": [
         1,
         1
        ],
@@ -275,666 +275,405 @@
   },
   "hunks": [
    {
-    "id": "h85c5b8",
+    "id": "h6c417c",
     "path": "plugins/agent-coordinator/skills/coordinator-local/SKILL.md",
-    "rows": [
+    "lines": [
      {
-      "before": {
-       "n": 56,
-       "text": "| 4 | 頼む・待つ | スレッドが生きている（`ListAgents` に出る）ときは、`SendMessage` をスレッドの名前あてに `notify_when_idle: true` で送る。止まっているときは `thread.py resume` を実行し、続けて手順 3 と同じく `notify_when_idle` を張る |",
-       "changed": false
-      },
-      "after": {
-       "n": 56,
-       "text": "| 4 | 頼む・待つ | スレッドが生きている（`ListAgents` に出る）ときは、`SendMessage` をスレッドの名前あてに `notify_when_idle: true` で送る。止まっているときは `thread.py resume` を実行し、続けて手順 3 と同じく `notify_when_idle` を張る |",
-       "changed": false
-      }
+      "sign": " ",
+      "n": 56,
+      "text": "| 4 | 頼む・待つ | スレッドが生きている（`ListAgents` に出る）ときは、`SendMessage` をスレッドの名前あてに `notify_when_idle: true` で送る。止まっているときは `thread.py resume` を実行し、続けて手順 3 と同じく `notify_when_idle` を張る |"
      },
      {
-      "before": {
-       "n": 57,
-       "text": "| 5 | 確かめて取り込む | 止まった知らせか返信が来たら、`thread.py list` でそのスレッドを見る。`working` なら（背景のコマンドを待っている）、`notify_when_idle` を張り直して待つ。ほかの状態なら、PR があれば `gh pr view <URL>` の説明文を、無ければ報告のファイルを読み、完了条件を満たすか確かめる。上げならスレッドに答える。満たさなければ、足りない点をスレッドに頼む。満たし、自動レビューの指摘が無いか直してあり、`gh pr checks <URL>` が通っていれば、`gh pr merge <URL> --squash --delete-branch` でマージし、起動したリポジトリで `git pull --ff-only` をしてから、URL を添えてユーザーに答え、手順 6 へ進む。自動レビューが無いときは、URL を添えてユーザーにマージを頼む。マージか pull が失敗したら、直さずに理由をユーザーに伝える |",
-       "changed": true
-      },
-      "after": {
-       "n": 57,
-       "text": "| 5 | 確かめて取り込む | 止まった知らせか返信が来たら、`thread.py list` でそのスレッドを見る。`working` なら（背景のコマンドを待っている）、`notify_when_idle` を張り直して待つ。ほかの状態なら、PR があれば `gh pr view <URL>` の説明文を、無ければ報告のファイルを読み、完了条件を満たすか確かめる。上げならスレッドに答える。満たさなければ、足りない点をスレッドに頼む。満たし、自動レビューの指摘が無いか直してあり、`gh pr checks <URL>` が通っていれば`gh pr merge <URL> --squash --delete-branch`（説明の「人の承認が要るか」が「要る」なら、「決める画面」のマージ）でマージし、起動したリポジトリで `git pull --ff-only` をしてから、URL を添えてユーザーに答え、手順 6 へ進む。自動レビューが無いときは、URL を添えてユーザーにマージを頼む。マージか pull が失敗したら、直さずに理由をユーザーに伝える |",
-       "changed": true
-      }
+      "sign": "-",
+      "n": 57,
+      "text": "| 5 | 確かめて取り込む | 止まった知らせか返信が来たら、`thread.py list` でそのスレッドを見る。`working` なら（背景のコマンドを待っている）、`notify_when_idle` を張り直して待つ。ほかの状態なら、PR があれば `gh pr view <URL>` の説明文を、無ければ報告のファイルを読み、完了条件を満たすか確かめる。上げならスレッドに答える。満たさなければ、足りない点をスレッドに頼む。満たし、自動レビューの指摘が無いか直してあり、`gh pr checks <URL>` が通っていれば、`gh pr merge <URL> --squash --delete-branch` でマージし、起動したリポジトリで `git pull --ff-only` をしてから、URL を添えてユーザーに答え、手順 6 へ進む。自動レビューが無いときは、URL を添えてユーザーにマージを頼む。マージか pull が失敗したら、直さずに理由をユーザーに伝える |"
      },
      {
-      "before": {
-       "n": 58,
-       "text": "| 6 | 片づける | マージした後と、手順 1 で PR が MERGED か CLOSED のスレッドは、`thread.py end <名前>` を実行し、タスクの status を completed にする。`end` が worktree を消さなかったら、スレッドに push を頼む |",
-       "changed": false
-      },
-      "after": {
-       "n": 58,
-       "text": "| 6 | 片づける | マージした後と、手順 1 で PR が MERGED か CLOSED のスレッドは、`thread.py end <名前>` を実行し、タスクの status を completed にする。`end` が worktree を消さなかったら、スレッドに push を頼む |",
-       "changed": false
-      }
+      "sign": "+",
+      "n": 57,
+      "text": "| 5 | 確かめて取り込む | 止まった知らせか返信が来たら、`thread.py list` でそのスレッドを見る。`working` なら（背景のコマンドを待っている）、`notify_when_idle` を張り直して待つ。ほかの状態なら、PR があれば `gh pr view <URL>` の説明文を、無ければ報告のファイルを読み、完了条件を満たすか確かめる。上げならスレッドに答える。満たさなければ、足りない点をスレッドに頼む。満たし、自動レビューの指摘が無いか直してあり、`gh pr checks <URL>` が通っていれば`gh pr merge <URL> --squash --delete-branch`（説明の「人の承認が要るか」が「要る」なら、「決める画面」のマージ）でマージし、起動したリポジトリで `git pull --ff-only` をしてから、URL を添えてユーザーに答え、手順 6 へ進む。自動レビューが無いときは、URL を添えてユーザーにマージを頼む。マージか pull が失敗したら、直さずに理由をユーザーに伝える |"
      },
      {
-      "before": {
-       "n": 59,
-       "text": "",
-       "changed": false
-      },
-      "after": {
-       "n": 59,
-       "text": "",
-       "changed": false
-      }
+      "sign": " ",
+      "n": 58,
+      "text": "| 6 | 片づける | マージした後と、手順 1 で PR が MERGED か CLOSED のスレッドは、`thread.py end <名前>` を実行し、タスクの status を completed にする。`end` が worktree を消さなかったら、スレッドに push を頼む |"
      },
      {
-      "before": {
-       "n": 60,
-       "text": "スレッドからの上げへの答えは、`SendMessage` でスレッドの名前あてに送ります。",
-       "changed": false
-      },
-      "after": {
-       "n": 60,
-       "text": "スレッドからの上げへの答えは、`SendMessage` でスレッドの名前あてに送ります。",
-       "changed": false
-      }
+      "sign": " ",
+      "n": 59,
+      "text": ""
      },
      {
-      "before": {
-       "n": 61,
-       "text": "",
-       "changed": false
-      },
-      "after": {
-       "n": 61,
-       "text": "",
-       "changed": false
-      }
+      "sign": " ",
+      "n": 60,
+      "text": "スレッドからの上げへの答えは、`SendMessage` でスレッドの名前あてに送ります。"
      },
      {
-      "before": {
-       "n": 62,
-       "text": "コーディネーターが書くのは `CLAUDE.local.md` だけです。手順 5 のマージと pull は、ファイルを書く作業ではなく、レビューの通った結果を取り込む操作として行います。ほかの git の操作（コミット・push・ブランチを作る）はしません。ほかのファイルを書かないことは、機械が止めないので、コーディネーターが守る規則です（`NotebookEdit` だけは機械が使えなくしています）。",
-       "changed": true
-      },
-      "after": {
-       "n": 62,
-       "text": "コーディネーターが書くのは `CLAUDE.local.md` と、決める画面のファイルだけです。手順 5 のマージと pull は、ファイルを書く作業ではなく、レビューの通った結果を取り込む操作として行います。ほかの git の操作（コミット・push・ブランチを作る）はしません。ほかのファイルを書かないことは、機械が止めないので、コーディネーターが守る規則です（`NotebookEdit` だけは機械が使えなくしています）。",
-       "changed": true
-      }
+      "sign": " ",
+      "n": 61,
+      "text": ""
      },
      {
-      "before": null,
-      "after": {
-       "n": 63,
-       "text": "",
-       "changed": true
-      }
+      "sign": "-",
+      "n": 62,
+      "text": "コーディネーターが書くのは `CLAUDE.local.md` だけです。手順 5 のマージと pull は、ファイルを書く作業ではなく、レビューの通った結果を取り込む操作として行います。ほかの git の操作（コミット・push・ブランチを作る）はしません。ほかのファイルを書かないことは、機械が止めないので、コーディネーターが守る規則です（`NotebookEdit` だけは機械が使えなくしています）。"
      },
      {
-      "before": null,
-      "after": {
-       "n": 64,
-       "text": "## 決める画面",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 62,
+      "text": "コーディネーターが書くのは `CLAUDE.local.md` と、決める画面のファイルだけです。手順 5 のマージと pull は、ファイルを書く作業ではなく、レビューの通った結果を取り込む操作として行います。ほかの git の操作（コミット・push・ブランチを作る）はしません。ほかのファイルを書かないことは、機械が止めないので、コーディネーターが守る規則です（`NotebookEdit` だけは機械が使えなくしています）。"
      },
      {
-      "before": null,
-      "after": {
-       "n": 65,
-       "text": "",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 63,
+      "text": ""
      },
      {
-      "before": null,
-      "after": {
-       "n": 66,
-       "text": "coordinator-rules の「ユーザーに上げること」で聞くときと、スレッドの PR の説明の「人の承認が要るか」が「要る」のときは、Skill「agent-coordinator:decision-screen」を呼び、その手順で決める画面を描いて開き、返った 1 行で進めます（承認の画面でのマージも、その手順で行います）。",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 64,
+      "text": "## 決める画面"
+     },
+     {
+      "sign": "+",
+      "n": 65,
+      "text": ""
+     },
+     {
+      "sign": "+",
+      "n": 66,
+      "text": "coordinator-rules の「ユーザーに上げること」で聞くときと、スレッドの PR の説明の「人の承認が要るか」が「要る」のときは、Skill「agent-coordinator:decision-screen」を呼び、その手順で決める画面を描いて開き、返った 1 行で進めます（承認の画面でのマージも、その手順で行います）。"
+     },
+     {
+      "sign": " ",
+      "n": 67,
+      "text": ""
      }
     ]
    },
    {
     "id": "ha0ca3f",
     "path": "plugins/agent-coordinator/skills/decision-screen/SKILL.md",
-    "rows": [
+    "lines": [
      {
-      "before": null,
-      "after": {
-       "n": 4,
-       "text": "compatibility: \"python3 と uv を使う。出力を確かめて描く scripts は jsonschema（4.24 以上）と jinja2 を使い、uv run で動く\"",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 4,
+      "text": "compatibility: \"python3 と uv を使う。出力を確かめて描く scripts は jsonschema（4.24 以上）と jinja2 を使い、uv run で動く\""
      }
     ]
    },
    {
     "id": "h4622c1",
     "path": "plugins/agent-coordinator/skills/decision-screen/schemas/output/decision.schema.json",
-    "rows": [
+    "lines": [
      {
-      "before": null,
-      "after": {
-       "n": 1424,
-       "text": "      \"allOf\": [",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1424,
+      "text": "      \"allOf\": ["
      },
      {
-      "before": null,
-      "after": {
-       "n": 1425,
-       "text": "        {",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1425,
+      "text": "        {"
      },
      {
-      "before": null,
-      "after": {
-       "n": 1426,
-       "text": "          \"not\": {",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1426,
+      "text": "          \"not\": {"
      },
      {
-      "before": null,
-      "after": {
-       "n": 1427,
-       "text": "            \"description\": \"つながりの端の位置 i0 に箱が無い。i0 に箱を置くか、そのつながりを消す\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1427,
+      "text": "            \"description\": \"つながりの端の位置 i0 に箱が無い。i0 に箱を置くか、そのつながりを消す\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 1428,
-       "text": "            \"properties\": {",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1428,
+      "text": "            \"properties\": {"
      },
      {
-      "before": null,
-      "after": {
-       "n": 1429,
-       "text": "              \"boxes\": {",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1429,
+      "text": "              \"boxes\": {"
      },
      {
-      "before": null,
-      "after": {
-       "n": 1430,
-       "text": "                \"not\": {",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1430,
+      "text": "                \"not\": {"
      },
      {
-      "before": null,
-      "after": {
-       "n": 1431,
-       "text": "                  \"required\": [",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1431,
+      "text": "                  \"required\": ["
      },
      {
-      "before": null,
-      "after": {
-       "n": 1432,
-       "text": "                    \"i0\"",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1432,
+      "text": "                    \"i0\""
      },
      {
-      "before": null,
-      "after": {
-       "n": 1433,
-       "text": "                  ]",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1433,
+      "text": "                  ]"
      },
      {
-      "before": null,
-      "after": {
-       "n": 1434,
-       "text": "                }",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1434,
+      "text": "                }"
      },
      {
-      "before": null,
-      "after": {
-       "n": 1435,
-       "text": "              },",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1435,
+      "text": "              },"
      }
     ]
    },
    {
     "id": "h5efdd7",
     "path": "plugins/agent-coordinator/skills/decision-screen/scripts/hunks.py",
-    "rows": [
+    "lines": [
      {
-      "before": null,
-      "after": {
-       "n": 2,
-       "text": "",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 2,
+      "text": ""
      },
      {
-      "before": null,
-      "after": {
-       "n": 3,
-       "text": "書き入れる：gh pr diff <URL> | python3 hunks.py <承認の画面の JSON>",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 3,
+      "text": "書き入れる：gh pr diff <URL> | python3 hunks.py <承認の画面の JSON>"
      },
      {
-      "before": null,
-      "after": {
-       "n": 4,
-       "text": "  差分のひと続きごとに、前 | 後を並べた行で書き入れ、id ・ ファイル ・ 行の数 ・ 最初の変わった行を一覧で出す。",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 4,
+      "text": "  差分のひと続きごとに、統一差分の形（消した行 − ・ 足した行 ＋ ・ 前後の変わらない行）で書き入れ、id ・ ファイル ・ 行の数 ・ 最初の変わった行を一覧で出す。"
      },
      {
-      "before": null,
-      "after": {
-       "n": 5,
-       "text": "  変わった所（changes）の diffs には、この id と、見せる行の範囲（一覧の行の数の中で、1 から数える）を書く。",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 5,
+      "text": "  変わった所（changes）の diffs には、この id と、見せる行の範囲（一覧の行の数の中で、1 から数える）を書く。"
      },
      {
-      "before": null,
-      "after": {
-       "n": 6,
-       "text": "  id は、ファイルと最初の変わった行から作るので、PR にコミットが増えて実行し直しても、同じ所は同じ id になる。",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 6,
+      "text": "  id は、ファイルと最初の変わった行から作るので、PR にコミットが増えて実行し直しても、同じ所は同じ id になる。"
      }
     ]
    },
    {
     "id": "hd70c70",
     "path": "plugins/agent-coordinator/skills/decision-screen/scripts/skill_outputs.installed.json",
-    "rows": [
+    "lines": [
      {
-      "before": null,
-      "after": {
-       "n": 1,
-       "text": "{",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 1,
+      "text": "{"
      },
      {
-      "before": null,
-      "after": {
-       "n": 2,
-       "text": "  \"files\": {",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 2,
+      "text": "  \"files\": {"
      },
      {
-      "before": null,
-      "after": {
-       "n": 3,
-       "text": "    \"scripts/cli.py\": \"efe7dfa9323b3283425245be7ae24112c8c57a35c1994e4306288122ab441a09\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 3,
+      "text": "    \"scripts/cli.py\": \"efe7dfa9323b3283425245be7ae24112c8c57a35c1994e4306288122ab441a09\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 4,
-       "text": "    \"scripts/mcp.py\": \"67f70630a97bad7bc06ec3cce3efcd2b7513eaf1034167e783bb835e3080875c\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 4,
+      "text": "    \"scripts/mcp.py\": \"67f70630a97bad7bc06ec3cce3efcd2b7513eaf1034167e783bb835e3080875c\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 5,
-       "text": "    \"scripts/json_schema_library/__init__.py\": \"b3a858496177ff6d1487d267c9e79ba1ab5b22985813b23c2d74c2d568ee350f\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 5,
+      "text": "    \"scripts/json_schema_library/__init__.py\": \"b3a858496177ff6d1487d267c9e79ba1ab5b22985813b23c2d74c2d568ee350f\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 6,
-       "text": "    \"scripts/skill_outputs/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 6,
+      "text": "    \"scripts/skill_outputs/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 7,
-       "text": "    \"scripts/skill_outputs/definition/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 7,
+      "text": "    \"scripts/skill_outputs/definition/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 8,
-       "text": "    \"scripts/skill_outputs/definition/escaping.py\": \"d42f695696352ad301daefda786f45aef3827e475b053e7192570ac287bdb5ae\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 8,
+      "text": "    \"scripts/skill_outputs/definition/escaping.py\": \"d42f695696352ad301daefda786f45aef3827e475b053e7192570ac287bdb5ae\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 9,
-       "text": "    \"scripts/skill_outputs/definition/tokens.py\": \"da50e00eaeac13b4a3a43cdda018e942f52db360c0fa9279a65f86d0fbca2c1e\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 9,
+      "text": "    \"scripts/skill_outputs/definition/tokens.py\": \"da50e00eaeac13b4a3a43cdda018e942f52db360c0fa9279a65f86d0fbca2c1e\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 10,
-       "text": "    \"scripts/skill_outputs/entries/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 10,
+      "text": "    \"scripts/skill_outputs/entries/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 11,
-       "text": "    \"scripts/skill_outputs/entries/cli.py\": \"07e41e80f275b17e728b28548fb0a1d54cac58bbf1b32fd134006eacb5731aaa\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 11,
+      "text": "    \"scripts/skill_outputs/entries/cli.py\": \"07e41e80f275b17e728b28548fb0a1d54cac58bbf1b32fd134006eacb5731aaa\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 12,
-       "text": "    \"scripts/skill_outputs/entries/interface.py\": \"288a831ced867cf3cb2093ff1458fa8984888f29a79b0889e2dc0c65f35ffe8e\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 12,
+      "text": "    \"scripts/skill_outputs/entries/interface.py\": \"288a831ced867cf3cb2093ff1458fa8984888f29a79b0889e2dc0c65f35ffe8e\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 13,
-       "text": "    \"scripts/skill_outputs/entries/mcp_server.py\": \"e9ef67709604de64f2289df003bb0817eda581b9b0e83dd121920594fd15c332\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 13,
+      "text": "    \"scripts/skill_outputs/entries/mcp_server.py\": \"e9ef67709604de64f2289df003bb0817eda581b9b0e83dd121920594fd15c332\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 14,
-       "text": "    \"scripts/skill_outputs/usecases/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 14,
+      "text": "    \"scripts/skill_outputs/usecases/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 15,
-       "text": "    \"scripts/skill_outputs/usecases/declaration.py\": \"6a854889a63dd53922d18e671384a9d4d445ea0eeb315b9796405ed43249ba31\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 15,
+      "text": "    \"scripts/skill_outputs/usecases/declaration.py\": \"6a854889a63dd53922d18e671384a9d4d445ea0eeb315b9796405ed43249ba31\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 16,
-       "text": "    \"scripts/skill_outputs/usecases/errors.py\": \"85204c01b7f8e19ce5e514fb488206b755dedd26bc5adf0617e4b67391085bf8\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 16,
+      "text": "    \"scripts/skill_outputs/usecases/errors.py\": \"85204c01b7f8e19ce5e514fb488206b755dedd26bc5adf0617e4b67391085bf8\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 17,
-       "text": "    \"scripts/skill_outputs/usecases/render.py\": \"2d2ffc6f89eb600e4186fe79438bb1363a9688e62180181b49606c398ba37a9b\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 17,
+      "text": "    \"scripts/skill_outputs/usecases/render.py\": \"2d2ffc6f89eb600e4186fe79438bb1363a9688e62180181b49606c398ba37a9b\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 18,
-       "text": "    \"scripts/skill_outputs/usecases/shape.py\": \"3faf182fb6984d9087f60f1550cfeb0b4b2cca823466eed1f33a2c6efb4dec4f\"",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 18,
+      "text": "    \"scripts/skill_outputs/usecases/shape.py\": \"3faf182fb6984d9087f60f1550cfeb0b4b2cca823466eed1f33a2c6efb4dec4f\""
      },
      {
-      "before": null,
-      "after": {
-       "n": 19,
-       "text": "  }",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 19,
+      "text": "  }"
      },
      {
-      "before": null,
-      "after": {
-       "n": 20,
-       "text": "}",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 20,
+      "text": "}"
      }
     ]
    },
    {
     "id": "hf92757",
     "path": "plugins/agent-coordinator/skills/decision-screen/skill.json",
-    "rows": [
+    "lines": [
      {
-      "before": null,
-      "after": {
-       "n": 28,
-       "text": "  \"main_success_scenario\": [",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 28,
+      "text": "  \"main_success_scenario\": ["
      },
      {
-      "before": null,
-      "after": {
-       "n": 29,
-       "text": "    {",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 29,
+      "text": "    {"
      },
      {
-      "before": null,
-      "after": {
-       "n": 30,
-       "text": "      \"actor\": \"コーディネーター\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 30,
+      "text": "      \"actor\": \"コーディネーター\","
      },
      {
-      "before": null,
-      "after": {
-       "n": 31,
-       "text": "      \"action\": \"判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは、remaining の代わりに review を書く。節は、意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響で、変化が無い節は書かない。節ごとに、図と、その中身を言葉で書いた文の両方を書く。図ごとに、読み手が図だけで答えられる問いを 1 つ決めて見出しにする。振る舞いは実物を段にする：前はコーディネーターが端末に実際に書いた文の抜粋、後は決める画面（このページの事項を縮めて描く）。構成は部品を利用者の言葉で名付け（ファイル名 ・ Skill 名は内部の名前に）、位置（囲みの中の i0〜i2、外の o0 ・ o1）に置いてつなぐ。図の下に、変わった所ごとの説明を書き、その差分を id で指して、何をするようにしたかを 1 行添える。前と後を同じ形に書き、後で変わった物を「変わった」にする。影響は、良い影響 ・ 負担 ・ 取り消しの行ごとに根拠を付ける。信じてよいか（trust）には、何を確かめたか ・ 結果 ・ どの変更に対する物かを行ごとに書く。欄の意味は各欄の description にある。決めることは「承認する」（A）「直す」（B）の 1 つにする。PR の承認では、PR の説明から書き、`gh pr diff <URL> | python3 <この Skill のフォルダ>/scripts/hunks.py <JSON>` で差分を review.hunks に書き入れ（差分は手で写さない）、出た一覧の id（と、長い差分なら見せる行の範囲）を変わった所に書く。どの変わった所にも結びつかない差分は「その他の変更」に出るので、other に理由を書く。描く前に `python3 <この Skill のフォルダ>/scripts/hunks.py --check <JSON>` で参照を確かめ、違反があれば直す。描く前に `gh pr view <URL> --json headRefOid` で先頭のコミットを控える\",",
-       "changed": true
-      }
+      "sign": "+",
+      "n": 31,
+      "text": "      \"action\": \"判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは、remaining の代わりに review を書く。節は、意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響で、変化が無い節は書かない。節ごとに、図と、その中身を言葉で書いた文の両方を書く。図ごとに、読み手が図だけで答えられる問いを 1 つ決めて見出しにする。振る舞いは実物を段にする：前はコーディネーターが端末に実際に書いた文の抜粋、後は決める画面（このページの事項を縮めて描く）。構成は部品を利用者の言葉で名付け（ファイル名 ・ Skill 名は内部の名前に）、位置（囲みの中の i0〜i2、外の o0 ・ o1）に置いてつなぐ。図の下に、変わった所ごとの説明を書き、その差分を id で指して、何をするようにしたかを 1 行添える。前と後を同じ形に書き、後で変わった物を「変わった」にする。影響は、良い影響 ・ 負担 ・ 取り消しの行ごとに根拠を付ける。信じてよいか（trust）には、何を確かめたか ・ 結果 ・ どの変更に対する物かを行ごとに書く。欄の意味は各欄の description にある。決めることは「承認する」（A）「直す」（B）の 1 つにする。PR の承認では、PR の説明から書き、`gh pr diff <URL> | python3 <この Skill のフォルダ>/scripts/hunks.py <JSON>` で差分を review.hunks に書き入れ（差分は手で写さない）、出た一覧の id（と、長い差分なら見せる行の範囲）を変わった所に書く。どの変わった所にも結びつかない差分は「その他の変更」に出るので、other に理由を書く。描く前に `python3 <この Skill のフォルダ>/scripts/hunks.py --check <JSON>` で参照を確かめ、違反があれば直す。描く前に `gh pr view <URL> --json headRefOid` で先頭のコミットを控える\","
      }
     ]
    },
    {
-    "id": "he13a60",
-    "path": "README.md",
-    "rows": [
-     {
-      "before": {
-       "n": 130,
-       "text": "| `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |",
-       "changed": false
-      },
-      "after": {
-       "n": 131,
-       "text": "| `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |",
-       "changed": false
-      }
-     },
-     {
-      "before": {
-       "n": 131,
-       "text": "| `tests/test_inject_rules.py` | `inject_rules.py` の単体テスト |",
-       "changed": false
-      },
-      "after": {
-       "n": 132,
-       "text": "| `tests/test_inject_rules.py` | `inject_rules.py` の単体テスト |",
-       "changed": false
-      }
-     },
-     {
-      "before": {
-       "n": 132,
-       "text": "| `tests/test_thread.py` | `thread.py` の単体テスト |",
-       "changed": false
-      },
-      "after": {
-       "n": 133,
-       "text": "| `tests/test_thread.py` | `thread.py` の単体テスト |",
-       "changed": false
-      }
-     },
-     {
-      "before": {
-       "n": 133,
-       "text": "| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `review-setup` と `repo-setup` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、`review-setup` のワークフローが `.github/workflows/claude-review.yml` と同じ中身であること、agent 定義の本文が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあることのテスト |",
-       "changed": true
-      },
-      "after": {
-       "n": 134,
-       "text": "| `tests/test_decision_screen.py`・`tests/decision/sample.json`・`tests/decision/review-sample.json` | 決める画面の試験（見本が描けて推奨を選んだ状態で開くこと、文字がエスケープされること、根拠なしの事項は推奨を持てないこと、違反の 12 ケースが描かれずに落ちること、PR の承認の見本が描けることと、その違反が落ちること、写した部品が Builder の記録と同じこと）と、その見本。uv が無ければ描く試験を飛ばす |",
-       "changed": true
-      }
-     },
-     {
-      "before": null,
-      "after": {
-       "n": 135,
-       "text": "| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `review-setup` と `repo-setup` と `decision-screen` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、`review-setup` のワークフローが `.github/workflows/claude-review.yml` と同じ中身であること、agent 定義の本文が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあることのテスト |",
-       "changed": true
-      }
-     },
-     {
-      "before": {
-       "n": 134,
-       "text": "| `tests/judgments/` | 28の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |",
-       "changed": false
-      },
-      "after": {
-       "n": 136,
-       "text": "| `tests/judgments/` | 28の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |",
-       "changed": false
-      }
-     },
-     {
-      "before": {
-       "n": 135,
-       "text": "| `tests/run_judgments.sh` | 各シナリオ（名前を渡せば、そのシナリオだけ）を対応するエージェントとして `RUNS` 回（既定 3 回）ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |",
-       "changed": false
-      },
-      "after": {
-       "n": 137,
-       "text": "| `tests/run_judgments.sh` | 各シナリオ（名前を渡せば、そのシナリオだけ）を対応するエージェントとして `RUNS` 回（既定 3 回）ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |",
-       "changed": false
-      }
-     },
-     {
-      "before": {
-       "n": 136,
-       "text": "| `handover/agent-coordinator-handover.zip` | 引き継ぎ書（`HANDOVER.md`）。この環境（プラグイン、入れたリポジトリ、PR の自動レビュー、テスト、進め方）を同じ形で作り直す手順と、その理由 |",
-       "changed": false
-      },
-      "after": {
-       "n": 138,
-       "text": "| `handover/agent-coordinator-handover.zip` | 引き継ぎ書（`HANDOVER.md`）。この環境（プラグイン、入れたリポジトリ、PR の自動レビュー、テスト、進め方）を同じ形で作り直す手順と、その理由 |",
-       "changed": false
-      }
-     }
-    ]
-   },
-   {
-    "id": "h9da79c",
+    "id": "hc260c9",
     "path": "plugins/agent-coordinator/.claude-plugin/plugin.json",
-    "rows": [
+    "lines": [
      {
-      "before": {
-       "n": 1,
-       "text": "{",
-       "changed": false
-      },
-      "after": {
-       "n": 1,
-       "text": "{",
-       "changed": false
-      }
+      "sign": " ",
+      "n": 1,
+      "text": "{"
      },
      {
-      "before": {
-       "n": 2,
-       "text": "  \"name\": \"agent-coordinator\",",
-       "changed": false
-      },
-      "after": {
-       "n": 2,
-       "text": "  \"name\": \"agent-coordinator\",",
-       "changed": false
-      }
+      "sign": " ",
+      "n": 2,
+      "text": "  \"name\": \"agent-coordinator\","
      },
      {
-      "before": {
-       "n": 3,
-       "text": "  \"version\": \"0.14.4\",",
-       "changed": true
-      },
-      "after": {
-       "n": 3,
-       "text": "  \"version\": \"0.15.0\",",
-       "changed": true
-      }
+      "sign": "-",
+      "n": 3,
+      "text": "  \"version\": \"0.14.4\","
      },
      {
-      "before": {
-       "n": 4,
-       "text": "  \"description\": \"コーディネーターは窓口に徹し、作業の依頼を目的ごとにスレッドへ渡す。ローカルの Claude Code と Claude Projects で同じ決まりを使う\",",
-       "changed": false
-      },
-      "after": {
-       "n": 4,
-       "text": "  \"description\": \"コーディネーターは窓口に徹し、作業の依頼を目的ごとにスレッドへ渡す。ローカルの Claude Code と Claude Projects で同じ決まりを使う\",",
-       "changed": false
-      }
+      "sign": "+",
+      "n": 3,
+      "text": "  \"version\": \"0.15.0\","
      },
      {
-      "before": {
-       "n": 5,
-       "text": "  \"author\": {",
-       "changed": false
-      },
-      "after": {
-       "n": 5,
-       "text": "  \"author\": {",
-       "changed": false
-      }
+      "sign": " ",
+      "n": 4,
+      "text": "  \"description\": \"コーディネーターは窓口に徹し、作業の依頼を目的ごとにスレッドへ渡す。ローカルの Claude Code と Claude Projects で同じ決まりを使う\","
      },
      {
-      "before": {
-       "n": 6,
-       "text": "    \"name\": \"daidaiiro\"",
-       "changed": false
-      },
-      "after": {
-       "n": 6,
-       "text": "    \"name\": \"daidaiiro\"",
-       "changed": false
-      }
+      "sign": " ",
+      "n": 5,
+      "text": "  \"author\": {"
+     },
+     {
+      "sign": " ",
+      "n": 6,
+      "text": "    \"name\": \"daidaiiro\""
+     }
+    ]
+   },
+   {
+    "id": "h17f2e5",
+    "path": "plugins/agent-coordinator/skills/coordinator-local/SKILL.md",
+    "lines": [
+     {
+      "sign": " ",
+      "n": 3,
+      "text": "description: コーディネーターのローカル（Claude Code CLI）での手順。agent 定義に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。"
+     },
+     {
+      "sign": " ",
+      "n": 4,
+      "text": "---"
+     },
+     {
+      "sign": " ",
+      "n": 5,
+      "text": ""
+     },
+     {
+      "sign": "-",
+      "n": 6,
+      "text": "# コーディネーターのローカルの手順（版 0.14.4）"
+     },
+     {
+      "sign": "+",
+      "n": 6,
+      "text": "# コーディネーターのローカルの手順（版 0.15.0）"
+     },
+     {
+      "sign": " ",
+      "n": 7,
+      "text": ""
+     },
+     {
+      "sign": " ",
+      "n": 8,
+      "text": "ローカル（Claude Code CLI）で、coordinator-rules の役割と判断を行うための手順です。"
+     },
+     {
+      "sign": " ",
+      "n": 9,
+      "text": ""
      }
     ]
    }

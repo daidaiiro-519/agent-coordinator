@@ -1,7 +1,7 @@
 """PR の差分を、承認の画面の JSON の review.hunks に書き入れ、変わった所からの参照を確かめる。
 
 書き入れる：gh pr diff <URL> | python3 hunks.py <承認の画面の JSON>
-  差分のひと続きごとに、前 | 後を並べた行で書き入れ、id ・ ファイル ・ 行の数 ・ 最初の変わった行を一覧で出す。
+  差分のひと続きごとに、統一差分の形（消した行 − ・ 足した行 ＋ ・ 前後の変わらない行）で書き入れ、id ・ ファイル ・ 行の数 ・ 最初の変わった行を一覧で出す。
   変わった所（changes）の diffs には、この id と、見せる行の範囲（一覧の行の数の中で、1 から数える）を書く。
   id は、ファイルと最初の変わった行から作るので、PR にコミットが増えて実行し直しても、同じ所は同じ id になる。
 確かめる：python3 hunks.py --check <承認の画面の JSON>
@@ -28,36 +28,27 @@ def parse(text):
     cur_file = None
     hunk = None
     old = new = old_left = new_left = 0
-    minus, plus = [], []
-
-    def flush():
-        for i in range(max(len(minus), len(plus))):
-            hunk["rows"].append({"before": minus[i] if i < len(minus) else None, "after": plus[i] if i < len(plus) else None})
-        minus.clear()
-        plus.clear()
 
     for line in text.splitlines():
         in_body = hunk is not None and (old_left > 0 or new_left > 0)
         if in_body and line[:1] in ("-", "+", " ", ""):
             body = line[1:]
             if line[:1] == "-":
-                minus.append({"n": old, "text": body, "changed": True})
+                hunk["lines"].append({"sign": "-", "n": old, "text": body})
                 old += 1
                 old_left -= 1
             elif line[:1] == "+":
-                plus.append({"n": new, "text": body, "changed": True})
+                hunk["lines"].append({"sign": "+", "n": new, "text": body})
                 new += 1
                 new_left -= 1
             else:
-                flush()
-                hunk["rows"].append({"before": {"n": old, "text": body, "changed": False}, "after": {"n": new, "text": body, "changed": False}})
+                hunk["lines"].append({"sign": " ", "n": new, "text": body})
                 old += 1
                 new += 1
                 old_left -= 1
                 new_left -= 1
             continue
         if hunk is not None:
-            flush()
             hunk = None
         if line.startswith("\\"):
             continue
@@ -80,16 +71,14 @@ def parse(text):
             old, new = int(m.group(1)), int(m.group(3))
             old_left = int(m.group(2)) if m.group(2) is not None else 1
             new_left = int(m.group(4)) if m.group(4) is not None else 1
-            hunk = {"rows": []}
+            hunk = {"lines": []}
             cur_file["hunks"].append(hunk)
-    if hunk is not None:
-        flush()
 
     out, seen = [], {}
     for f in files:
-        parts = f["hunks"] or [{"rows": [], "note": NO_TEXT}]
+        parts = f["hunks"] or [{"lines": [], "note": NO_TEXT}]
         for h in parts:
-            first = next(((r["after"] or r["before"])["text"] for r in h["rows"] if (r["after"] or r["before"])["changed"]), "")
+            first = next((x["text"] for x in h["lines"] if x["sign"] != " "), "")
             base = "h" + hashlib.sha1(f'{f["path"]}\n{first}'.encode("utf-8")).hexdigest()[:6]
             seen[base] = seen.get(base, 0) + 1
             hid = base if seen[base] == 1 else f"{base}-{seen[base]}"
@@ -117,9 +106,9 @@ def check(doc, path):
                     found.append(violation(f"{at}/diffs/{j}/hunk", f"差分 {d.get('hunk')} が review.hunks に無い（hunks.py を実行し直したら、一覧の id を書き直す）", path))
                     continue
                 used.add(h["id"])
-                span = d.get("rows")
-                if span and not (1 <= span[0] <= span[1] <= len(h["rows"])):
-                    found.append(violation(f"{at}/diffs/{j}/rows", f"行の範囲 {span} が、差分 {h['id']} の行（1〜{len(h['rows'])}）に収まっていない", path))
+                span = d.get("lines")
+                if span and not (1 <= span[0] <= span[1] <= len(h["lines"])):
+                    found.append(violation(f"{at}/diffs/{j}/lines", f"行の範囲 {span} が、差分 {h['id']} の行（1〜{len(h['lines'])}）に収まっていない", path))
     for i, t in enumerate(r.get("trust", [])):
         for j, target in enumerate(t.get("for", [])):
             if target != "全体" and target not in ids:
@@ -157,9 +146,8 @@ def main():
         json.dump(doc, f, ensure_ascii=False, indent=2)
         f.write("\n")
     for h in hunks:
-        first = next((r for r in h["rows"] if (r["after"] or r["before"])["changed"]), None)
-        side = (first["after"] or first["before"]) if first else {"n": 0, "text": h.get("note", "")}
-        print(f'{h["id"]}\t{h["path"]}:{side["n"]}\t{len(h["rows"])} 行\t{side["text"].strip()[:60]}')
+        first = next((x for x in h["lines"] if x["sign"] != " "), None) or {"n": 0, "text": h.get("note", "")}
+        print(f'{h["id"]}\t{h["path"]}:{first["n"]}\t{len(h["lines"])} 行\t{first["text"].strip()[:60]}')
 
 
 if __name__ == "__main__":

@@ -1906,9 +1906,9 @@
       "required": [
         "id",
         "path",
-        "rows"
+        "lines"
       ],
-      "description": "PR の差分のひと続き。scripts/hunks.py が gh pr diff の出力から書き入れる。手で書かない",
+      "description": "PR の差分のひと続き（統一差分）。scripts/hunks.py が gh pr diff の出力から書き入れる。手で書かない",
       "properties": {
         "id": {
           "title": "差分の id",
@@ -1920,75 +1920,42 @@
           "type": "string",
           "minLength": 1
         },
-        "rows": {
+        "note": {
+          "title": "注記",
+          "description": "行の差分が無いファイル（バイナリ ・ 名前の変更 ・ 権限の変更など）のときの注記",
+          "type": "string",
+          "minLength": 1
+        },
+        "lines": {
           "title": "行",
-          "description": "前 | 後を並べた行。片方に無い行は null",
+          "description": "統一差分の行。sign は − を「-」、＋を「+」、変わらない行を空白で表す。n は、消した行は前の、ほかは後のファイルの行番号",
           "type": "array",
           "minItems": 0,
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "before",
-              "after"
+              "sign",
+              "n",
+              "text"
             ],
             "properties": {
-              "before": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "additionalProperties": false,
-                "required": [
-                  "n",
-                  "text",
-                  "changed"
-                ],
-                "properties": {
-                  "n": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "text": {
-                    "type": "string"
-                  },
-                  "changed": {
-                    "type": "boolean"
-                  }
-                }
+              "sign": {
+                "enum": [
+                  "-",
+                  "+",
+                  " "
+                ]
               },
-              "after": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "additionalProperties": false,
-                "required": [
-                  "n",
-                  "text",
-                  "changed"
-                ],
-                "properties": {
-                  "n": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "text": {
-                    "type": "string"
-                  },
-                  "changed": {
-                    "type": "boolean"
-                  }
-                }
+              "n": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "text": {
+                "type": "string"
               }
             }
           }
-        },
-        "note": {
-          "title": "注記",
-          "description": "行の差分が無いファイル（バイナリ ・ 名前の変更 ・ 権限の変更など）のときの注記",
-          "type": "string",
-          "minLength": 1
         }
       }
     },
@@ -2035,9 +2002,9 @@
             ]
           }
         },
-        "rows": {
+        "lines": {
           "title": "行の範囲",
-          "description": "差分の中で見せる行の範囲（hunks.py の一覧の行の数の中で、1 から数えた最初と最後）。長い差分で、変更に当たる所だけを見せる。書かなければ全部。範囲は hunks.py --check が確かめる",
+          "description": "差分の中で見せる行の範囲（hunks.py の一覧の行の数の中で、1 から数えた最初と最後）。長い差分で、変更に当たる所と前後の 2〜3 行だけを見せる。書かなければ全部。範囲は hunks.py --check が確かめる",
           "type": "array",
           "prefixItems": [
             {

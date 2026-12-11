@@ -119,11 +119,13 @@ class DecisionScreen(unittest.TestCase):
         b1 = page.index('<span class="cid">B1</span>')
         self.assertLess(b1, page.index("◆ ここで、決める場面では決める画面の Skill を呼ぶようにした"))
         self.assertLess(page.index("◆ ここで、決める場面では決める画面の Skill を呼ぶようにした"), page.index('<span class="cid">B2</span>'))
-        self.assertIn('<div class="c on"><span class="n">', page)
+        self.assertIn('<div class="l add"><span class="n">', page)  # 1 列の統一差分。足した行は ＋ と地で示す
+        self.assertIn('<div class="l del"><span class="n">', page)
+        self.assertNotIn('class="hunk', page)
         self.assertIn('<div class="tr-for">対象：B2</div>', page)
         self.assertLess(page.index("<h2>構成の前後</h2>"), page.index("<h2>信じてよいか</h2>"))
         self.assertLess(page.index("<h2>信じてよいか</h2>"), page.index("<h2>影響</h2>"))
-        self.assertIn("README.md（1 か所", page)  # どの変更にも結びつかない差分
+        self.assertIn("plugin.json（1 か所", page)  # どの変更にも結びつかない差分
         self.assertEqual(page.count("<h3>変わった所</h3>"), 2)
         self.assertEqual(page.count('<p class="basis">根拠：'), 4)
         self.assertIn("<p>コーディネーターは、決めることと推奨を端末に表で書き", page)
@@ -282,12 +284,12 @@ Binary files a/logo.png and b/logo.png differ
 """
         hunks, out = self.hunks(diff)
         self.assertEqual([h["path"] for h in hunks], ["x.sql", "old.md", "logo.png"])
-        self.assertEqual(hunks[0]["rows"][1], {"before": {"n": 2, "text": "-- 古い注記", "changed": True}, "after": {"n": 2, "text": "++ 新しい注記", "changed": True}})
-        self.assertEqual(hunks[0]["rows"][3]["after"]["n"], 4)
-        self.assertEqual(hunks[1]["rows"], [{"before": {"n": 1, "text": "gone", "changed": True}, "after": None}])
-        self.assertEqual(hunks[2]["rows"], [])
+        self.assertEqual(hunks[0]["lines"][1:3], [{"sign": "-", "n": 2, "text": "-- 古い注記"}, {"sign": "+", "n": 2, "text": "++ 新しい注記"}])
+        self.assertEqual(hunks[0]["lines"][4], {"sign": " ", "n": 4, "text": "d"})
+        self.assertEqual(hunks[1]["lines"], [{"sign": "-", "n": 1, "text": "gone"}])
+        self.assertEqual(hunks[2]["lines"], [])
         self.assertIn("バイナリ", hunks[2]["note"])
-        self.assertIn(f"{hunks[0]['id']}\tx.sql:2\t4 行", out)
+        self.assertIn(f"{hunks[0]['id']}\tx.sql:2\t5 行", out)
         # 前に差分が増えても、同じ所は同じ id
         again, _ = self.hunks("diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n-p\n+q\n" + diff)
         self.assertEqual(again[1]["id"], hunks[0]["id"])
@@ -298,7 +300,7 @@ Binary files a/logo.png and b/logo.png differ
         doc = copy.deepcopy(REVIEW)
         r = doc["review"]
         r["behavior"]["changes"][0]["diffs"][0]["hunk"] = "h000000"
-        r["behavior"]["changes"][1]["diffs"][0]["rows"] = [5, 2]
+        r["behavior"]["changes"][1]["diffs"][0]["lines"] = [5, 2]
         r["structure"]["changes"][0]["id"] = "B1"
         r["trust"][0]["for"] = ["S9"]
         r.pop("other")
@@ -306,7 +308,7 @@ Binary files a/logo.png and b/logo.png differ
         self.assertEqual(code, 1)
         reasons = {v["location"]: v["reason"] for v in result["violations"]}
         self.assertIn("差分 h000000 が review.hunks に無い", reasons["/review/behavior/changes/0/diffs/0/hunk"])
-        self.assertIn("行の範囲 [5, 2]", reasons["/review/behavior/changes/1/diffs/0/rows"])
+        self.assertIn("行の範囲 [5, 2]", reasons["/review/behavior/changes/1/diffs/0/lines"])
         self.assertIn("B1 が /review/behavior/changes/0 と重なっている", reasons["/review/structure/changes/0/id"])
         self.assertIn("対象 S9 の変わった所が無い", reasons["/review/trust/0/for/0"])
         self.assertIn("その他の変更の理由（other）が無い", reasons["/review"])
@@ -317,6 +319,19 @@ Binary files a/logo.png and b/logo.png differ
         doc["review"]["behavior"]["changes"][0]["diffs"][0]["hunk"] = "h999999"
         run, page = self.render(doc)
         self.assertIn("差分 h999999 の行が review.hunks にありません。scripts/hunks.py --check で確かめてください", page)
+
+    @unittest.skipUnless(shutil.which("uv"), "uv が無い")
+    def test_page_has_no_broken_layout_at_any_width(self):
+        # 幅 320〜1920 ・ ライト ・ ダークで、はみ出し ・ 切れ ・ 折り返されない文字 ・ 重なり ・ SVG の文字のはみ出しを測る
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, doc in (("review", REVIEW), ("decision", SAMPLE)):
+                page = pathlib.Path(tmp) / f"{name}.html"
+                run = subprocess.run(["uv", "run", "--quiet", "--directory", str(SKILL), "scripts/cli.py", "render", "decision", str(write(tmp, doc, f"{name}.json")), "--out", str(page)], capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                measured = subprocess.run(["uv", "run", "--quiet", "--with", "playwright", "python", str(ROOT / "tests" / "measure_layout.py"), str(page)], capture_output=True, text=True)
+                if "Executable doesn't exist" in measured.stderr:
+                    self.skipTest("Chromium が入っていない（uv run --with playwright playwright install chromium）")
+                self.assertEqual(measured.returncode, 0, measured.stdout + measured.stderr)
 
     def test_broken_diagram_is_returned_as_violation_not_template_error(self):
         doc = copy.deepcopy(REVIEW)

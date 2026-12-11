@@ -13,12 +13,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ r.title if r else schema.title }}</title>
 <style>
-:root{color-scheme:light;--bg:{{ c.light.bg.css }};--surface:{{ c.light.surface.css }};--ink:{{ c.light.ink.css }};--muted:{{ c.light.muted.css }};--line:{{ c.light.line.css }};--accent:{{ c.light.accent.css }};--accent-soft:{{ c.light['accent-soft'].css }};--warn:{{ c.light.warn.css }};--accent-line:{{ c.light['accent-line'].css }};--terminal:{{ c.light.terminal.css }};--on-terminal:{{ c.light['on-terminal'].css }}}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:{{ c.dark.bg.css }};--surface:{{ c.dark.surface.css }};--ink:{{ c.dark.ink.css }};--muted:{{ c.dark.muted.css }};--line:{{ c.dark.line.css }};--accent:{{ c.dark.accent.css }};--accent-soft:{{ c.dark['accent-soft'].css }};--warn:{{ c.dark.warn.css }};--accent-line:{{ c.dark['accent-line'].css }};--terminal:{{ c.dark.terminal.css }};--on-terminal:{{ c.dark['on-terminal'].css }}}}
-:root[data-theme="dark"]{color-scheme:dark;--bg:{{ c.dark.bg.css }};--surface:{{ c.dark.surface.css }};--ink:{{ c.dark.ink.css }};--muted:{{ c.dark.muted.css }};--line:{{ c.dark.line.css }};--accent:{{ c.dark.accent.css }};--accent-soft:{{ c.dark['accent-soft'].css }};--warn:{{ c.dark.warn.css }};--accent-line:{{ c.dark['accent-line'].css }};--terminal:{{ c.dark.terminal.css }};--on-terminal:{{ c.dark['on-terminal'].css }}}
+:root{color-scheme:light;--bg:{{ c.light.bg.css }};--surface:{{ c.light.surface.css }};--ink:{{ c.light.ink.css }};--muted:{{ c.light.muted.css }};--line:{{ c.light.line.css }};--accent:{{ c.light.accent.css }};--accent-soft:{{ c.light['accent-soft'].css }};--warn:{{ c.light.warn.css }};--accent-line:{{ c.light['accent-line'].css }};--terminal:{{ c.light.terminal.css }};--on-terminal:{{ c.light['on-terminal'].css }};--del-soft:{{ c.light['del-soft'].css }}}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:{{ c.dark.bg.css }};--surface:{{ c.dark.surface.css }};--ink:{{ c.dark.ink.css }};--muted:{{ c.dark.muted.css }};--line:{{ c.dark.line.css }};--accent:{{ c.dark.accent.css }};--accent-soft:{{ c.dark['accent-soft'].css }};--warn:{{ c.dark.warn.css }};--accent-line:{{ c.dark['accent-line'].css }};--terminal:{{ c.dark.terminal.css }};--on-terminal:{{ c.dark['on-terminal'].css }};--del-soft:{{ c.dark['del-soft'].css }}}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:{{ c.dark.bg.css }};--surface:{{ c.dark.surface.css }};--ink:{{ c.dark.ink.css }};--muted:{{ c.dark.muted.css }};--line:{{ c.dark.line.css }};--accent:{{ c.dark.accent.css }};--accent-soft:{{ c.dark['accent-soft'].css }};--warn:{{ c.dark.warn.css }};--accent-line:{{ c.dark['accent-line'].css }};--terminal:{{ c.dark.terminal.css }};--on-terminal:{{ c.dark['on-terminal'].css }};--del-soft:{{ c.dark['del-soft'].css }}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:{{ tokens.font.family.css | safe }};font-size:{{ tokens.font.body.css }};line-height:{{ tokens.leading.css }};overflow-x:clip}
-.wrap{max-width:{{ tokens.size.wide.css if r else tokens.size.page.css }};margin:0 auto;padding:{{ tokens.space.large.css }} max({{ tokens.space.medium.css }},5vw) {{ tokens.space.section.css }}}
+.wrap{overflow-wrap:anywhere;max-width:{{ tokens.size.wide.css if r else tokens.size.page.css }};margin:0 auto;padding:{{ tokens.space.large.css }} max({{ tokens.space.medium.css }},5vw) {{ tokens.space.section.css }}}
 h1,h2,p,ul,ol{margin:0}
 h1{font-size:{{ tokens.font.title.css }};line-height:{{ tokens['leading-heading'].css }};margin-bottom:{{ tokens.space.small.css }}}
 h2{font-size:{{ tokens.font.heading.css }};line-height:{{ tokens['leading-heading'].css }};margin-bottom:{{ tokens.space.small.css }}}
@@ -89,17 +89,21 @@ svg .mkh{fill:var(--accent-line)}
 .fnote{padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }};border-top:{{ tokens.size.rule.css }} solid var(--line)}
 .chg{margin-top:{{ tokens.space.medium.css }}}
 .chg-h{display:flex;gap:{{ tokens.space.small.css }};align-items:baseline}
-.cid{font-family:{{ tokens.font.mono.css | safe }};font-weight:{{ tokens.font.strong.css }};color:var(--accent)}
+.cid{flex:none;font-family:{{ tokens.font.mono.css | safe }};font-weight:{{ tokens.font.strong.css }};color:var(--accent)}
 .dref{margin-top:{{ tokens.space.small.css }};border-top:{{ tokens.size.rule.css }} solid var(--line);padding-top:{{ tokens.space.small.css }}}
 .dref .meaning{font-size:{{ tokens.font.small.css }};font-weight:{{ tokens.font.strong.css }}}
 .dref .path,.nodiff{font-size:{{ tokens.font.small.css }};color:var(--muted)}
-.hunk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:{{ tokens.space.xsmall.css }};margin-top:{{ tokens.space.xsmall.css }};font-family:{{ tokens.font.mono.css | safe }};font-size:{{ tokens.font.small.css }};line-height:1.5}
-.hunk.one{grid-template-columns:minmax(0,1fr)}
-.hunk .hh{color:var(--muted);font-family:{{ tokens.font.family.css | safe }}}
-.hunk .c{white-space:pre-wrap;overflow-wrap:anywhere;padding:0 {{ tokens.space.xsmall.css }};min-height:1.5em;border-radius:{{ tokens.space.xsmall.css }}}
-.hunk .c.on{background:var(--accent-soft)}
-.hunk .c b{display:inline-block;width:1.2em;color:var(--accent)}
-.hunk .c .n{color:var(--muted);margin-right:{{ tokens.space.xsmall.css }}}
+.ud{margin-top:{{ tokens.space.xsmall.css }};font-family:{{ tokens.font.mono.css | safe }};font-size:{{ tokens.font.small.css }};line-height:1.5;border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }};overflow:hidden}
+.ud .l{display:grid;grid-template-columns:3.2em 1.4em minmax(0,1fr)}
+.ud .l>*{padding:0 {{ tokens.space.xsmall.css }}}
+.ud .n{color:var(--muted);text-align:right}
+.ud .s{font-weight:{{ tokens.font.strong.css }}}
+.ud .t{white-space:break-spaces;overflow-wrap:anywhere;min-width:0}
+.ud .add{background:var(--accent-soft)}
+.ud .add .s{color:var(--accent)}
+.ud .del{background:var(--del-soft)}
+.ud .del .s,.ud .del .t{color:var(--muted)}
+.ud .note{padding:{{ tokens.space.xsmall.css }} {{ tokens.space.small.css }}}
 .trust{display:grid;grid-template-columns:minmax(0,1fr);gap:{{ tokens.space.small.css }}}
 .trust>div{border-top:{{ tokens.size.rule.css }} solid var(--line);padding-top:{{ tokens.space.small.css }}}
 .trust>div:first-child{border-top:0;padding-top:0}
@@ -140,15 +144,14 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- set step_schema = schema['$defs']['step'].properties %}{% set line_schema = schema['$defs']['line'].properties %}{% set impact_schema = schema['$defs']['impact'].properties %}
 {%- set check_schema = schema['$defs']['check'].properties %}{% set change_schema = schema['$defs']['change'].properties %}
 {%- set hmap = {} %}{% for h in r.hunks or [] %}{% set _ = hmap.update({h.id: h}) %}{% endfor %}
-{%- macro cell(x, mark) %}<div class="c{% if x and x.changed %} on{% endif %}">{% if x %}<span class="n">{{ x.n }}</span>{% if x.changed %}<b>{{ mark }}</b>{% endif %}{{ x.text }}{% endif %}</div>{% endmacro %}
-{%- macro hunk(h) %}{% set added = h.rows | selectattr("before") | list | length == 0 %}<div class="hunk{% if added %} one{% endif %}">{% if not added %}<div class="hh">{{ review_schema.behavior.properties.before.title }}</div>{% endif %}<div class="hh">{{ review_schema.behavior.properties.after.title }}</div>{% for row in h.rows %}{% if not added %}{{ cell(row.before, "−") }}{% endif %}{{ cell(row.after, "+") }}{% endfor %}</div>{% endmacro %}
+{%- macro hunk(h) %}<div class="ud">{% for x in h.lines %}<div class="l {{ 'add' if x.sign == '+' else ('del' if x.sign == '-' else 'ctx') }}"><span class="n">{{ x.n }}</span><span class="s">{{ '−' if x.sign == '-' else ('+' if x.sign == '+' else '') }}</span><span class="t">{{ x.text }}</span></div>{% endfor %}</div>{% endmacro %}
 {%- macro change(c) %}
 <div class="chg"><div class="chg-h"><span class="cid">{{ c.id }}</span><span>{{ c.text }}</span></div>
 {%- if c.no_diff %}<p class="nodiff">{{ change_schema.no_diff.title }}：{{ c.no_diff }}</p>{% endif %}
-{%- for d in c.diffs or [] %}{% set h0 = hmap[d.hunk] %}{% set h = ({"path": h0.path, "rows": h0.rows[d.rows[0] - 1:d.rows[1]]} if h0 and d.rows else h0) %}
+{%- for d in c.diffs or [] %}{% set h0 = hmap[d.hunk] %}{% set h = ({"path": h0.path, "lines": h0.lines[d.lines[0] - 1:d.lines[1]]} if h0 and d.lines else h0) %}
 <div class="dref"><div class="meaning">◆ {{ d.meaning }}</div>
-{%- if not h or not h.rows %}<p class="nodiff">{{ p.missing_hunk(d.hunk) }}</p>
-{%- elif h.rows | length > 24 %}<details><summary class="path">{{ p.hunk_count(h.path, 1, h.rows | length) }}</summary>{{ hunk(h) }}</details>
+{%- if not h or not h.lines %}<p class="nodiff">{{ p.missing_hunk(d.hunk) }}</p>
+{%- elif h.lines | length > 24 %}<details><summary class="path">{{ p.hunk_count(h.path, 1, h.lines | length) }}</summary>{{ hunk(h) }}</details>
 {%- else %}<div class="path">{{ h.path }}</div>{{ hunk(h) }}{% endif %}</div>
 {%- endfor %}</div>
 {%- endmacro %}
@@ -199,7 +202,7 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- if rest %}
 <section class="r"><h2>{{ review_schema.other.title }}</h2>
 <div class="card">{% if r.other %}<p>{{ r.other }}</p>{% endif %}
-<ul class="note">{% for path, hs in rest | groupby("path") %}<li>{{ p.hunk_count(path, hs | length, hs | map(attribute="rows") | map("length") | sum) }}{% for h in hs if h.note %}：{{ h.note }}{% endfor %}</li>{% endfor %}</ul></div>
+<ul class="note">{% for path, hs in rest | groupby("path") %}<li>{{ p.hunk_count(path, hs | length, hs | map(attribute="lines") | map("length") | sum) }}{% for h in hs if h.note %}：{{ h.note }}{% endfor %}</li>{% endfor %}</ul></div>
 </section>
 {%- endif %}
 <section class="r"><h2>{{ item_schema.decide.title }}</h2>
