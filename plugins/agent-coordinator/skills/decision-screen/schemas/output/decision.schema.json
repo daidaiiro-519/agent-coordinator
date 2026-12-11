@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "判断待ちの事項",
+  "description": "コーディネーターがユーザーに上げる、判断待ちの事項の一覧。決める画面に描き、ユーザーは選ぶだけで決め、選んだ結果を端末に 1 行で返す。事項の id（D1、D2…）は、並べた順に画面が振る。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["remaining", "items"],
+  "properties": {
+    "remaining": {
+      "title": "残っていること",
+      "description": "ユーザーが判断する前に、どこまで終わり、何が残っているかを知るための文。終わったことと、まだのことを書く",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "x-semantics": {"rules": [{
+          "id": "remaining-in-requirement-words",
+          "rule": "要求の言葉（ユーザーが使った語と、ユーザーに見える振る舞い）で書く。ファイル名 ・ 関数名 ・ クラス名などのコードの語を書かない",
+          "principle": "ユーザーはコードを読まない。残っていることは、ユーザーが判断に使う文である",
+          "related_fields": [],
+          "good": [{"value": "人の承認の流れと決める画面の案ができた。実装はしていない"}],
+          "bad": [{"value": "decision.py の Validator を書き終え、render_item が残っている"}]
+        }]}
+      }
+    },
+    "items": {
+      "title": "判断待ちの事項",
+      "description": "ユーザーに決めてほしいこと。1 件に 1 つの問いを書き、並べた順に D1、D2… の id が付く",
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/item"}
+    }
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decide", "options", "reason", "sources", "confidence"],
+      "properties": {
+        "decide": {
+          "title": "決めること",
+          "description": "ユーザーが選ぶことで決まる、1 つの問い",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-semantics": {"rules": [{
+            "id": "decide-one-question",
+            "rule": "問いを 1 つだけ書く。2 つの問いを「と」「や」でつながない。要求の言葉で書く",
+            "principle": "1 件の事項は、選択肢の 1 つを選ぶだけで決まる",
+            "related_fields": ["/items/*/options"],
+            "good": [{"value": "人が PR を承認する場面"}],
+            "bad": [{"value": "承認する場面と、承認の画面の作り方"}]
+          }]}
+        },
+        "options": {
+          "title": "選択肢",
+          "description": "選べる答え。key は A から順に振る",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "prefixItems": [
+            {"$ref": "#/$defs/option", "properties": {"key": {"const": "A"}}},
+            {"$ref": "#/$defs/option", "properties": {"key": {"const": "B"}}},
+            {"$ref": "#/$defs/option", "properties": {"key": {"const": "C"}}},
+            {"$ref": "#/$defs/option", "properties": {"key": {"const": "D"}}}
+          ],
+          "items": false
+        },
+        "pick": {
+          "title": "推奨",
+          "description": "作り手が推奨する選択肢の key。画面は、この選択肢を選んだ状態で開く。確かさが「根拠なし」のときは書かない",
+          "enum": ["A", "B", "C", "D"]
+        },
+        "reason": {
+          "title": "理由",
+          "description": "推奨する理由。推奨が無いときは、推奨できない理由",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-semantics": {"rules": [{
+            "id": "reason-from-sources",
+            "rule": "sources に挙げた出所から言えることだけを書く。出所に無い見込みや好みを足さない",
+            "principle": "出所の無い理由は、作り手の言い分でしかない",
+            "related_fields": ["/items/*/sources"],
+            "good": [{"value": "毎回 AI が書くのは JSON だけで、必須の項目をスキーマで確かめられる（出所：CLAUDE.md「確かめる」）"}],
+            "bad": [{"value": "たぶんこちらのほうが使いやすい（出所に無い見込み）"}]
+          }]}
+        },
+        "sources": {
+          "title": "出所",
+          "description": "理由の根拠になる物",
+          "type": "array",
+          "items": {"$ref": "#/$defs/source"}
+        },
+        "confidence": {
+          "title": "確かさ",
+          "description": "見立てが何に基づくか。実測は動かして測った、原典は文書の箇所で確かめた、推定は確かめていない、根拠なしは出所が無い",
+          "enum": ["実測", "原典", "推定", "根拠なし"]
+        },
+        "evidence": {"$ref": "#/$defs/evidence"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"confidence": {"const": "根拠なし"}}},
+          "then": {"not": {"description": "確かさが「根拠なし」の事項は推奨を持てない。pick を消す", "required": ["pick"]}},
+          "else": {"required": ["pick"], "properties": {"sources": {"minItems": 1}}}
+        },
+        {
+          "if": {"required": ["pick"], "properties": {"pick": {"const": "C"}}},
+          "then": {"properties": {"options": {"minItems": 3}}}
+        },
+        {
+          "if": {"required": ["pick"], "properties": {"pick": {"const": "D"}}},
+          "then": {"properties": {"options": {"minItems": 4}}}
+        }
+      ]
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "label", "visible", "cost"],
+      "properties": {
+        "key": {"title": "記号", "description": "選択肢を返す 1 行で指す記号", "enum": ["A", "B", "C", "D"]},
+        "label": {
+          "title": "選択肢の名前",
+          "description": "選択肢を一目で見分けるための短い名前",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-semantics": {"rules": [{
+            "id": "label-names-the-choice",
+            "rule": "何を選ぶのかを名詞句か短い文で書く。選択肢の良し悪しや推奨を書かない（推奨は pick で示す）",
+            "principle": "名前は選択肢を見分けるためにあり、評価は理由に書く",
+            "related_fields": ["/items/*/pick"],
+            "good": [{"value": "すべての PR を人が承認する"}],
+            "bad": [{"value": "おすすめの案（一番良い）"}]
+          }]}
+        },
+        "visible": {
+          "title": "見える違い",
+          "description": "この選択肢を選んだとき、ユーザーに見える違い",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-semantics": {"rules": [{
+            "id": "visible-to-user",
+            "rule": "ユーザーが見る画面 ・ 受け取る物 ・ する操作の違いを書く。作り方の違いを書かない",
+            "principle": "ユーザーは振る舞いで選ぶ",
+            "related_fields": [],
+            "good": [{"value": "PR ごとに画面が届く"}],
+            "bad": [{"value": "振り分けのチェックを GitHub Actions に足す"}]
+          }]}
+        },
+        "cost": {
+          "title": "量",
+          "description": "この選択肢で増える物や手間の量",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-semantics": {"rules": [{
+            "id": "cost-counted",
+            "rule": "増える物や手間を、数か具体の物で書く。「少し」「多い」だけで済ませない。増えないなら「足す物なし」と書く",
+            "principle": "使うたびの量も、ユーザーが受け取る結果である",
+            "related_fields": [],
+            "good": [{"value": "PR ごとに 1 回の判断"}],
+            "bad": [{"value": "少し手間が増える"}]
+          }]}
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "ref"],
+      "properties": {
+        "kind": {"title": "出所の種類", "description": "根拠の種類", "enum": ["利用者の言葉", "承認済みの決定", "実測", "原典"]},
+        "ref": {
+          "title": "箇所",
+          "description": "ユーザーが開いて確かめられる、出所の箇所",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-semantics": {"rules": [{
+            "id": "ref-locatable",
+            "rule": "ユーザーの言葉や決定は id か日付と文、実測は測った物、原典はファイルと節か行を書く",
+            "principle": "出所は、読み手が開いて確かめられる箇所である",
+            "related_fields": ["/items/*/sources/*/kind"],
+            "good": [{"value": "usecase-driven-modeling/SKILL.md 36 ・ 59 行"}],
+            "bad": [{"value": "前に話したこと"}]
+          }]}
+        }
+      }
+    },
+    "evidence": {
+      "title": "証拠",
+      "description": "承認を求めるときに見せる物。要求の差分（前と後）と、動いた出力",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "dependentRequired": {"before": ["after"], "after": ["before"]},
+      "properties": {
+        "before": {
+          "title": "変える前の要求",
+          "description": "承認すると置き換わる、いまの要求の文",
+          "type": "string",
+          "minLength": 1,
+          "x-semantics": {"rules": [{
+            "id": "before-is-requirement",
+            "rule": "要求の文をそのまま書く。コードの差分を書かない",
+            "principle": "ユーザーが承認するのは要求と振る舞いである",
+            "related_fields": ["/items/*/evidence/after"],
+            "good": [{"value": "4 つの文書のどれも、利用者が承認している"}],
+            "bad": [{"value": "- approve(doc) for doc in docs"}]
+          }]}
+        },
+        "after": {
+          "title": "変えた後の要求",
+          "description": "承認すると入る、新しい要求の文",
+          "type": "string",
+          "minLength": 1,
+          "x-semantics": {"rules": [{
+            "id": "after-is-requirement",
+            "rule": "要求の文をそのまま書き、before と同じ粒度にする。コードの差分を書かない",
+            "principle": "前と後を並べて、ユーザーが変わる所を見つけられる",
+            "related_fields": ["/items/*/evidence/before"],
+            "good": [{"value": "ユースケースと業務ルールを、利用者が承認している"}],
+            "bad": [{"value": "+ approve(doc) for doc in docs[:2]"}]
+          }]}
+        },
+        "output": {
+          "title": "動いた出力",
+          "description": "実際に動かして得た出力。文字のまま描く",
+          "type": "string",
+          "minLength": 1,
+          "x-semantics": {"rules": [{
+            "id": "output-as-run",
+            "rule": "動かしたコマンドと、その出力をそのまま写す。要約や手で書いた期待の出力にしない",
+            "principle": "受け入れは、動いた振る舞いを見て決める",
+            "related_fields": [],
+            "good": [{"value": "$ wc -m samples/terminal.txt\n  903 samples/terminal.txt"}],
+            "bad": [{"value": "903 字くらいになるはず"}]
+          }]}
+        }
+      }
+    }
+  }
+}

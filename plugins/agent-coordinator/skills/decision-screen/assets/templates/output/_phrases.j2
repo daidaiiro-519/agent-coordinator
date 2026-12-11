@@ -1,0 +1,8 @@
+{# 文書の値の名前でも説明でもない、固定のページの文言（ボタン ・ 閲覧者への案内）。値の名前は、スキーマの title から描く #}
+{% macro answer_lead() %}選んだ結果を、この 1 行でコーディネーターに返す{% endmacro %}
+{% macro copy() %}写す{% endmacro %}
+{% macro options_of(id) %}{{ id }} の選択肢{% endmacro %}
+{% macro no_source() %}なし{% endmacro %}
+{% macro copied() %}写しました。端末に貼ってください{% endmacro %}
+{% macro selected() %}選択しました。コピーして端末に貼ってください{% endmacro %}
+{% macro open_items() %}まだ選んでいない事項：{% endmacro %}

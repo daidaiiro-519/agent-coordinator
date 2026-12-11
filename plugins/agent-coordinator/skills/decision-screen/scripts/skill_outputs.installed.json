@@ -1,0 +1,20 @@
+{
+  "files": {
+    "scripts/cli.py": "efe7dfa9323b3283425245be7ae24112c8c57a35c1994e4306288122ab441a09",
+    "scripts/mcp.py": "67f70630a97bad7bc06ec3cce3efcd2b7513eaf1034167e783bb835e3080875c",
+    "scripts/json_schema_library/__init__.py": "b3a858496177ff6d1487d267c9e79ba1ab5b22985813b23c2d74c2d568ee350f",
+    "scripts/skill_outputs/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "scripts/skill_outputs/definition/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "scripts/skill_outputs/definition/escaping.py": "d42f695696352ad301daefda786f45aef3827e475b053e7192570ac287bdb5ae",
+    "scripts/skill_outputs/definition/tokens.py": "da50e00eaeac13b4a3a43cdda018e942f52db360c0fa9279a65f86d0fbca2c1e",
+    "scripts/skill_outputs/entries/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "scripts/skill_outputs/entries/cli.py": "07e41e80f275b17e728b28548fb0a1d54cac58bbf1b32fd134006eacb5731aaa",
+    "scripts/skill_outputs/entries/interface.py": "288a831ced867cf3cb2093ff1458fa8984888f29a79b0889e2dc0c65f35ffe8e",
+    "scripts/skill_outputs/entries/mcp_server.py": "e9ef67709604de64f2289df003bb0817eda581b9b0e83dd121920594fd15c332",
+    "scripts/skill_outputs/usecases/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "scripts/skill_outputs/usecases/declaration.py": "6a854889a63dd53922d18e671384a9d4d445ea0eeb315b9796405ed43249ba31",
+    "scripts/skill_outputs/usecases/errors.py": "85204c01b7f8e19ce5e514fb488206b755dedd26bc5adf0617e4b67391085bf8",
+    "scripts/skill_outputs/usecases/render.py": "2d2ffc6f89eb600e4186fe79438bb1363a9688e62180181b49606c398ba37a9b",
+    "scripts/skill_outputs/usecases/shape.py": "3faf182fb6984d9087f60f1550cfeb0b4b2cca823466eed1f33a2c6efb4dec4f"
+  }
+}
