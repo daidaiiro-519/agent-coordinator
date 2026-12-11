@@ -121,7 +121,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `plugins/agent-coordinator/skills/repo-setup/SKILL.md` | リポジトリに agent-coordinator を入れる手順。「既存のリポジトリに入れる」の手順 1〜4 を行い、変えたファイル、コミットが要るもの、タスク一覧の名前、起動し直すとコーディネーターになることを返信に書き、PR の自動レビューも入れるかを聞く |
 | `plugins/agent-coordinator/skills/review-setup/SKILL.md` | PR の自動レビューを入れる手順。ワークフローを置いて PR にし、利用者がすること（GitHub App の確認、secret を置く、PR のマージ）と知らせることを返信に書く |
 | `plugins/agent-coordinator/skills/review-setup/claude-review.yml` | 入れるワークフロー。`.github/workflows/claude-review.yml` と中身が同じ |
-| `plugins/agent-coordinator/skills/decision-screen/` | 決める画面。判断待ちの事項の JSON を、スキーマ（`schemas/output/decision.schema.json`）で確かめてからテンプレート（`assets/templates/output/decision.html.j2`）とトークン（`assets/tokens.json`）で描く skill。推奨を選んだ状態で開き、選んだ結果を端末に返す 1 行を出す。`SKILL.md` は `skill.json` から Agents Skills Builder の render で描く。`scripts/` の描く口は Builder の install で写した物で、写した物の一覧とハッシュは `scripts/skill_outputs.installed.json` にある。描くには uv が要る（uv が jsonschema と jinja2 を入れる） |
+| `plugins/agent-coordinator/skills/decision-screen/` | 決める画面。判断待ちの事項の JSON を、スキーマ（`schemas/output/decision.schema.json`）で確かめてからテンプレート（`assets/templates/output/decision.html.j2`、構成の図は `_figure.j2`）とトークン（`assets/tokens.json`）で描く skill。推奨を選んだ状態で開き、選んだ結果を端末に返す 1 行を出す。PR の承認では、判断の欄・人が確かめること・変更の意図・構成の前と後の図・部分ごとの差分も描く。`SKILL.md` は `skill.json` から Agents Skills Builder の render で描く。`scripts/` の描く口は Builder の install で写した物で、写した物の一覧とハッシュは `scripts/skill_outputs.installed.json` にある。描くには uv が要る（uv が jsonschema と jinja2 を入れる） |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。skill `coordinator-rules` と `coordinator-local` を呼ぶ1文だけを持つ |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。skill `thread-rules` を呼ぶ1文だけを持つ |
 | `plugins/agent-coordinator/hooks/hooks.json` | `TaskCreated`、`SessionStart`、`UserPromptSubmit` にフックを結びつける |
@@ -131,7 +131,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |
 | `tests/test_inject_rules.py` | `inject_rules.py` の単体テスト |
 | `tests/test_thread.py` | `thread.py` の単体テスト |
-| `tests/test_decision_screen.py`・`tests/decision/sample.json` | 決める画面の試験（見本が描けて推奨を選んだ状態で開くこと、文字がエスケープされること、根拠なしの事項は推奨を持てないこと、違反の 12 ケースが描かれずに落ちること、写した部品が Builder の記録と同じこと）と、その見本。uv が無ければ描く試験を飛ばす |
+| `tests/test_decision_screen.py`・`tests/decision/sample.json`・`tests/decision/review-sample.json` | 決める画面の試験（見本が描けて推奨を選んだ状態で開くこと、文字がエスケープされること、根拠なしの事項は推奨を持てないこと、違反の 12 ケースが描かれずに落ちること、PR の承認の見本が描けることと、その違反が落ちること、写した部品が Builder の記録と同じこと）と、その見本。uv が無ければ描く試験を飛ばす |
 | `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `review-setup` と `repo-setup` と `decision-screen` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、`review-setup` のワークフローが `.github/workflows/claude-review.yml` と同じ中身であること、agent 定義の本文が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあることのテスト |
 | `tests/judgments/` | 28の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
 | `tests/run_judgments.sh` | 各シナリオ（名前を渡せば、そのシナリオだけ）を対応するエージェントとして `RUNS` 回（既定 3 回）ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |

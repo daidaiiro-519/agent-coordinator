@@ -11,6 +11,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SKILL = ROOT / "plugins/agent-coordinator/skills/decision-screen"
 SAMPLE = json.loads((ROOT / "tests/decision/sample.json").read_text(encoding="utf-8"))
+REVIEW = json.loads((ROOT / "tests/decision/review-sample.json").read_text(encoding="utf-8"))
 UV = shutil.which("uv")
 
 
@@ -100,6 +101,46 @@ class DecisionScreen(unittest.TestCase):
                 found = self.violations(change)
                 self.assertTrue(any(v["location"] == location and reason in v["reason"] for v in found), found)
                 self.assertTrue(all("もう一度実行する" in v["next_action"] for v in found), found)
+
+    def test_review_sample_is_rendered_as_approval_page(self):
+        run, page = self.render(REVIEW)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("<h1>PR #33 の変更</h1>", page)
+        self.assertEqual(page.count('<li class="'), 5)
+        self.assertEqual(page.count('<span class="st">'), 5)
+        self.assertEqual(page.count('class="warn"'), 1)
+        self.assertIn('<span class="st">要注意</span>', page)
+        self.assertEqual(page.count("<svg "), 2)
+        self.assertEqual(page.count('class="ba"'), 1)
+        self.assertEqual(page.count('class="bn"'), 1)
+        self.assertEqual(page.count('<path class="ln"'), 2)
+        self.assertEqual(page.count('<details class="part">'), len(REVIEW["review"]["parts"]))
+        self.assertIn('<span class="del"><b>-</b><s>', page)
+        self.assertIn('<code id="line">D1-A</code>', page)
+        self.assertIn(REVIEW["review"]["checks"]["url"], page)
+
+    def test_review_violations_are_caught(self):
+        def review(change):
+            def apply(d):
+                d.clear()
+                d.update(copy.deepcopy(REVIEW))
+                change(d["review"])
+            return apply
+        cases = {
+            "判断の欄の試験が無い": (lambda r: r["facts"].pop("tests"), "/review/facts", "'tests' is a required property"),
+            "状態の語": (lambda r: r["facts"]["risk"].update(state="危ない"), "/review/facts/risk/state", "is not one of"),
+            "確かめる点が 4 つ": (lambda r: r["checks"]["points"].append("x"), "/review/checks/points", "too long"),
+            "見本の URL が https でない": (lambda r: r["checks"].update(url="file:///tmp/a.html"), "/review/checks/url", "does not match"),
+            "意図に出所が無い": (lambda r: r["intent"][0].update(sources=[]), "/review/intent/0/sources", "should be non-empty"),
+            "変わった箱が 2 つ": (lambda r: r["figure"]["after"]["boxes"][0].update(state="変わった"), "/review/figure/after/boxes", "Too many items match"),
+            "箱の位置が図の外": (lambda r: r["figure"]["after"]["boxes"][0].update(row=3), "/review/figure/after/boxes/0/row", "greater than the maximum"),
+            "箱の説明が 3 行": (lambda r: r["figure"]["after"]["boxes"][0].update(note=["a", "b", "c"]), "/review/figure/after/boxes/0/note", "too long"),
+            "差分の記号": (lambda r: r["parts"][0]["files"][0]["lines"][0].update(sign="*"), "/review/parts/0/files/0/lines/0/sign", "is not one of"),
+        }
+        for name, (change, location, reason) in cases.items():
+            with self.subTest(name):
+                found = self.violations(review(change))
+                self.assertTrue(any(v["location"] == location and reason in v["reason"] for v in found), found)
 
     def test_render_writes_no_html_when_invalid(self):
         bad = copy.deepcopy(SAMPLE)

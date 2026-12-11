@@ -1,25 +1,78 @@
 {%- import "_phrases.j2" as p -%}
+{%- import "_figure.j2" as fig -%}
 {%- set item_schema = schema['$defs']['item'].properties -%}
 {%- set option_schema = schema['$defs']['option'].properties -%}
 {%- set evidence_schema = schema['$defs']['evidence'].properties -%}
+{%- set review_schema = schema['$defs']['review'].properties -%}
+{%- set file_schema = schema['$defs']['file'].properties -%}
+{%- set part_schema = schema['$defs']['part'].properties -%}
+{%- set r = value.review -%}
 {%- set c = tokens.color -%}
 <!doctype html>
 <html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ schema.title }}</title>
+<title>{{ r.title if r else schema.title }}</title>
 <style>
-:root{color-scheme:light;--bg:{{ c.light.bg.css }};--surface:{{ c.light.surface.css }};--ink:{{ c.light.ink.css }};--muted:{{ c.light.muted.css }};--line:{{ c.light.line.css }};--accent:{{ c.light.accent.css }}}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:{{ c.dark.bg.css }};--surface:{{ c.dark.surface.css }};--ink:{{ c.dark.ink.css }};--muted:{{ c.dark.muted.css }};--line:{{ c.dark.line.css }};--accent:{{ c.dark.accent.css }}}}
-:root[data-theme="dark"]{color-scheme:dark;--bg:{{ c.dark.bg.css }};--surface:{{ c.dark.surface.css }};--ink:{{ c.dark.ink.css }};--muted:{{ c.dark.muted.css }};--line:{{ c.dark.line.css }};--accent:{{ c.dark.accent.css }}}
+:root{color-scheme:light;--bg:{{ c.light.bg.css }};--surface:{{ c.light.surface.css }};--ink:{{ c.light.ink.css }};--muted:{{ c.light.muted.css }};--line:{{ c.light.line.css }};--accent:{{ c.light.accent.css }};--accent-soft:{{ c.light['accent-soft'].css }};--warn:{{ c.light.warn.css }}}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:{{ c.dark.bg.css }};--surface:{{ c.dark.surface.css }};--ink:{{ c.dark.ink.css }};--muted:{{ c.dark.muted.css }};--line:{{ c.dark.line.css }};--accent:{{ c.dark.accent.css }};--accent-soft:{{ c.dark['accent-soft'].css }};--warn:{{ c.dark.warn.css }}}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:{{ c.dark.bg.css }};--surface:{{ c.dark.surface.css }};--ink:{{ c.dark.ink.css }};--muted:{{ c.dark.muted.css }};--line:{{ c.dark.line.css }};--accent:{{ c.dark.accent.css }};--accent-soft:{{ c.dark['accent-soft'].css }};--warn:{{ c.dark.warn.css }}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:{{ tokens.font.family.css | safe }};font-size:{{ tokens.font.body.css }};line-height:{{ tokens.leading.css }};overflow-x:clip}
-.wrap{max-width:{{ tokens.size.page.css }};margin:0 auto;padding:{{ tokens.space.large.css }} max({{ tokens.space.medium.css }},5vw) {{ tokens.space.section.css }}}
-h1,h2,p,ul{margin:0}
+.wrap{max-width:{{ tokens.size.wide.css if r else tokens.size.page.css }};margin:0 auto;padding:{{ tokens.space.large.css }} max({{ tokens.space.medium.css }},5vw) {{ tokens.space.section.css }}}
+h1,h2,p,ul,ol{margin:0}
 h1{font-size:{{ tokens.font.title.css }};line-height:{{ tokens['leading-heading'].css }};margin-bottom:{{ tokens.space.small.css }}}
 h2{font-size:{{ tokens.font.heading.css }};line-height:{{ tokens['leading-heading'].css }};margin-bottom:{{ tokens.space.small.css }}}
-.remaining{padding:0;list-style:none;color:var(--muted)}
+section.r{margin-top:{{ tokens.space.large.css }}}
+a{color:var(--accent)}
+code{font-family:{{ tokens.font.mono.css | safe }};font-size:{{ tokens.font.small.css }};overflow-wrap:anywhere}
+.sub,.remaining{color:var(--muted)}
+.remaining{padding:0;list-style:none}
+.facts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:{{ tokens.space.small.css }};padding:0;list-style:none;margin-top:{{ tokens.space.medium.css }}}
+.facts li{background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }};display:grid;gap:2px;align-content:start}
+.facts .k{font-size:{{ tokens.font.small.css }};color:var(--muted);display:flex;justify-content:space-between;gap:{{ tokens.space.small.css }}}
+.facts .v{font-weight:{{ tokens.font.strong.css }};line-height:{{ tokens['leading-heading'].css }}}
+.facts .fd{font-size:{{ tokens.font.small.css }};color:var(--muted);line-height:{{ tokens['leading-heading'].css }}}
+.facts .warn{border-color:var(--warn)}
+.facts .warn .st{color:var(--warn);font-weight:{{ tokens.font.strong.css }}}
+.see{background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }}}
+.see a{font-weight:{{ tokens.font.strong.css }}}
+.see ol{padding-left:1.4em}
+.intent{padding:0;list-style:none;display:grid;gap:{{ tokens.space.small.css }}}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:{{ tokens.space.section.css }}}
+.figs figure{margin:0}
+.figs figcaption{font-size:{{ tokens.font.small.css }};color:var(--muted);margin-bottom:{{ tokens.space.xsmall.css }}}
+.figs svg{display:block;width:100%;max-width:480px;height:auto}
+svg text{font-family:{{ tokens.font.family.css | safe }};font-size:13px}
+svg .tx{fill:var(--ink)}
+svg .tb{fill:var(--ink);font-weight:{{ tokens.font.strong.css }}}
+svg .mu{fill:var(--muted)}
+svg .bx{fill:var(--surface);stroke:var(--line)}
+svg .bn{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
+svg .ba{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2}
+svg .ln{stroke:var(--muted);fill:none;stroke-width:1.5}
+svg .mk{fill:var(--muted)}
+.part{border-top:{{ tokens.size.rule.css }} solid var(--line)}
+.part:last-of-type{border-bottom:{{ tokens.size.rule.css }} solid var(--line)}
+.part>summary{display:grid;grid-template-columns:11em minmax(0,1fr);gap:{{ tokens.space.medium.css }};padding:{{ tokens.space.small.css }} 0;cursor:pointer;list-style:none}
+.part>summary::-webkit-details-marker{display:none}
+.pn{font-weight:{{ tokens.font.strong.css }}}
+.pn::before{content:"▸ ";color:var(--muted)}
+.part[open] .pn::before{content:"▾ "}
+.ch{display:flex;flex-wrap:wrap;gap:{{ tokens.space.xsmall.css }} {{ tokens.space.small.css }}}
+.b4,.arw{color:var(--muted)}
+.pbody{padding-bottom:{{ tokens.space.medium.css }}}
+.f{margin-top:{{ tokens.space.small.css }};background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }}}
+.f>summary{padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }};cursor:pointer;display:flex;flex-wrap:wrap;gap:{{ tokens.space.xsmall.css }} {{ tokens.space.medium.css }};justify-content:space-between}
+.n,.fnote{color:var(--muted);font-size:{{ tokens.font.small.css }}}
+.fnote{padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }};border-top:{{ tokens.size.rule.css }} solid var(--line)}
+pre.diff{margin:0;overflow-x:auto;border-top:{{ tokens.size.rule.css }} solid var(--line);font:13px/1.55 {{ tokens.font.mono.css | safe }};padding:{{ tokens.space.small.css }} 0}
+pre.diff span{display:block;padding:0 {{ tokens.space.medium.css }};white-space:pre}
+pre.diff b{display:inline-block;width:1.4em}
+pre.diff .add{background:var(--accent-soft)}
+pre.diff .del s{color:var(--muted)}
+pre.diff .del b,pre.diff .gap{color:var(--muted)}
 .items{display:grid;gap:{{ tokens.space.large.css }};margin-top:{{ tokens.space.large.css }}}
 .id{color:var(--muted);margin-right:{{ tokens.space.small.css }};font-family:{{ tokens.font.mono.css | safe }}}
 fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css }}}
@@ -43,14 +96,52 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 .answer .wrap{padding-top:{{ tokens.space.small.css }};padding-bottom:{{ tokens.space.small.css }};display:grid;grid-template-columns:minmax(0,1fr) auto;gap:{{ tokens.space.xsmall.css }} {{ tokens.space.medium.css }};align-items:center}
 .answer .h,.answer .note{grid-column:1/-1;font-size:{{ tokens.font.small.css }};color:var(--muted)}
 .answer .note{min-height:1em}
-.answer code{font-family:{{ tokens.font.mono.css | safe }};font-size:{{ tokens.font.heading.css }};font-weight:{{ tokens.font.strong.css }};overflow-wrap:anywhere}
+.answer code{font-size:{{ tokens.font.heading.css }};font-weight:{{ tokens.font.strong.css }}}
 .answer button{font:inherit;font-size:{{ tokens.font.small.css }};color:var(--ink);background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.xsmall.css }} {{ tokens.space.medium.css }};cursor:pointer}
-@media (max-width: {{ tokens.size.narrow.css }}){.ev{grid-template-columns:minmax(0,1fr)}}
+@media (max-width: 860px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts li:last-child:nth-child(odd){grid-column:1/-1}}
+@media (max-width: {{ tokens.size.narrow.css }}){.ev,.figs{grid-template-columns:minmax(0,1fr)}.part>summary{grid-template-columns:minmax(0,1fr);gap:2px}}
 </style>
 </head>
 <body>
 <main class="wrap">
+{%- if r %}
+{%- set fs = review_schema.facts.properties %}
+<h1>{{ r.title }}</h1>
+<p class="sub">{{ r.change }}</p>
+<ul class="facts" aria-label="{{ review_schema.facts.title }}">
+{%- for key in ["tests", "review", "scope", "rollback", "risk"] if r.facts[key] %}
+{%- set f = r.facts[key] %}
+<li class="{{ 'warn' if f.state == schema['$defs']['fact'].properties.state.enum[1] else 'good' }}"><span class="k"><span>{{ fs[key].title }}</span><span class="st">{{ f.state }}</span></span><span class="v">{{ f.value }}</span>{% if f.detail %}<span class="fd">{{ f.detail }}</span>{% endif %}</li>
+{%- endfor %}
+</ul>
+<section class="r"><h2>{{ review_schema.checks.title }}</h2>
+<div class="see"><a href="{{ r.checks.url }}">{{ review_schema.checks.properties.url.title }}</a>
+<ol>{% for point in r.checks.points %}<li>{{ point }}</li>{% endfor %}</ol></div></section>
+<section class="r"><h2>{{ review_schema.intent.title }}</h2>
+<ul class="intent">{% for i in r.intent %}<li>{{ i.text }}<br><span class="src">{{ item_schema.sources.title }}：{% for s in i.sources %}{{ s.kind }}（{{ s.ref }}）{% if not loop.last %} ・ {% endif %}{% endfor %}</span></li>{% endfor %}</ul></section>
+<section class="r"><h2>{{ review_schema.figure.title }}</h2>
+{%- set states = schema['$defs']['box'].properties.state.enum %}
+{%- set rows = ((r.figure.before.boxes + r.figure.after.boxes) | map(attribute="row") | max) + 1 %}
+<div class="figs">
+<figure><figcaption>{{ review_schema.figure.properties.before.title }}</figcaption>{{ fig.diagram(r.figure.before, "before", rows, p.figure_of(review_schema.figure.properties.before.title), states) }}</figure>
+<figure><figcaption>{{ review_schema.figure.properties.after.title }}</figcaption>{{ fig.diagram(r.figure.after, "after", rows, p.figure_of(review_schema.figure.properties.after.title), states) }}</figure>
+</div></section>
+<section class="r"><h2>{{ review_schema.parts.title }}</h2>
+{%- for part in r.parts %}
+<details class="part"><summary><span class="pn">{{ part.name }}</span><span class="ch"><span class="b4">{{ part.before }}</span><span class="arw" aria-hidden="true">→</span><span>{{ part.after }}</span></span></summary><div class="pbody">
+{%- if part.meaning %}<p><span class="h">{{ part_schema.meaning.title }}</span>{{ part.meaning }}</p>{% endif %}
+{%- for f in part.files %}
+<details class="f"><summary><code>{{ f.path }}</code><span class="n">{{ p.excerpt_counts(f, file_schema.excerpt.title) }}</span></summary>
+{%- if f.note %}<p class="fnote">{{ f.note }}</p>{% endif %}
+<pre class="diff">{% for l in f.lines %}{% if l.sign == "+" %}<span class="add"><b>+</b>{{ l.text }}</span>{% elif l.sign == "-" %}<span class="del"><b>-</b><s>{{ l.text }}</s></span>{% elif l.sign == "…" %}<span class="gap">{{ l.text or "…" }}</span>{% else %}<span><b> </b>{{ l.text }}</span>{% endif %}{% endfor %}</pre></details>
+{%- endfor %}
+</div></details>
+{%- endfor %}
+</section>
+<section class="r"><h2>{{ schema.title }}</h2>
+{%- else %}
 <h1>{{ schema.title }}</h1>
+{%- endif %}
 <ul class="remaining" aria-label="{{ schema.properties.remaining.title }}">
 {%- for line in value.remaining %}<li>{{ line }}</li>{% endfor -%}
 </ul>
@@ -75,6 +166,7 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 </section>
 {%- endfor %}
 </div>
+{%- if r %}</section>{% endif %}
 </main>
 <div class="answer" aria-live="polite">
 <div class="wrap">

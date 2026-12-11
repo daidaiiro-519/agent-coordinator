@@ -1,6 +1,6 @@
 ---
 name: "decision-screen"
-description: "コーディネーターが、ユーザーに上げる判断待ちの事項を、決める画面に描いて Artifact で開くときに使う。coordinator-local に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。"
+description: "コーディネーターが、ユーザーに上げる判断待ちの事項か、PR の承認を、決める画面に描いて Artifact で開くときに使う。coordinator-local に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。"
 compatibility: "python3 と uv を使う。出力を確かめて描く scripts は jsonschema（4.24 以上）と jinja2 を使い、uv run で動く"
 ---
 
@@ -8,7 +8,7 @@ compatibility: "python3 と uv を使う。出力を確かめて描く scripts �
 
 ## 目的
 
-判断待ちの事項が、推奨 ・ 理由 ・ 出所 ・ 確かさつきで毎回同じ形の 1 枚の画面に並び、ユーザーは選ぶだけで決めて、選んだ結果を端末に 1 行で返せる。
+判断待ちの事項と PR の承認が、推奨 ・ 理由 ・ 出所 ・ 確かさつきで毎回同じ形の 1 枚の画面に並び、ユーザーは選ぶだけで決めて、選んだ結果を端末に 1 行で返せる。
 
 ## 役割
 
@@ -28,7 +28,7 @@ compatibility: "python3 と uv を使う。出力を確かめて描く scripts �
 
 | # | 誰が | すること | 使う物 |
 |---|---|---|---|
-| 1 | コーディネーター | 判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない | 出力 decision |
+| 1 | コーディネーター | 判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは review も書く（判断の欄 ・ 人が確かめること ・ 変更の意図 ・ 構成の前と後 ・ 部分ごとの変更）。前と後の図は、同じ物を同じ id と同じ位置に置き、変わった箱は 1 つにする。差分は要点の行だけを写す。決めることには「承認する」「直す」を置く | 出力 decision |
 | 2 | コーディネーター | `uv run scripts/cli.py render decision <JSON> --out <HTML>` で描く。描く前に形が確かめられ、合わなければ HTML を書かずに違反の位置 ・ 理由 ・ 次にすることが返るので、JSON を直して呼び直す | 道具 render |
 | 3 | コーディネーター | Artifact ツールで、描いた HTML のパスを file_path に渡して公開する（初めは icon も渡す）。Artifact は非公開で、ユーザーだけが開ける。URL をユーザーに伝える | ― |
 | 4 | ユーザー | 画面で選び、画面に出る 1 行（例 `D1-A D2-B`）を端末に返す | ― |
