@@ -2,7 +2,7 @@
 {%- set G = {
   "width": 340, "radius": 6, "group_radius": 8, "pad": 14,
   "label_y": 16, "box_top": 28, "line_first": 26, "line_step": 24, "line_bottom": 18, "box_min": 52, "step_gap": 40, "arrow_from": 4, "arrow_to": 34, "answer_extra": 6,
-  "radio_x": 20, "radio_r": 5, "radio_dot": 2.5, "option_x": 34, "tag_gap": 10,
+  "radio_x": 20, "radio_r": 5, "radio_dot": 2.5, "option_x": 34, "tag_gap": 10, "mark_w": 20, "mark_r": 4, "mark_in": 10,
   "group_label_y": 26, "inner_top": 40, "inner_step": 68, "inner_h": 56, "inner_name_y": 22, "inner_note_y": 42, "group_bottom": 16,
   "outer_gap": 70, "outer_w": 160, "outer_h": 66, "outer_x1": 180, "outer_pad": 12, "outer_name_y": 28, "outer_note_y": 50,
   "inner_link_x": 300, "outer_link_x0": 80, "outer_link_x1": 260, "link_label_dx": 10, "bottom": 4,
@@ -17,6 +17,11 @@
 {# 見積もった幅が limit を超えるときだけ、枠に収まるよう縮める属性を返す #}
 {% macro fit(text, limit) -%}
 {%- if width(text) | int > limit %} textLength="{{ limit }}" lengthAdjust="spacingAndGlyphs"{% endif -%}
+{%- endmacro %}
+
+{# 変わった物の印。箱の右上の角（right, top）の内側に置く菱形 #}
+{% macro mark(right, top) -%}
+{%- set cx = right - G.mark_in %}{% set cy = top + G.mark_in %}<path class="am" d="M{{ cx }} {{ cy - G.mark_r }}L{{ cx + G.mark_r }} {{ cy }}L{{ cx }} {{ cy + G.mark_r }}L{{ cx - G.mark_r }} {{ cy }}z"/>
 {%- endmacro %}
 
 {% macro marker(id, cls) -%}
@@ -38,13 +43,13 @@
 {%- if not loop.first and s.continues %}
 <path class="ln" d="M{{ G.width // 2 }} {{ top - G.step_gap + G.arrow_from }}V{{ top - G.step_gap + G.arrow_to }}" marker-end="url(#m-{{ key }})"/>{% endif %}
 <text class="mu" x="0" y="{{ top + G.label_y }}">{{ s.who }}</text>
-<rect class="{{ 'tm' if term else ('hi' if s.state == changed else 'bx') }}" x="0" y="{{ y }}" width="{{ G.width }}" height="{{ H }}" rx="{{ G.radius }}"/>
+<rect class="{{ ('tm' ~ (' tmh' if s.state == changed else '')) if term else ('hi' if s.state == changed else 'bx') }}" x="0" y="{{ y }}" width="{{ G.width }}" height="{{ H }}" rx="{{ G.radius }}"/>{% if s.state == changed %}{{ mark(G.width, y) }}{% endif %}
 {%- for l in s.lines %}
 {%- set ly = (y + H // 2 + 5) if s.lines | length == 1 else (y + G.line_first + G.line_step * loop.index0 + (G.answer_extra if l.as == ases[4] else 0)) %}
 {%- if term %}
 <text class="tmx mono sm" x="{{ G.pad }}" y="{{ ly }}">{{ l.text }}</text>
 {%- elif l.as == ases[2] or l.as == ases[3] %}
-<circle class="fd" cx="{{ G.radio_x }}" cy="{{ ly - 5 }}" r="{{ G.radio_r }}"/>{% if l.as == ases[3] %}<circle class="am" cx="{{ G.radio_x }}" cy="{{ ly - 5 }}" r="{{ G.radio_dot }}"/>{% endif %}<text class="tx" x="{{ G.option_x }}" y="{{ ly }}">{{ l.text }}</text>{% if l.as == ases[3] %}<text class="am sm" x="{{ G.option_x + width(l.text) | int + G.tag_gap }}" y="{{ ly }}">{{ rec }}</text>{% endif %}
+<circle class="fd" cx="{{ G.radio_x }}" cy="{{ ly - 5 }}" r="{{ G.radio_r }}"/>{% if l.as == ases[3] %}<circle class="am" cx="{{ G.radio_x }}" cy="{{ ly - 5 }}" r="{{ G.radio_dot }}"/>{% endif %}{% set room = G.width - G.option_x - G.pad - ((width(rec) | int + G.tag_gap) if l.as == ases[3] else 0) %}<text class="tx" x="{{ G.option_x }}" y="{{ ly }}"{{ fit(l.text, room) }}>{{ l.text }}</text>{% if l.as == ases[3] %}<text class="am sm" x="{{ G.option_x + [width(l.text) | int, room] | min + G.tag_gap }}" y="{{ ly }}">{{ rec }}</text>{% endif %}
 {%- else %}
 <text class="tx{{ ' b' if l.as == ases[1] else '' }}{{ ' mono b' if l.as == ases[4] else '' }}" x="{{ G.pad }}" y="{{ ly }}"{{ fit(l.text, G.width - 2 * G.pad) }}>{{ l.text }}</text>
 {%- endif %}
@@ -64,12 +69,12 @@
 <rect class="fd" x="0" y="0" width="{{ G.width }}" height="{{ gh }}" rx="{{ G.group_radius }}"/><text class="mu" x="{{ G.pad }}" y="{{ G.group_label_y }}">{{ d.group }}</text>{% endif %}
 {%- for k in inner %}{% set b = d.boxes[k] %}{% set y = G.inner_top + G.inner_step * loop.index0 %}{% set absent = b.state == states[2] %}{% set plain = absent or b.state == states[0] %}
 <rect class="{{ 'dash' if absent else ('hi' if b.state == states[1] else 'bx') }}" x="{{ G.pad }}" y="{{ y }}" width="{{ G.width - 2 * G.pad }}" height="{{ G.inner_h }}" rx="{{ G.radius }}"/>
-<text class="{{ 'mu' if absent else 'tx b' }}" x="{{ 2 * G.pad }}" y="{{ y + G.inner_name_y }}"{{ fit(b.name, G.width - 4 * G.pad) }}>{{ b.name }}</text>
+<text class="{{ 'mu' if absent else 'tx b' }}" x="{{ 2 * G.pad }}" y="{{ y + G.inner_name_y }}"{{ fit(b.name, G.width - 4 * G.pad - G.mark_w) }}>{{ b.name }}</text>{% if b.state == states[1] %}{{ mark(G.width - G.pad, y) }}{% endif %}
 <text class="{{ 'mu' if plain else 'tx' }} sm" x="{{ 2 * G.pad }}" y="{{ y + G.inner_note_y }}">{{ "（" ~ b.state ~ "）" if absent else (b.note or "") }}</text>
 {%- endfor %}
 {%- for k in outer %}{% set b = d.boxes[k] %}{% set x = 0 if k == "o0" else G.outer_x1 %}{% set absent = b.state == states[2] %}{% set plain = absent or b.state == states[0] %}
 <rect class="{{ 'dash' if absent else ('hi' if b.state == states[1] else 'bx') }}" x="{{ x }}" y="{{ oy }}" width="{{ G.outer_w }}" height="{{ G.outer_h }}" rx="{{ G.radius }}"/>
-<text class="{{ 'mu' if plain else 'tx b' }}" x="{{ x + G.outer_pad }}" y="{{ oy + G.outer_name_y }}"{{ fit(b.name, G.outer_w - 2 * G.outer_pad) }}>{{ b.name }}</text>
+<text class="{{ 'mu' if plain else 'tx b' }}" x="{{ x + G.outer_pad }}" y="{{ oy + G.outer_name_y }}"{{ fit(b.name, G.outer_w - 2 * G.outer_pad - (G.mark_w if b.state == states[1] else 0)) }}>{{ b.name }}</text>{% if b.state == states[1] %}{{ mark(x + G.outer_w, oy) }}{% endif %}
 <text class="{{ 'mu' if plain else 'tx' }} sm" x="{{ x + G.outer_pad }}" y="{{ oy + G.outer_note_y }}">{{ "（" ~ b.state ~ "）" if absent else (b.note or "") }}</text>
 {%- endfor %}
 {%- set ib = G.inner_top + G.inner_step * (inner | length - 1) + G.inner_h %}
@@ -78,6 +83,7 @@
 {%- set a = l["from"] %}{% set b = l.to %}
 {%- if a[0] == "o" and b[0] == "o" %}
 <path class="{{ cls }}" d="M{{ G.outer_w if a == 'o0' else G.outer_x1 }} {{ oy + G.outer_h // 2 }}H{{ G.outer_x1 - 2 if a == 'o0' else G.outer_w + 2 }}" marker-end="url(#{{ mk }})"/>
+{%- if l.label %}<text class="{{ 'am' if hot else 'mu' }} sm" x="{{ (G.outer_w + G.outer_x1) // 2 }}" y="{{ oy + G.outer_h // 2 - G.link_label_dx }}" text-anchor="middle">{{ l.label }}</text>{% endif %}
 {%- else %}
 {%- if a[0] == "i" and b[0] == "i" %}
 {%- set ya = G.inner_top + G.inner_step * inner.index(a) %}{% set yb = G.inner_top + G.inner_step * inner.index(b) %}{% set x = G.inner_link_x %}
@@ -87,7 +93,7 @@
 {%- set y1 = oy - 2 if a[0] == "o" else ib + 2 %}{% set y2 = ib + 4 if a[0] == "o" else oy - 4 %}
 {%- endif %}
 <path class="{{ cls }}" d="M{{ x }} {{ y1 }}V{{ y2 }}" marker-end="url(#{{ mk }})"/>
-{%- if l.label %}<text class="{{ 'am' if hot else 'mu' }} sm" x="{{ x + G.link_label_dx }}" y="{{ (y1 + y2) // 2 + 5 }}">{{ l.label }}</text>{% endif %}
+{%- if l.label %}{% set left = x + G.link_label_dx + width(l.label) | int > G.width %}<text class="{{ 'am' if hot else 'mu' }} sm" x="{{ x - G.link_label_dx if left else x + G.link_label_dx }}" y="{{ (y1 + y2) // 2 + 5 }}"{% if left %} text-anchor="end"{% endif %}>{{ l.label }}</text>{% endif %}
 {%- endif %}
 {%- endfor %}
 </svg>

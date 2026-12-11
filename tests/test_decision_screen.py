@@ -189,6 +189,36 @@ class DecisionScreen(unittest.TestCase):
                 self.assertTrue(any(v["location"] == (location or "/") and reason in v["reason"] for v in found), found)
                 self.assertTrue(all("もう一度実行する" in v["next_action"] for v in found), found)
 
+    def test_changed_things_have_a_mark_besides_color(self):
+        run, page = self.render(REVIEW)
+        self.assertIn("◆ と amber が、前から変わった所", page)
+        self.assertEqual(page.count('<path class="am" d='), 6)  # 後の振る舞いの 3 段と、構成の 3 箱
+
+    def test_changed_terminal_is_outlined(self):
+        doc = copy.deepcopy(REVIEW)
+        doc["review"]["behavior"]["after"]["steps"][0].update(look="端末")
+        run, page = self.render(doc)
+        self.assertIn('class="tm tmh"', page)
+
+    def test_labels_stay_inside_the_figure(self):
+        doc = copy.deepcopy(REVIEW)
+        after = doc["review"]["structure"]["after"]
+        after["links"] = [{"from": "o0", "to": "o1", "label": "呼び出す", "state": "変わった"}, {"from": "i1", "to": "o1", "label": "部品を読込む", "state": "変わった"}]
+        doc["review"]["behavior"]["after"]["steps"][0]["lines"][1]["text"] = "とても長い推奨の選択肢の文がここに入る"
+        run, page = self.render(doc)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn('text-anchor="middle">呼び出す</text>', page)
+        self.assertIn('text-anchor="end">部品を読込む</text>', page)
+        self.assertIn('lengthAdjust="spacingAndGlyphs">とても長い推奨の選択肢の文がここに入る</text>', page)
+
+    def test_inner_link_label_is_refused(self):
+        def change(d):
+            d.clear()
+            d.update(copy.deepcopy(REVIEW))
+            d["review"]["structure"]["after"]["links"][0]["label"] = "呼ぶ"
+        found = self.violations(change)
+        self.assertTrue(any(v["location"] == "/review/structure/after/links/0" and "箱の間が狭く" in v["reason"] for v in found), found)
+
     def test_broken_diagram_is_returned_as_violation_not_template_error(self):
         doc = copy.deepcopy(REVIEW)
         doc["review"]["structure"]["after"]["links"].append({"from": "i0", "to": "i2", "state": "変わった"})
