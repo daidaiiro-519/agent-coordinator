@@ -2540,10 +2540,9 @@
       "properties": {
         "name": {
           "title": "名前",
-          "description": "箱が表す物の名前",
+          "description": "箱が表す物の名前。箱の幅に収まるよう、全角を含むなら 10 字まで、半角だけなら 21 字まで",
           "type": "string",
           "minLength": 1,
-          "maxLength": 22,
           "x-semantics": {
             "rules": [
               {
@@ -2563,17 +2562,25 @@
                 ]
               }
             ]
-          }
+          },
+          "anyOf": [
+            {
+              "maxLength": 10
+            },
+            {
+              "pattern": "^[\\x20-\\x7e]{1,21}$"
+            }
+          ]
         },
         "note": {
           "title": "説明",
-          "description": "箱の中に出す説明。1 行 12 字まで、2 行まで",
+          "description": "箱の中に出す説明。1 行 10 字まで、2 行まで",
           "type": "array",
           "maxItems": 2,
           "items": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 12,
+            "maxLength": 10,
             "x-semantics": {
               "rules": [
                 {

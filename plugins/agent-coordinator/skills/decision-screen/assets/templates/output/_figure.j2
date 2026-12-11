@@ -4,10 +4,10 @@
 {%- if ns.w > limit %} textLength="{{ limit }}" lengthAdjust="spacingAndGlyphs"{% endif -%}
 {%- endmacro %}
 
-{# 構成の図（箱を位置「列-段」の 2 列 ・ 3 段に置き、つながりを矢印で描く）を SVG にする。focus の位置の箱だけを強調し、ほかの変わった箱は名前に状態を添える #}
+{# 構成の図（箱を位置「列-段」の 2 列 ・ 3 段に置き、つながりを矢印で描く）を SVG にする。focus の位置の箱だけを強調し、ほかの変わった箱は説明の下に状態を添える #}
 {% macro diagram(d, key, rows, label, states, focus) -%}
 {#- states は箱の状態の列挙（変わらない ・ 変わった ・ 無い の順） #}
-{%- set W = 160 -%}{%- set H = 72 -%}{%- set GX = 184 -%}{%- set GY = 96 -%}
+{%- set W = 160 -%}{%- set H = 90 -%}{%- set GX = 184 -%}{%- set GY = 114 -%}
 {%- set height = 6 + rows * GY - (GY - H) + 6 -%}
 <svg viewBox="0 0 356 {{ height }}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{{ label }}">
 <defs><marker id="m-{{ key }}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path class="mk" d="M0,0 L8,4 L0,8 z"/></marker></defs>
@@ -15,8 +15,9 @@
 {%- set col, row = place.split("-") | map("int") | list %}{% set x = 6 + col * GX %}{% set y = 6 + row * GY %}
 {%- set absent = b.state == states[2] %}{% set marked = b.state == states[1] and place != focus %}
 {%- set cls = "bn" if absent else ("ba" if place == focus else "bx") %}
-<g data-state="{{ b.state }}"><rect class="{{ cls }}" x="{{ x }}" y="{{ y }}" width="{{ W }}" height="{{ H }}" rx="4"/><text class="{{ 'mu' if absent else 'tb' }}" x="{{ x + 10 }}" y="{{ y + 24 }}"{{ fit(b.name ~ (" ・ " ~ b.state if marked else ""), W - 20) }}>{{ b.name }}{% if marked %}<tspan class="mu"> ・ {{ b.state }}</tspan>{% endif %}</text>
-{%- for line in b.note or [] %}<text class="{{ 'mu' if absent else 'tx' }}" x="{{ x + 10 }}" y="{{ y + 46 + loop.index0 * 18 }}"{{ fit(line, W - 20) }}>{{ line }}</text>{% endfor %}</g>
+<g data-state="{{ b.state }}"><rect class="{{ cls }}" x="{{ x }}" y="{{ y }}" width="{{ W }}" height="{{ H }}" rx="4"/><text class="{{ 'mu' if absent else 'tb' }}" x="{{ x + 10 }}" y="{{ y + 24 }}"{{ fit(b.name, W - 20) }}>{{ b.name }}</text>
+{%- for line in b.note or [] %}<text class="{{ 'mu' if absent else 'tx' }}" x="{{ x + 10 }}" y="{{ y + 46 + loop.index0 * 18 }}"{{ fit(line, W - 20) }}>{{ line }}</text>{% endfor %}
+{%- if marked %}<text class="mu" x="{{ x + 10 }}" y="{{ y + 82 }}">{{ b.state }}</text>{% endif %}</g>
 {%- endfor %}
 {%- for from, a in d.boxes | dictsort %}{% for to in a.to or [] %}
 {%- set ac, ar = from.split("-") | map("int") | list %}{% set bc, br = to.split("-") | map("int") | list %}

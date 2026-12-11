@@ -112,7 +112,8 @@ class DecisionScreen(unittest.TestCase):
         self.assertEqual(page.count("<dt>"), 5)
         self.assertEqual(page.count("<svg "), 4)
         self.assertEqual(page.count('class="ba"'), 2)  # 振る舞いと構成の、後の図に 1 つずつ（focus で選んだ物）
-        self.assertEqual(page.count('<tspan class="mu"> ・ 変わった</tspan>'), 2)  # focus でない変わった段と箱
+        self.assertEqual(page.count('<tspan class="mu"> ・ 変わった</tspan>'), 1)  # focus でない変わった段
+        self.assertEqual(page.count('<text class="mu" x="16" y="88">変わった</text>'), 1)  # focus でない変わった箱
         self.assertEqual(page.count('<span class="bar">'), 4)
         self.assertIn("✓ 合格 ・ 回数 2", page)
         self.assertIn('<span class="st">行を示した</span>', page)
@@ -128,13 +129,20 @@ class DecisionScreen(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("<dt>要求の層</dt><dd>触れない</dd>", page)
 
-    def test_long_box_text_is_fitted_to_the_box(self):
+    def test_box_name_fits_the_box_or_is_refused(self):
+        def name(text):
+            def apply(d):
+                d.clear()
+                d.update(copy.deepcopy(REVIEW))
+                d["review"]["structure"]["after"]["boxes"]["1-1"]["name"] = text
+            return apply
+        found = self.violations(name("決める画面のテンプレートとトークンの組"))
+        self.assertTrue(any(v["location"] == "/review/structure/after/boxes/1-1/name" for v in found), found)
         doc = copy.deepcopy(REVIEW)
-        doc["review"]["structure"]["after"]["boxes"]["1-1"]["name"] = "決める画面のテンプレートとトークンの組"
+        doc["review"]["structure"]["after"]["boxes"]["1-1"]["name"] = "決める画面の部品の組"
         run, page = self.render(doc)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn('textLength="140" lengthAdjust="spacingAndGlyphs">決める画面のテンプレートとトークンの組<', page)
-        self.assertIn('<text class="tb" x="200" y="30">decision-screen</text>', page)
+        self.assertNotIn('lengthAdjust="spacingAndGlyphs">決める画面の部品の組<', page)
 
     def test_review_violations_are_caught(self):
         def review(change):
@@ -183,7 +191,7 @@ class DecisionScreen(unittest.TestCase):
         boxes["0-0"]["to"] = ["1-1"]
         run, page = self.render(doc)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn('d="M166,42 H178 V138 H187"', page)  # 0-1 の箱（x 6〜166）に入らない
+        self.assertIn('d="M166,51 H178 V165 H187"', page)  # 0-1 の箱（x 6〜166）に入らない
 
     def test_broken_diagram_is_returned_as_violation_not_template_error(self):
         doc = copy.deepcopy(REVIEW)
@@ -233,7 +241,7 @@ class CopiedParts(unittest.TestCase):
         self.assertIn("Skill「agent-coordinator:decision-screen」", text)
         self.assertIn("ユーザーが `D1-A` を返したら `gh pr merge <URL> --squash --delete-branch --match-head-commit <控えたコミット>` でマージし（先頭が動いていたら描き直す）、`D1-B` なら直す点を端末でユーザーに聞き、その言葉のままスレッドに頼みます", text)
         self.assertIn("`gh pr view <URL> --json headRefOid` で控えます", text)
-        self.assertIn("（説明の「人の承認が要るか」が「要る」なら、さらに「決める画面」でユーザーが承認してから）", text)
+        self.assertIn("（説明の「人の承認が要るか」が「要る」なら、「決める画面」のマージ）", text)
 
     def test_skill_runs_the_command_without_moving(self):
         text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
