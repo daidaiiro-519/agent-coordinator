@@ -106,48 +106,35 @@ class DecisionScreen(unittest.TestCase):
         run, page = self.render(REVIEW)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("<h1>PR #33 の変更</h1>", page)
-        for title in ("何が変わったか", "信じてよいか", "人が決める場面か", "振る舞いの前後", "構成の前後", "見ないでよい物"):
+        for title in ("何が変わったか", "信じてよいか", "人が決める場面か", "振る舞いの前後", "使うたびの量", "構成の前後",
+                      "確かめていない場面", "動いた証拠", "影響範囲", "要求の層", "取り消せない操作", "戻し方", "見ないでよい物"):
             self.assertIn(title, page)
-        self.assertEqual(page.count("<dt>"), 3)
-        self.assertEqual(page.count('<span class="st">'), 4)
+        self.assertEqual(page.count("<dt>"), 5)
         self.assertEqual(page.count("<svg "), 4)
-        self.assertEqual(page.count('class="ba"'), 2)  # 振る舞いと構成の、後の図に 1 つずつ
+        self.assertEqual(page.count('class="ba"'), 2)  # 振る舞いと構成の、後の図に 1 つずつ（focus で選んだ物）
+        self.assertEqual(page.count('<tspan class="mu"> ・ 変わった</tspan>'), 2)  # focus でない変わった段と箱
+        self.assertEqual(page.count('<span class="bar">'), 4)
+        self.assertIn("✓ 合格 ・ 回数 2", page)
+        self.assertIn('<span class="st">行を示した</span>', page)
         self.assertIn('<details class="code"><summary>', page)
-        self.assertIn('<span class="del"><b>-</b><s>', page)
         self.assertNotIn('class="remaining"', page)
         self.assertIn('<code id="line">D1-A</code>', page)
         self.assertIn(REVIEW["review"]["behavior"]["sample"], page)
 
-    def test_broken_diagram_is_not_drawn(self):
-        def unknown_end(d):
-            d["review"]["structure"]["after"]["links"][0]["to"] = "render-tool"
-        def same_id(d):
-            d["review"]["structure"]["after"]["boxes"][1]["id"] = "builder"
-        def same_place(d):
-            d["review"]["structure"]["after"]["boxes"][1].update(col=1, row=1)
-        for name, change, reason in (("つながりの先が無い", unknown_end, "つながりの元か先の箱が無い"), ("id の重なり", same_id, "図の箱の id が重なっている"), ("位置の重なり", same_place, "図の箱の位置が重なっている")):
-            with self.subTest(name):
-                doc = copy.deepcopy(REVIEW)
-                change(doc)
-                run, page = self.render(doc)
-                self.assertEqual(run.returncode, 1)
-                self.assertIsNone(page)
-                self.assertIn(reason, run.stderr)
+    def test_requirement_untouched_is_one_line(self):
+        doc = copy.deepcopy(REVIEW)
+        doc["review"]["decide"]["requirement"] = {"state": "触れない"}
+        run, page = self.render(doc)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("<dt>要求の層</dt><dd>触れない</dd>", page)
 
     def test_long_box_text_is_fitted_to_the_box(self):
         doc = copy.deepcopy(REVIEW)
-        doc["review"]["structure"]["after"]["boxes"][0]["name"] = "決める画面のテンプレートとトークンの組"
+        doc["review"]["structure"]["after"]["boxes"]["1-1"]["name"] = "決める画面のテンプレートとトークンの組"
         run, page = self.render(doc)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn('textLength="148" lengthAdjust="spacingAndGlyphs">決める画面のテンプレートとトークンの組<', page)
-        self.assertNotIn('textLength="148" lengthAdjust="spacingAndGlyphs">Agents Skills Builder<', page)
-
-    def test_review_without_scenes_says_none(self):
-        doc = copy.deepcopy(REVIEW)
-        doc["review"]["scenes"] = []
-        run, page = self.render(doc)
-        self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn('<p class="none">該当なし</p>', page)
+        self.assertIn('textLength="140" lengthAdjust="spacingAndGlyphs">決める画面のテンプレートとトークンの組<', page)
+        self.assertIn('<text class="tb" x="200" y="30">decision-screen</text>', page)
 
     def test_review_violations_are_caught(self):
         def review(change):
@@ -156,17 +143,27 @@ class DecisionScreen(unittest.TestCase):
                 d.update(copy.deepcopy(REVIEW))
                 change(d)
             return apply
+        after = lambda d: d["review"]["structure"]["after"]["boxes"]
         cases = {
             "観点の答えが無い": (lambda d: d["review"]["answers"].pop("trust"), "/review/answers", "'trust' is a required property"),
             "答えの状態の語": (lambda d: d["review"]["answers"]["decide"].update(state="危ない"), "/review/answers/decide/state", "is not one of"),
             "意図に出所が無い": (lambda d: d["review"]["intent"].update(sources=[]), "/review/intent/sources", "should be non-empty"),
-            "振る舞いで変わった段が 2 つ": (lambda d: d["review"]["behavior"]["after"]["steps"][0].update(state="変わった"), "/review/behavior/after/steps", "Too many items match"),
             "振る舞いの段が 5 つ": (lambda d: d["review"]["behavior"]["after"]["steps"].extend([d["review"]["behavior"]["after"]["steps"][0]] * 2), "/review/behavior/after/steps", "too long"),
+            "強調する段が変わっていない": (lambda d: d["review"]["behavior"].update(focus=0), "/review/behavior/after/steps/0/state", "'変わった' was expected"),
+            "強調する段が無い": (lambda d: d["review"]["behavior"].update(focus=3), "/review/behavior/after/steps", "too short"),
+            "量が無い": (lambda d: d["review"]["behavior"].pop("amounts"), "/review/behavior", "'amounts' is a required property"),
             "見本の URL が https でない": (lambda d: d["review"]["behavior"].update(sample="file:///tmp/a.html"), "/review/behavior/sample", "does not match"),
-            "構成で変わった箱が 2 つ": (lambda d: d["review"]["structure"]["after"]["boxes"][0].update(state="変わった"), "/review/structure/after/boxes", "Too many items match"),
-            "箱の位置が図の外": (lambda d: d["review"]["structure"]["after"]["boxes"][0].update(row=3), "/review/structure/after/boxes/0/row", "greater than the maximum"),
-            "信じてよいかの欄が足りない": (lambda d: d["review"]["trust"].pop("rollback"), "/review/trust", "'rollback' is a required property"),
-            "人が決める場面の種類": (lambda d: d["review"]["scenes"][0].update(kind="大事"), "/review/scenes/0/kind", "is not one of"),
+            "強調する箱が変わっていない": (lambda d: d["review"]["structure"].update(focus="1-1"), "/review/structure/after/boxes/1-1/state", "'変わった' was expected"),
+            "箱の位置が図の外": (lambda d: after(d).update({"0-3": after(d)["0-0"]}), "/review/structure/after/boxes", "is not one of"),
+            "つながりの先に箱が無い": (lambda d: after(d)["0-0"].update(to=["0-2"]), "/review/structure/after", "位置 0-0 の箱が、箱の無い位置 0-2 につながっている"),
+            "自分へのつながり": (lambda d: after(d)["0-0"].update(to=["0-0"]), "/review/structure/after/boxes/0-0/to/0", "自分の箱へのつながりは描けない"),
+            "動いた証拠の合否の語": (lambda d: d["review"]["trust"]["runs"][0].update(result="OK"), "/review/trust/runs/0/result", "is not one of"),
+            "確かめていない場面が無い": (lambda d: d["review"]["trust"].pop("unchecked"), "/review/trust", "'unchecked' is a required property"),
+            "確かさの段の語": (lambda d: d["review"]["trust"]["reach"][0].update(level="たぶん"), "/review/trust/reach/0/level", "is not one of"),
+            "要求の層が無い": (lambda d: d["review"]["decide"].pop("requirement"), "/review/decide", "'requirement' is a required property"),
+            "触れるのに決定が無い": (lambda d: d["review"]["decide"]["requirement"].pop("decision"), "/review/decide/requirement", "'decision' is a required property"),
+            "触れないのに前と後": (lambda d: d["review"]["decide"]["requirement"].update(state="触れない"), "/review/decide/requirement", "要求の層に触れないときは"),
+            "戻し方が無い": (lambda d: d["review"]["decide"]["merge"].pop("undo"), "/review/decide/merge", "'undo' is a required property"),
             "差分の記号": (lambda d: d["review"]["code"][0]["lines"][0].update(sign="*"), "/review/code/0/lines/0/sign", "is not one of"),
             "承認の画面に残っていること": (lambda d: d.update(remaining=["a"]), "", "remaining を消す"),
             "承認の選択肢の順": (lambda d: d["items"][0]["options"].reverse() or [o.update(key=k) for o, k in zip(d["items"][0]["options"], "AB")], "/items/0/options/0/label", "'承認する' was expected"),
@@ -176,6 +173,16 @@ class DecisionScreen(unittest.TestCase):
             with self.subTest(name):
                 found = self.violations(review(change))
                 self.assertTrue(any(v["location"] == (location or "/") and reason in v["reason"] for v in found), found)
+                self.assertTrue(all("もう一度実行する" in v["next_action"] for v in found), found)
+
+    def test_broken_diagram_is_returned_as_violation_not_template_error(self):
+        doc = copy.deepcopy(REVIEW)
+        doc["review"]["structure"]["after"]["boxes"]["0-0"]["to"] = ["0-2"]
+        run, page = self.render(doc)
+        self.assertEqual(run.returncode, 1)
+        self.assertIsNone(page)
+        self.assertNotIn("search paths", run.stdout + run.stderr)
+        self.assertIn("箱の無い位置 0-2", run.stdout + run.stderr)
 
     def test_render_writes_no_html_when_invalid(self):
         bad = copy.deepcopy(SAMPLE)
@@ -219,8 +226,8 @@ class CopiedParts(unittest.TestCase):
 
     def test_skill_runs_the_command_without_moving(self):
         text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("`uv run <この Skill のフォルダ>/scripts/cli.py render decision <JSON> --out <HTML>`", text)
-        self.assertIn("作業のフォルダは移らない", text)
+        self.assertIn("`uv run --directory <この Skill のフォルダ> scripts/cli.py render decision <JSON> --out <HTML>`", text)
+        self.assertIn("このプラグインは MCP のサーバーを登録していないので、描くのは CLI だけで行う", text)
 
 
 if __name__ == "__main__":

@@ -2,29 +2,29 @@
   "review": {
     "title": "PR #33 の変更",
     "intent": {
-      "text": "判断と PR の承認を、推奨つきの画面 1 枚で決められるようにする",
+      "text": "判断と PR の承認を、推奨つきの画面 1 枚で決める",
       "sources": [
         {
           "kind": "承認済みの決定",
-          "ref": "D3（JSON をテンプレートで描き、Artifact で開く）"
+          "ref": "D3（決める画面を描いて開く）"
         },
         {
           "kind": "利用者の言葉",
-          "ref": "PR を承認してもらう画面を作りたい（2026-12-11）"
+          "ref": "PR を承認する画面がほしい（12-11）"
         }
       ]
     },
     "answers": {
       "changed": {
-        "text": "端末の文で聞く形が、推奨つきの画面 1 枚になる",
+        "text": "端末の文で聞く形が、画面 1 枚になる",
         "state": "良い"
       },
       "trust": {
-        "text": "試験と描画は確かめた。Skill の評価はまだ",
+        "text": "動かして確かめ、起動の評価だけが残る",
         "state": "要注意"
       },
       "decide": {
-        "text": "マージで 0.15.0 が配られる（戻せる）",
+        "text": "要求は D3 で変わり、マージで 0.15.0 が配られる",
         "state": "良い"
       }
     },
@@ -57,133 +57,155 @@
           },
           {
             "who": "コーディネーター",
-            "does": "画面を描いて URL を渡す",
+            "does": "推奨つきの画面の URL を渡す",
             "state": "変わった"
           },
           {
             "who": "利用者",
             "does": "画面で選び、1 行を返す",
-            "state": "変わらない"
+            "state": "変わった"
           }
         ]
       },
+      "focus": 2,
+      "amounts": [
+        {
+          "name": "要る外の道具",
+          "unit": "個",
+          "before": 0,
+          "after": 3
+        },
+        {
+          "name": "1 回の描画",
+          "unit": "秒",
+          "before": 0,
+          "after": 0.13
+        }
+      ],
       "sample": "https://claude.ai/artifact/41UWdC2q3kWXkYShWQu2Do"
     },
     "structure": {
       "before": {
-        "boxes": [
-          {
-            "id": "coordinator-local",
+        "boxes": {
+          "0-0": {
             "name": "coordinator-local",
             "note": [
               "文で聞く"
             ],
-            "state": "変わらない",
-            "col": 0,
-            "row": 0
+            "state": "変わらない"
           },
-          {
-            "id": "decision-screen",
+          "1-0": {
             "name": "decision-screen",
             "note": [
               "無い"
             ],
-            "state": "無い",
-            "col": 1,
-            "row": 0
+            "state": "無い"
           },
-          {
-            "id": "builder",
+          "1-1": {
             "name": "Agents Skills Builder",
             "note": [
               "つながり無し"
             ],
-            "state": "変わらない",
-            "col": 1,
-            "row": 1
+            "state": "変わらない"
           }
-        ]
+        }
       },
       "after": {
-        "boxes": [
-          {
-            "id": "coordinator-local",
+        "boxes": {
+          "0-0": {
             "name": "coordinator-local",
             "note": [
               "Skill を呼ぶ"
             ],
-            "state": "変わらない",
-            "col": 0,
-            "row": 0
+            "state": "変わった",
+            "to": [
+              "1-0"
+            ]
           },
-          {
-            "id": "decision-screen",
+          "1-0": {
             "name": "decision-screen",
             "note": [
               "uv で描く"
             ],
-            "state": "変わった",
-            "col": 1,
-            "row": 0
+            "state": "変わった"
           },
-          {
-            "id": "builder",
+          "1-1": {
             "name": "Agents Skills Builder",
             "note": [
               "部品を写す"
             ],
             "state": "変わらない",
-            "col": 1,
-            "row": 1
+            "to": [
+              "1-0"
+            ]
           }
-        ],
-        "links": [
-          {
-            "from": "coordinator-local",
-            "to": "decision-screen"
-          },
-          {
-            "from": "builder",
-            "to": "decision-screen"
-          }
-        ]
-      }
+        }
+      },
+      "focus": "1-0"
     },
     "trust": {
-      "tests": {
-        "value": "88 件 通過",
-        "detail": "確かめていない：Skill の評価（起動）",
-        "state": "要注意"
+      "runs": [
+        {
+          "what": "単体の試験",
+          "result": "合格",
+          "times": 2
+        },
+        {
+          "what": "4 条件の描画と図の検査",
+          "result": "合格",
+          "times": 1
+        },
+        {
+          "what": "別の文脈での確かめのケース",
+          "result": "合格",
+          "times": 1
+        }
+      ],
+      "unchecked": [
+        "Skill の起動",
+        "uv の無い端末での案内"
+      ],
+      "reach": [
+        {
+          "scene": "承認が要る PR のマージ",
+          "basis": "手順 5 が D1-A まで待つ",
+          "level": "行を示した"
+        },
+        {
+          "scene": "判断を聞く場面",
+          "basis": "見本で選ぶと 1 行が変わる",
+          "level": "実行した"
+        }
+      ]
+    },
+    "decide": {
+      "requirement": {
+        "state": "触れる",
+        "before": "判断は端末の文で聞く",
+        "after": "判断と PR の承認は決める画面で聞く",
+        "decision": {
+          "kind": "承認済みの決定",
+          "ref": "D3（決める画面を描いて開く）"
+        }
       },
-      "review": {
-        "value": "指摘 7 件を直した",
-        "detail": "残す 1 件：Builder が書く MCP の 1 文",
-        "state": "要注意"
-      },
-      "scope": {
-        "value": "承認が要る PR は承認まで待つ",
-        "state": "良い"
-      },
-      "rollback": {
-        "value": "revert 1 つ",
-        "state": "良い"
+      "merge": {
+        "happens": "0.15.0 が marketplace から配られる",
+        "undo": "revert して 0.15.1 を出す"
       }
     },
-    "scenes": [
-      {
-        "kind": "取り消せない操作",
-        "text": "マージで 0.15.0 が配られる。戻すには revert して版を上げる"
-      }
-    ],
     "code": [
       {
         "path": "plugins/agent-coordinator/skills/decision-screen/schemas/output/decision.schema.json",
-        "added": 1470,
+        "added": 3067,
         "removed": 0,
         "lines": [
           {
             "sign": "+",
-            "text": "    \"review\": {\"$ref\": \"#/$defs/review\"},"
+            "text": "    \"review\": {"
+          },
+          {
+            "sign": "+",
+            "text": "      \"$ref\": \"#/$defs/review\""
           },
           {
             "sign": "…",
@@ -191,23 +213,31 @@
           },
           {
             "sign": "+",
-            "text": "      \"contains\": {\"properties\": {\"state\": {\"const\": \"変わった\"}}},"
+            "text": "            \"focus\": {"
           },
           {
             "sign": "+",
-            "text": "      \"maxContains\": 1,"
+            "text": "              \"title\": \"強調する段\","
+          },
+          {
+            "sign": "…",
+            "text": "…"
+          },
+          {
+            "sign": "+",
+            "text": "              \"title\": \"確かめていない場面\","
           }
         ],
         "excerpt": true
       },
       {
         "path": "plugins/agent-coordinator/skills/decision-screen/assets/templates/output/_figure.j2",
-        "added": 52,
+        "added": 48,
         "removed": 0,
         "lines": [
           {
             "sign": "+",
-            "text": "{% macro diagram(d, key, rows, label, states) -%}"
+            "text": "{% macro diagram(d, key, rows, label, states, focus) -%}"
           },
           {
             "sign": "…",
@@ -215,7 +245,7 @@
           },
           {
             "sign": "+",
-            "text": "{% macro flow(f, key, rows, label, states) -%}"
+            "text": "{% macro flow(f, key, rows, label, states, focus) -%}"
           }
         ],
         "excerpt": true
@@ -285,18 +315,18 @@
         {
           "key": "A",
           "label": "承認する",
-          "visible": "マージされ、次から判断が画面で届く",
+          "visible": "マージされ、判断が画面で届く",
           "cost": "足す物なし"
         },
         {
           "key": "B",
           "label": "直す",
-          "visible": "直す点を端末で伝えると、スレッドが同じ PR を直す",
+          "visible": "直す点を端末で伝え、同じ PR を直す",
           "cost": "直す 1 往復"
         }
       ],
       "pick": "A",
-      "reason": "試験と描画を確かめ、見本で振る舞いを見られる",
+      "reason": "動かして確かめ、見本で振る舞いを見られる",
       "sources": [
         {
           "kind": "実測",

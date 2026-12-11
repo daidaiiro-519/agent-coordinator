@@ -40,8 +40,21 @@ code{font-family:{{ tokens.font.mono.css | safe }};font-size:{{ tokens.font.smal
 .band .k{font-size:{{ tokens.font.small.css }};color:var(--muted)}
 .band .v{font-weight:{{ tokens.font.strong.css }}}
 .band .fd{display:block;font-size:{{ tokens.font.small.css }};color:var(--muted)}
-.scenes{padding:0;list-style:none}
-.none{color:var(--muted)}
+h3{font-size:13px;color:var(--muted);margin:16px 0 4px}
+.unchecked{padding-left:1.2em;margin:0}
+.reach{padding:0;list-style:none;display:grid;gap:4px}
+.reach .v{display:block}
+.decide{margin:0;display:grid;gap:8px}
+.decide div{display:grid;grid-template-columns:9em minmax(0,1fr);gap:8px}
+.decide dt{font-size:13px;color:var(--muted);font-weight:700}
+.decide dd{margin:0}
+.decide .fd{display:block;font-size:13px;color:var(--muted)}
+.amounts{margin-top:8px;max-width:480px}
+.am{display:grid;grid-template-columns:2.5em minmax(0,1fr) auto;gap:2px 8px;align-items:center;margin-top:8px}
+.am .k{grid-column:1/-1;font-size:13px;font-weight:700}
+.bar-l,.bar-v{font-size:13px;color:var(--muted)}
+.bar{height:12px;background:var(--surface);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--muted)}
 .code{margin-top:{{ tokens.space.large.css }};border-top:{{ tokens.size.rule.css }} solid var(--line);padding-top:{{ tokens.space.small.css }}}
 .code>summary{cursor:pointer;color:var(--muted)}
 .figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:{{ tokens.space.section.css }}}
@@ -92,7 +105,7 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 .answer .note{min-height:1em}
 .answer code{font-size:{{ tokens.font.heading.css }};font-weight:{{ tokens.font.strong.css }}}
 .answer button{font:inherit;font-size:{{ tokens.font.small.css }};color:var(--ink);background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.xsmall.css }} {{ tokens.space.medium.css }};cursor:pointer}
-@media (max-width: {{ tokens.size.narrow.css }}){.ev,.figs{grid-template-columns:minmax(0,1fr)}.answers div{grid-template-columns:minmax(0,1fr) auto}.answers dt{grid-column:1/-1}}
+@media (max-width: {{ tokens.size.narrow.css }}){.ev,.figs{grid-template-columns:minmax(0,1fr)}.answers div{grid-template-columns:minmax(0,1fr) auto}.answers dt{grid-column:1/-1}.decide div{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -107,29 +120,50 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 <div class="{{ 'warn' if a.state == warn else 'good' }}"><dt>{{ review_schema.answers.properties[key].title }}</dt><dd>{{ a.text }}</dd><dd class="st">{{ a.state }}</dd></div>
 {%- endfor %}
 </dl>
+{%- set reach_schema = schema['$defs']['reach'].properties %}{% set run_schema = schema['$defs']['run'].properties %}{% set amount_schema = schema['$defs']['amount'].properties %}
 {%- for name, kind in [("behavior", "flow"), ("structure", "diagram")] %}
 {%- set pair = r[name] %}{% set ps = review_schema[name] %}
 <section class="r"><h2>{{ ps.title }}</h2>
 {%- if kind == "flow" %}{% set rows = [pair.before.steps | length, pair.after.steps | length] | max %}
-{%- else %}{% set rows = ((pair.before.boxes + pair.after.boxes) | map(attribute="row") | max) + 1 %}{% endif %}
+{%- else %}{% set rows = ((pair.before.boxes.keys() | list) + (pair.after.boxes.keys() | list)) | map("last") | map("int") | max + 1 %}{% endif %}
 <div class="figs">
-{%- for side in ["before", "after"] %}
+{%- for side in ["before", "after"] %}{% set focus = pair.focus if side == "after" else none %}
 <figure><figcaption>{{ ps.properties[side].title }}</figcaption>
-{%- if kind == "flow" %}{{ fig.flow(pair[side], name ~ "-" ~ side, rows, ps.title ~ "：" ~ ps.properties[side].title, states) }}{% else %}{{ fig.diagram(pair[side], name ~ "-" ~ side, rows, ps.title ~ "：" ~ ps.properties[side].title, states) }}{% endif %}</figure>
+{%- if kind == "flow" %}{{ fig.flow(pair[side], name ~ "-" ~ side, rows, ps.title ~ "：" ~ ps.properties[side].title, states, focus) }}{% else %}{{ fig.diagram(pair[side], name ~ "-" ~ side, rows, ps.title ~ "：" ~ ps.properties[side].title, states, focus) }}{% endif %}</figure>
 {%- endfor %}
 </div>
+{%- if pair.amounts %}
+<div class="amounts" aria-label="{{ ps.properties.amounts.title }}"><h3>{{ ps.properties.amounts.title }}</h3>
+{%- for m in pair.amounts %}{% set top = [m.before, m.after, 1e-9] | max %}
+<div class="am"><span class="k">{{ m.name }}</span>
+{%- for side in ["before", "after"] %}<span class="bar-l">{{ amount_schema[side].title }}</span><span class="bar"><i class="{{ side }}" style="width:{{ '%.1f' | format(m[side] / top * 100) }}%"></i></span><span class="bar-v">{{ m[side] }} {{ m.unit }}</span>{% endfor %}</div>
+{%- endfor %}</div>
+{%- endif %}
 {%- if pair.sample %}<p class="sample"><a href="{{ pair.sample }}">{{ ps.properties.sample.title }}</a></p>{% endif %}
 </section>
 {%- endfor %}
+{%- set ts = review_schema.trust.properties %}{% set levels = reach_schema.level.enum %}
 <section class="r"><h2>{{ review_schema.trust.title }}</h2>
+<h3>{{ ts.unchecked.title }}</h3>
+<ul class="unchecked">{% for u in r.trust.unchecked %}<li>{{ u }}</li>{% endfor %}</ul>
+<h3>{{ ts.runs.title }}</h3>
 <ul class="band">
-{%- for key in ["tests", "review", "scope", "rollback"] %}{% set f = r.trust[key] %}
-<li class="{{ 'warn' if f.state == warn else 'good' }}"><span class="k">{{ review_schema.trust.properties[key].title }}</span> <span class="v">{{ f.value }}</span> <span class="st">{{ f.state }}</span>{% if f.detail %}<span class="fd">{{ f.detail }}</span>{% endif %}</li>
+{%- for run in r.trust.runs %}
+<li class="{{ 'good' if run.result == run_schema.result.enum[0] else 'warn' }}"><span class="v">{{ run.what }}</span> <span class="st">{{ "✓" if run.result == run_schema.result.enum[0] else "✗" }} {{ run.result }} ・ {{ run_schema.times.title }} {{ run.times }}</span></li>
+{%- endfor %}
+</ul>
+<h3>{{ ts.reach.title }}</h3>
+<ul class="reach">
+{%- for x in r.trust.reach %}
+<li class="{{ 'good' if levels.index(x.level) >= 3 else 'warn' }}"><span class="v">{{ x.scene }}</span><span class="fd">{{ reach_schema.basis.title }}：{{ x.basis }} ・ {{ reach_schema.level.title }}：<span class="st">{{ x.level }}</span></span></li>
 {%- endfor %}
 </ul></section>
-<section class="r"><h2>{{ review_schema.scenes.title }}</h2>
-{%- if r.scenes %}<ul class="scenes">{% for sc in r.scenes %}<li><span class="h">{{ sc.kind }}</span>{{ sc.text }}</li>{% endfor %}</ul>
-{%- else %}<p class="none">{{ p.no_scene() }}</p>{% endif %}
+{%- set ds = review_schema.decide.properties %}{% set q = r.decide.requirement %}
+<section class="r"><h2>{{ review_schema.decide.title }}</h2>
+<dl class="decide">
+<div><dt>{{ ds.requirement.title }}</dt><dd>{{ q.state }}{% if q.before %}<span class="fd">{{ ds.requirement.properties.before.title }}：{{ q.before }}</span><span class="fd">{{ ds.requirement.properties.after.title }}：{{ q.after }}</span><span class="fd">{{ ds.requirement.properties.decision.title }}：{{ q.decision.ref }}</span>{% endif %}</dd></div>
+<div><dt>{{ ds.merge.title }}</dt><dd>{{ r.decide.merge.happens }}<span class="fd">{{ ds.merge.properties.undo.title }}：{{ r.decide.merge.undo }}</span></dd></div>
+</dl>
 </section>
 {%- if r.code %}
 <details class="code"><summary>{{ review_schema.code.title }}</summary>
