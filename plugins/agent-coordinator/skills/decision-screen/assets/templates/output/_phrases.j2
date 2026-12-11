@@ -6,5 +6,5 @@
 {% macro copied() %}写しました。端末に貼ってください{% endmacro %}
 {% macro selected() %}選択しました。コピーして端末に貼ってください{% endmacro %}
 {% macro open_items() %}まだ選んでいない事項：{% endmacro %}
-{% macro figure_of(side) %}{{ side }}の構成{% endmacro %}
 {% macro excerpt_counts(f, excerpt_title) %}{% if f.excerpt %}{{ excerpt_title }} ・ {% endif %}+{{ f.added }} −{{ f.removed }}{% endmacro %}
+{% macro no_scene() %}該当なし{% endmacro %}

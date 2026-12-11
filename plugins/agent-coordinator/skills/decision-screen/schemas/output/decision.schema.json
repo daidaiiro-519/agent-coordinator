@@ -1,17 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "判断待ちの事項",
-  "description": "コーディネーターがユーザーに上げる、判断待ちの事項の一覧。決める画面に描き、ユーザーは選ぶだけで決め、選んだ結果を端末に 1 行で返す。PR の承認を求めるときは review に変更の中身を書き、承認の画面にする。事項の id（D1、D2…）は、並べた順に画面が振る。",
+  "description": "コーディネーターがユーザーに上げる、判断待ちの事項の一覧。決める画面に描き、ユーザーは選ぶだけで決め、選んだ結果を端末に 1 行で返す。PR の承認を求めるときは review を書き、承認の画面にする。承認の画面の欄は、PR を見る 3 つの観点（何が変わったか ・ 信じてよいか ・ 人が決める場面か）から導く。事項の id（D1、D2…）は、並べた順に画面が振る。",
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "remaining",
     "items"
   ],
   "properties": {
     "remaining": {
       "title": "残っていること",
-      "description": "ユーザーが判断する前に、どこまで終わり、何が残っているかを知るための文。終わったことと、まだのことを書く",
+      "description": "ユーザーが判断する前に、どこまで終わり、何が残っているかを知るための文。終わったことと、まだのことを書く。承認の画面（review があるとき）では書かない",
       "type": "array",
       "minItems": 1,
       "maxItems": 3,
@@ -559,7 +558,7 @@
         },
         "detail": {
           "title": "補足",
-          "description": "値だけでは足りないときに添える 1 文",
+          "description": "値だけでは足りないときに添える 1 文。試験では、確かめていない場面を書く",
           "type": "string",
           "minLength": 1,
           "maxLength": 40,
@@ -598,17 +597,18 @@
     },
     "review": {
       "title": "PR の変更",
-      "description": "PR の承認を求めるときに、ユーザーが通してよいかを決めるための中身。判断の欄 ・ 人が確かめること ・ 変更の意図 ・ 構成の前と後 ・ 部分ごとの変更の順に描く",
+      "description": "PR の承認を求めるときの中身。PR を見る 3 つの観点（何が変わったか ・ 信じてよいか ・ 人が決める場面か）から導いた欄だけを持つ。コードの差分は、見ないでよい物として開く欄に置く",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "title",
-        "change",
-        "facts",
-        "checks",
         "intent",
-        "figure",
-        "parts"
+        "answers",
+        "behavior",
+        "structure",
+        "trust",
+        "scenes",
+        "code"
       ],
       "properties": {
         "title": {
@@ -638,87 +638,110 @@
             ]
           }
         },
-        "change": {
-          "title": "利用者に見える変化",
-          "description": "この PR が入ると、ユーザーに見える振る舞いがどう変わるか",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80,
-          "x-semantics": {
-            "rules": [
-              {
-                "id": "change-visible",
-                "rule": "ユーザーが見る画面 ・ 受け取る物 ・ する操作の変化を 1 文で書く。ファイル名やコードの語を書かない",
-                "principle": "ユーザーは振る舞いで承認する",
-                "related_fields": [],
-                "good": [
+        "intent": {
+          "title": "意図",
+          "description": "観点「何が変わったか」の意図。この変更が、ユーザーが頼んだどの目的と、どの決定に応えるか",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "sources"
+          ],
+          "properties": {
+            "text": {
+              "title": "意図",
+              "description": "意図を 1 文",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "x-semantics": {
+                "rules": [
                   {
-                    "value": "判断を求める事項が、推奨 ・ 理由 ・ 出所つきの決める画面で届く"
-                  }
-                ],
-                "bad": [
-                  {
-                    "value": "decision.schema.json に review を足した"
+                    "id": "intent-from-sources",
+                    "rule": "sources の出所から言える意図だけを書く",
+                    "principle": "出所の無い意図は作り手の言い分でしかない",
+                    "related_fields": [
+                      "../sources"
+                    ],
+                    "good": [
+                      {
+                        "value": "判断と PR の承認を、推奨つきの画面 1 枚で決められるようにする"
+                      }
+                    ],
+                    "bad": [
+                      {
+                        "value": "きれいにしたかった"
+                      }
+                    ]
                   }
                 ]
               }
-            ]
-          }
-        },
-        "facts": {
-          "title": "判断の欄",
-          "description": "通してよいかの判断に要る事実",
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "tests",
-            "review",
-            "scope",
-            "rollback"
-          ],
-          "properties": {
-            "tests": {
-              "$ref": "#/$defs/fact",
-              "title": "試験"
             },
-            "review": {
-              "$ref": "#/$defs/fact",
-              "title": "自動レビュー"
-            },
-            "scope": {
-              "$ref": "#/$defs/fact",
-              "title": "影響範囲"
-            },
-            "rollback": {
-              "$ref": "#/$defs/fact",
-              "title": "戻し方"
-            },
-            "risk": {
-              "$ref": "#/$defs/fact",
-              "title": "リスク"
+            "sources": {
+              "title": "出所",
+              "description": "意図の根拠（ユーザーの言葉か承認済みの決定）",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/source"
+              }
             }
           }
         },
-        "checks": {
-          "title": "人が確かめること",
-          "description": "ユーザーが見本を開いて確かめる点",
+        "answers": {
+          "title": "3 つの観点の答え",
+          "description": "最上部に 1 行ずつ出す、観点ごとの答え",
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "url",
-            "points"
+            "changed",
+            "trust",
+            "decide"
           ],
           "properties": {
-            "url": {
-              "title": "見本の画面を開く",
-              "description": "動いた振る舞いを見られる見本の URL",
+            "changed": {
+              "$ref": "#/$defs/answer",
+              "title": "何が変わったか"
+            },
+            "trust": {
+              "$ref": "#/$defs/answer",
+              "title": "信じてよいか"
+            },
+            "decide": {
+              "$ref": "#/$defs/answer",
+              "title": "人が決める場面か"
+            }
+          }
+        },
+        "behavior": {
+          "title": "振る舞いの前後",
+          "description": "観点「何が変わったか」の振る舞いの前後。同じ場面の、利用者に見える流れを左右に並べる",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "before",
+            "after"
+          ],
+          "properties": {
+            "before": {
+              "$ref": "#/$defs/flow",
+              "title": "前"
+            },
+            "after": {
+              "$ref": "#/$defs/flow",
+              "title": "後"
+            },
+            "sample": {
+              "title": "動いた出力を見る",
+              "description": "観点「信じてよいか」の動いた証拠。後の振る舞いを動かした出力の見本の URL",
               "type": "string",
               "format": "uri",
               "pattern": "^https://",
               "x-semantics": {
                 "rules": [
                   {
-                    "id": "checks-url-shows-behavior",
+                    "id": "sample-shows-behavior",
                     "rule": "この PR で動かした出力の見本を指す。PR や差分のページを指さない",
                     "principle": "受け入れは、動いた振る舞いを見て決める",
                     "related_fields": [],
@@ -735,99 +758,12 @@
                   }
                 ]
               }
-            },
-            "points": {
-              "title": "確かめる点",
-              "description": "見本で確かめる点",
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 3,
-              "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 60,
-                "x-semantics": {
-                  "rules": [
-                    {
-                      "id": "check-point-observable",
-                      "rule": "見本を開いて、見るか操作するだけで確かめられることを書く。コードを読まないと分からないことを書かない",
-                      "principle": "ユーザーはコードを読まない",
-                      "related_fields": [],
-                      "good": [
-                        {
-                          "value": "選ぶと返す 1 行が変わる"
-                        }
-                      ],
-                      "bad": [
-                        {
-                          "value": "テンプレートの if が正しい"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              }
             }
           }
         },
-        "intent": {
-          "title": "変更の意図",
-          "description": "なぜこの変更をしたか",
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 3,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "text",
-              "sources"
-            ],
-            "properties": {
-              "text": {
-                "title": "意図",
-                "description": "変更の意図を 1 文",
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 80,
-                "x-semantics": {
-                  "rules": [
-                    {
-                      "id": "intent-from-sources",
-                      "rule": "sources の出所から言える意図だけを書く",
-                      "principle": "出所の無い意図は作り手の言い分でしかない",
-                      "related_fields": [
-                        "../sources"
-                      ],
-                      "good": [
-                        {
-                          "value": "手書きの HTML をやめ、スキーマで検証してテンプレートで描く"
-                        }
-                      ],
-                      "bad": [
-                        {
-                          "value": "きれいにしたかった"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              },
-              "sources": {
-                "title": "出所",
-                "description": "意図の根拠",
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "$ref": "#/$defs/source"
-                }
-              }
-            }
-          }
-        },
-        "figure": {
-          "title": "構成の前と後",
-          "description": "変更前と変更後の構成を、同じ位置の箱で左右に並べる図",
+        "structure": {
+          "title": "構成の前後",
+          "description": "観点「何が変わったか」の構成の前後。部品とつながりの図を、同じ位置の箱で左右に並べる",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -845,14 +781,52 @@
             }
           }
         },
-        "parts": {
-          "title": "部分ごとの変更",
-          "description": "変更を、ユーザーが分けて見られる部分ごとに並べる",
+        "trust": {
+          "title": "信じてよいか",
+          "description": "観点「信じてよいか」の動いた証拠と影響範囲。1 行の帯に並べる",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tests",
+            "review",
+            "scope",
+            "rollback"
+          ],
+          "properties": {
+            "tests": {
+              "$ref": "#/$defs/fact",
+              "title": "試験"
+            },
+            "review": {
+              "$ref": "#/$defs/fact",
+              "title": "レビュー"
+            },
+            "scope": {
+              "$ref": "#/$defs/fact",
+              "title": "影響範囲"
+            },
+            "rollback": {
+              "$ref": "#/$defs/fact",
+              "title": "戻し方"
+            }
+          }
+        },
+        "scenes": {
+          "title": "人が決める場面",
+          "description": "観点「人が決める場面か」で当たった場面だけ。無ければ空にし、画面は「該当なし」と出す",
           "type": "array",
-          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/scene"
+          }
+        },
+        "code": {
+          "title": "見ないでよい物",
+          "description": "コードの差分。承認の判断には使わず、差分が要る人のために開く欄に置く",
+          "type": "array",
           "maxItems": 8,
           "items": {
-            "$ref": "#/$defs/part"
+            "$ref": "#/$defs/file"
           }
         }
       }
@@ -1097,140 +1071,6 @@
         }
       }
     },
-    "part": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "before",
-        "after",
-        "files"
-      ],
-      "properties": {
-        "name": {
-          "title": "部分",
-          "description": "変更の部分の名前",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 20,
-          "x-semantics": {
-            "rules": [
-              {
-                "id": "part-name-user-unit",
-                "rule": "ユーザーが分けて考えられる単位（Skill ・ 手順の節 ・ 試験 ・ 版）で名付ける",
-                "principle": "部分ごとに承認の判断ができる",
-                "related_fields": [],
-                "good": [
-                  {
-                    "value": "coordinator-local"
-                  }
-                ],
-                "bad": [
-                  {
-                    "value": "その他の変更"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        "before": {
-          "title": "前",
-          "description": "変更前のこの部分の振る舞いか状態",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 40,
-          "x-semantics": {
-            "rules": [
-              {
-                "id": "part-before-behavior",
-                "rule": "この部分の振る舞いか数を書く。無かった物は「無い」と書く",
-                "principle": "前と後を 1 行で比べられる",
-                "related_fields": [
-                  "../after"
-                ],
-                "good": [
-                  {
-                    "value": "推奨と理由を添え、文で聞く"
-                  }
-                ],
-                "bad": [
-                  {
-                    "value": "古いコード"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        "after": {
-          "title": "後",
-          "description": "変更後のこの部分の振る舞いか状態",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 60,
-          "x-semantics": {
-            "rules": [
-              {
-                "id": "part-after-behavior",
-                "rule": "before と同じ粒度で、変更後の振る舞いか数を書く",
-                "principle": "前と後を 1 行で比べられる",
-                "related_fields": [
-                  "../before"
-                ],
-                "good": [
-                  {
-                    "value": "上げるとき決める画面の Skill を呼ぶ"
-                  }
-                ],
-                "bad": [
-                  {
-                    "value": "直した"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        "meaning": {
-          "title": "意味",
-          "description": "この変更がユーザーにとって何を意味するか",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80,
-          "x-semantics": {
-            "rules": [
-              {
-                "id": "part-meaning-for-user",
-                "rule": "ユーザーが受け取る結果か、ユーザーがすることの変化を書く",
-                "principle": "部分の変更を、ユーザーの言葉に戻す",
-                "related_fields": [],
-                "good": [
-                  {
-                    "value": "判断を求められるとき、画面で選ぶだけで返せる"
-                  }
-                ],
-                "bad": [
-                  {
-                    "value": "Jinja2 で描画する"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        "files": {
-          "title": "ファイル",
-          "description": "この部分で変わったファイルと、その要点の行",
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 8,
-          "items": {
-            "$ref": "#/$defs/file"
-          }
-        }
-      }
-    },
     "file": {
       "type": "object",
       "additionalProperties": false,
@@ -1366,6 +1206,236 @@
           }
         }
       }
+    },
+    "answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "state"
+      ],
+      "properties": {
+        "text": {
+          "title": "答え",
+          "description": "観点の問いへの答えを短い文で",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "answer-short",
+                "rule": "観点の問いに 1 文で答える。ファイル名 ・ 試験の件数を主語にしない",
+                "principle": "最上部の 3 行は、観点ごとの結論である",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "端末の文で聞く形が、推奨つきの画面 1 枚になる"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "decision.html.j2 を足した"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "state": {
+          "title": "状態",
+          "description": "この答えが、通すことに対して良いか、確かめてほしい所か。画面は色と文字の両方で示す",
+          "enum": [
+            "良い",
+            "要注意"
+          ]
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "who",
+        "does",
+        "state"
+      ],
+      "properties": {
+        "who": {
+          "title": "誰",
+          "description": "この段で動く人か物",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "step-who-actor",
+                "rule": "利用者 ・ コーディネーター ・ スレッドなど、動く人か物を書く",
+                "principle": "振る舞いは、誰が何をするかで描く",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "利用者"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "decision.html.j2"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "does": {
+          "title": "すること",
+          "description": "この段で、渡す物 ・ 見る物 ・ する操作",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 22,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "step-does-visible",
+                "rule": "利用者に見える動き（何を渡し、何を見て、何をするか）を書く。内部の処理を書かない",
+                "principle": "振る舞いの前後は、利用者に見える流れで比べる",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "画面で選び、1 行を返す"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "Jinja2 で HTML を描く"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "state": {
+          "title": "状態",
+          "description": "前の流れから見て、この段が変わらないか、変わったか、無いか。変わった段は 1 つの流れに 1 つまで",
+          "enum": [
+            "変わらない",
+            "変わった",
+            "無い"
+          ]
+        }
+      }
+    },
+    "flow": {
+      "description": "利用者に見える流れ。段を上から順に並べる",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "steps"
+      ],
+      "properties": {
+        "steps": {
+          "title": "段",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "contains": {
+            "properties": {
+              "state": {
+                "const": "変わった"
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "steps-same-scene",
+                "rule": "前と後で同じ場面を、同じ段の数で書く。前に無い段は、状態「無い」で置く",
+                "principle": "同じ形を左右に並べると、変わった所だけが目に入る",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "前も後も「スレッドが上げる → コーディネーターが聞く → 利用者が答える」の 3 段"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "前は 2 段、後は別の場面の 4 段"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "text"
+      ],
+      "properties": {
+        "kind": {
+          "title": "場面",
+          "description": "人が決める場面の種類。要求の層（ユースケース ・ 業務ルール ・ 受け入れ条件が変わる）か、取り消せない操作（マージで配布 ・ 公開 ・ 削除が起きる）",
+          "enum": [
+            "要求の層",
+            "取り消せない操作"
+          ]
+        },
+        "text": {
+          "title": "中身",
+          "description": "何が起きるかと、承認済みの決定か戻し方",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "scene-what-and-basis",
+                "rule": "要求の層なら変わる要求の文と承認済みの決定の id、取り消せない操作ならマージで起きることと戻し方を書く",
+                "principle": "人が決めるのは、要求と、取り消せない操作だけである",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "マージで 0.15.0 が配られる。戻すには revert して版を上げる"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "大事な変更なので見てほしい"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
     }
+  },
+  "if": {
+    "required": [
+      "review"
+    ]
+  },
+  "then": {
+    "not": {
+      "description": "承認の画面では、残っていることを書かない（観点の答えが、その役をする）。remaining を消す",
+      "required": [
+        "remaining"
+      ]
+    }
+  },
+  "else": {
+    "required": [
+      "remaining"
+    ]
   }
 }

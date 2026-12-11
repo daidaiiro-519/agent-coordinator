@@ -1,81 +1,82 @@
 {
-  "remaining": [
-    "決める画面と承認の画面の Skill ができ、試験と見た目の確認が済んだ。",
-    "残りは、見本を見て受け入れるかの判断だけ。"
-  ],
   "review": {
     "title": "PR #33 の変更",
-    "change": "判断を求める事項と PR の承認が、推奨 ・ 理由 ・ 出所 ・ 前と後の図つきの画面で届く",
-    "facts": {
-      "tests": {
-        "value": "84 件 通過",
-        "state": "良い"
-      },
-      "review": {
-        "value": "指摘なし",
-        "state": "良い"
-      },
-      "scope": {
-        "value": "hook ・ thread.py は変更なし",
-        "detail": "既存 7 個：版 4 ・ 節 1 ・ 説明 1 ・ 試験 1",
-        "state": "良い"
-      },
-      "rollback": {
-        "value": "revert 1 つで main と同じ",
-        "state": "良い"
-      },
-      "risk": {
-        "value": "uv が要る",
-        "detail": "無いと、文で聞く形に戻る",
-        "state": "要注意"
-      }
-    },
-    "checks": {
-      "url": "https://claude.ai/artifact/41UWdC2q3kWXkYShWQu2Do",
-      "points": [
-        "推奨を選んだ状態で開き、理由と出所が読める",
-        "前と後の図で、変わった箱が 1 つだけ強調される",
-        "選ぶと返す 1 行（例 D1-A）が変わる"
+    "intent": {
+      "text": "判断と PR の承認を、推奨つきの画面 1 枚で決められるようにする",
+      "sources": [
+        {
+          "kind": "承認済みの決定",
+          "ref": "D3（JSON をテンプレートで描き、Artifact で開く）"
+        },
+        {
+          "kind": "利用者の言葉",
+          "ref": "PR を承認してもらう画面を作りたい（2026-12-11）"
+        }
       ]
     },
-    "intent": [
-      {
-        "text": "手書きの HTML をやめ、スキーマで検証してテンプレートで描く",
-        "sources": [
-          {
-            "kind": "承認済みの決定",
-            "ref": "案 B ・ D3（JSON をテンプレートで描き、Artifact で開く）"
-          }
-        ]
+    "answers": {
+      "changed": {
+        "text": "端末の文で聞く形が、推奨つきの画面 1 枚になる",
+        "state": "良い"
       },
-      {
-        "text": "PR の承認も同じ Skill で、前と後の図と部分ごとの差分つきで描く",
-        "sources": [
-          {
-            "kind": "利用者の言葉",
-            "ref": "PR を承認してもらう画面を作りたい（2026-12-11）"
-          }
-        ]
+      "trust": {
+        "text": "試験と描画は確かめた。Skill の評価はまだ",
+        "state": "要注意"
       },
-      {
-        "text": "依存 uv ・ jsonschema ・ jinja2 はこの Skill だけが使う",
-        "sources": [
-          {
-            "kind": "承認済みの決定",
-            "ref": "利用者が依存を受け入れた（2026-12-11）"
-          }
-        ]
+      "decide": {
+        "text": "マージで 0.15.0 が配られる（戻せる）",
+        "state": "良い"
       }
-    ],
-    "figure": {
+    },
+    "behavior": {
+      "before": {
+        "steps": [
+          {
+            "who": "スレッド",
+            "does": "判断待ちを上げる",
+            "state": "変わらない"
+          },
+          {
+            "who": "コーディネーター",
+            "does": "推奨と理由を端末に文で書く",
+            "state": "変わらない"
+          },
+          {
+            "who": "利用者",
+            "does": "文を読み、答えを打つ",
+            "state": "変わらない"
+          }
+        ]
+      },
+      "after": {
+        "steps": [
+          {
+            "who": "スレッド",
+            "does": "判断待ちを上げる",
+            "state": "変わらない"
+          },
+          {
+            "who": "コーディネーター",
+            "does": "画面を描いて URL を渡す",
+            "state": "変わった"
+          },
+          {
+            "who": "利用者",
+            "does": "画面で選び、1 行を返す",
+            "state": "変わらない"
+          }
+        ]
+      },
+      "sample": "https://claude.ai/artifact/41UWdC2q3kWXkYShWQu2Do"
+    },
+    "structure": {
       "before": {
         "boxes": [
           {
             "id": "coordinator-local",
             "name": "coordinator-local",
             "note": [
-              "決める画面の節：",
-              "無い"
+              "文で聞く"
             ],
             "state": "変わらない",
             "col": 0,
@@ -109,7 +110,6 @@
             "id": "coordinator-local",
             "name": "coordinator-local",
             "note": [
-              "＋ 決める画面の節",
               "Skill を呼ぶ"
             ],
             "state": "変わらない",
@@ -120,8 +120,7 @@
             "id": "decision-screen",
             "name": "decision-screen",
             "note": [
-              "スキーマ ・ 図",
-              "テンプレート"
+              "uv で描く"
             ],
             "state": "変わった",
             "col": 1,
@@ -131,7 +130,7 @@
             "id": "builder",
             "name": "Agents Skills Builder",
             "note": [
-              "install で写す"
+              "部品を写す"
             ],
             "state": "変わらない",
             "col": 1,
@@ -150,259 +149,131 @@
         ]
       }
     },
-    "parts": [
+    "trust": {
+      "tests": {
+        "value": "86 件 通過",
+        "detail": "確かめていない：Skill の評価（起動）",
+        "state": "要注意"
+      },
+      "review": {
+        "value": "指摘 2 件を直した",
+        "state": "良い"
+      },
+      "scope": {
+        "value": "承認が要る PR は承認まで待つ",
+        "state": "良い"
+      },
+      "rollback": {
+        "value": "revert 1 つ",
+        "state": "良い"
+      }
+    },
+    "scenes": [
       {
-        "name": "Skill の追加",
-        "before": "無い",
-        "after": "判断待ちを JSON で書けば、決める画面に描ける",
-        "meaning": "判断を求められるとき、画面で選ぶだけで返せる",
-        "files": [
+        "kind": "取り消せない操作",
+        "text": "マージで 0.15.0 が配られる。戻すには revert して版を上げる"
+      }
+    ],
+    "code": [
+      {
+        "path": "plugins/agent-coordinator/skills/decision-screen/schemas/output/decision.schema.json",
+        "added": 1441,
+        "removed": 0,
+        "lines": [
           {
-            "path": "plugins/agent-coordinator/skills/decision-screen/skill.json",
-            "added": 184,
-            "removed": 0,
-            "lines": [
-              {
-                "sign": "+",
-                "text": "  \"name\": \"decision-screen\","
-              },
-              {
-                "sign": "…",
-                "text": "…"
-              },
-              {
-                "sign": "+",
-                "text": "      \"condition\": \"uv が無い（`uv: command not found`）\","
-              },
-              {
-                "sign": "…",
-                "text": "…"
-              },
-              {
-                "sign": "+",
-                "text": "  \"outputs\": [\"decision\"]"
-              }
-            ],
-            "excerpt": true
+            "sign": "+",
+            "text": "    \"review\": {\"$ref\": \"#/$defs/review\"},"
           },
           {
-            "path": "plugins/agent-coordinator/skills/decision-screen/assets/tokens.json",
-            "added": 425,
-            "removed": 0,
-            "lines": [
-              {
-                "sign": "+",
-                "text": "      \"value\": 760,"
-              },
-              {
-                "sign": "+",
-                "text": "      \"$description\": \"決める画面の本文の最大の幅\""
-              },
-              {
-                "sign": "…",
-                "text": "…"
-              },
-              {
-                "sign": "+",
-                "text": "      \"value\": 1000,"
-              },
-              {
-                "sign": "+",
-                "text": "      \"$description\": \"承認の画面（PR の変更を並べるとき）の本文の最大の幅\""
-              }
-            ],
-            "excerpt": true,
-            "note": "ほかは Builder の tokens.json と同じ"
-          }
-        ]
-      },
-      {
-        "name": "承認の画面",
-        "before": "無い",
-        "after": "PR の判断の欄 ・ 前と後の図 ・ 部分ごとの差分を描ける",
-        "meaning": "PR を承認するとき、コードを読まずに変化と根拠を見て決められる",
-        "files": [
-          {
-            "path": "plugins/agent-coordinator/skills/decision-screen/schemas/output/decision.schema.json",
-            "added": 1371,
-            "removed": 0,
-            "lines": [
-              {
-                "sign": "+",
-                "text": "    \"review\": {\"$ref\": \"#/$defs/review\"},"
-              },
-              {
-                "sign": "…",
-                "text": "…"
-              },
-              {
-                "sign": "+",
-                "text": "      \"contains\": {\"properties\": {\"state\": {\"const\": \"変わった\"}}},"
-              },
-              {
-                "sign": "+",
-                "text": "      \"maxContains\": 1,"
-              },
-              {
-                "sign": "…",
-                "text": "…"
-              },
-              {
-                "sign": "+",
-                "text": "      \"enum\": [\"良い\", \"要注意\"]"
-              }
-            ],
-            "excerpt": true
+            "sign": "…",
+            "text": "…"
           },
           {
-            "path": "plugins/agent-coordinator/skills/decision-screen/assets/templates/output/_figure.j2",
-            "added": 29,
-            "removed": 0,
-            "lines": [
-              {
-                "sign": "+",
-                "text": "{% macro diagram(d, key, rows, label) -%}"
-              },
-              {
-                "sign": "…",
-                "text": "…"
-              },
-              {
-                "sign": "+",
-                "text": "<path class=\"ln\" d=\"{{ path }}\" marker-end=\"url(#m-{{ key }})\"/>"
-              }
-            ],
-            "excerpt": true
+            "sign": "+",
+            "text": "      \"contains\": {\"properties\": {\"state\": {\"const\": \"変わった\"}}},"
           },
           {
-            "path": "plugins/agent-coordinator/skills/decision-screen/assets/templates/output/decision.html.j2",
-            "added": 202,
-            "removed": 0,
-            "lines": [
-              {
-                "sign": "+",
-                "text": "<ul class=\"facts\" aria-label=\"{{ review_schema.facts.title }}\">"
-              },
-              {
-                "sign": "…",
-                "text": "…"
-              },
-              {
-                "sign": "+",
-                "text": "{{ fig.diagram(r.figure.after, \"after\", rows, ...) }}"
-              }
-            ],
-            "excerpt": true
+            "sign": "+",
+            "text": "      \"maxContains\": 1,"
+          }
+        ],
+        "excerpt": true
+      },
+      {
+        "path": "plugins/agent-coordinator/skills/decision-screen/assets/templates/output/_figure.j2",
+        "added": 42,
+        "removed": 0,
+        "lines": [
+          {
+            "sign": "+",
+            "text": "{% macro diagram(d, key, rows, label, states) -%}"
+          },
+          {
+            "sign": "…",
+            "text": "…"
+          },
+          {
+            "sign": "+",
+            "text": "{% macro flow(f, key, rows, label, states) -%}"
+          }
+        ],
+        "excerpt": true
+      },
+      {
+        "path": "plugins/agent-coordinator/skills/coordinator-local/SKILL.md",
+        "added": 6,
+        "removed": 2,
+        "lines": [
+          {
+            "sign": "-",
+            "text": "コーディネーターが書くのは `CLAUDE.local.md` だけです。"
+          },
+          {
+            "sign": "+",
+            "text": "コーディネーターが書くのは `CLAUDE.local.md` と、決める画面の一時ディレクトリだけです。"
+          },
+          {
+            "sign": "…",
+            "text": "…"
+          },
+          {
+            "sign": "+",
+            "text": "## 決める画面"
+          }
+        ],
+        "excerpt": true
+      },
+      {
+        "path": "plugins/agent-coordinator/.claude-plugin/plugin.json",
+        "added": 1,
+        "removed": 1,
+        "lines": [
+          {
+            "sign": "-",
+            "text": "  \"version\": \"0.14.4\","
+          },
+          {
+            "sign": "+",
+            "text": "  \"version\": \"0.15.0\","
           }
         ]
       },
       {
-        "name": "coordinator-local",
-        "before": "推奨と理由を添え、文で聞く",
-        "after": "上げるときと PR の承認で、決める画面の Skill を呼ぶ",
-        "files": [
+        "path": "plugins/agent-coordinator/skills/decision-screen/scripts/skill_outputs.installed.json",
+        "added": 20,
+        "removed": 0,
+        "lines": [
           {
-            "path": "plugins/agent-coordinator/skills/coordinator-local/SKILL.md",
-            "added": 6,
-            "removed": 2,
-            "lines": [
-              {
-                "sign": "-",
-                "text": "コーディネーターが書くのは `CLAUDE.local.md` だけです。"
-              },
-              {
-                "sign": "+",
-                "text": "コーディネーターが書くのは `CLAUDE.local.md` と、決める画面の一時ディレクトリだけです。"
-              },
-              {
-                "sign": "…",
-                "text": "…"
-              },
-              {
-                "sign": "+",
-                "text": "## 決める画面"
-              }
-            ],
-            "excerpt": true
-          }
-        ]
-      },
-      {
-        "name": "写した部品",
-        "before": "無い",
-        "after": "描く口（shape ・ render）が Skill の中で動く",
-        "files": [
+            "sign": "+",
+            "text": "    \"scripts/cli.py\": \"…\","
+          },
           {
-            "path": "plugins/agent-coordinator/skills/decision-screen/scripts/skill_outputs.installed.json",
-            "added": 20,
-            "removed": 0,
-            "lines": [
-              {
-                "sign": "+",
-                "text": "    \"scripts/cli.py\": \"…\","
-              },
-              {
-                "sign": "…",
-                "text": "…"
-              },
-              {
-                "sign": "+",
-                "text": "    \"scripts/skill_outputs/usecases/shape.py\": \"…\""
-              }
-            ],
-            "excerpt": true,
-            "note": "16 個のファイルを Builder の install で写した。ハッシュは Builder の元と一致"
+            "sign": "…",
+            "text": "…"
           }
-        ]
-      },
-      {
-        "name": "試験",
-        "before": "72 件",
-        "after": "84 件（違反のケースは描かずに落ちる）",
-        "files": [
-          {
-            "path": "tests/test_decision_screen.py",
-            "added": 185,
-            "removed": 0,
-            "lines": [
-              {
-                "sign": "+",
-                "text": "    def test_each_violation_is_caught_with_location_and_next_action(self):"
-              },
-              {
-                "sign": "…",
-                "text": "…"
-              },
-              {
-                "sign": "+",
-                "text": "    def test_review_violations_are_caught(self):"
-              }
-            ],
-            "excerpt": true
-          }
-        ]
-      },
-      {
-        "name": "版 ・ README",
-        "before": "0.14.4",
-        "after": "0.15.0 ・ README に写し方",
-        "files": [
-          {
-            "path": "plugins/agent-coordinator/.claude-plugin/plugin.json",
-            "added": 1,
-            "removed": 1,
-            "lines": [
-              {
-                "sign": "-",
-                "text": "  \"version\": \"0.14.4\","
-              },
-              {
-                "sign": "+",
-                "text": "  \"version\": \"0.15.0\","
-              }
-            ]
-          }
-        ]
+        ],
+        "excerpt": true,
+        "note": "16 個のファイルを Builder の install で写した。ハッシュは Builder の元と一致"
       }
     ]
   },
@@ -413,26 +284,22 @@
         {
           "key": "A",
           "label": "承認する",
-          "visible": "コーディネーターがマージし、次から決める画面で聞かれる",
+          "visible": "マージされ、次から判断が画面で届く",
           "cost": "足す物なし"
         },
         {
           "key": "B",
           "label": "直す",
-          "visible": "端末に直す点を書くと、スレッドが同じ PR を直す",
+          "visible": "直す点を書くと、スレッドが同じ PR を直す",
           "cost": "直す 1 往復"
         }
       ],
       "pick": "A",
-      "reason": "試験と自動レビューが通り、見本で振る舞いを確かめられる",
+      "reason": "試験と描画を確かめ、見本で振る舞いを見られる",
       "sources": [
         {
           "kind": "実測",
           "ref": "python3 -m unittest discover -s tests"
-        },
-        {
-          "kind": "実測",
-          "ref": "PR #33 の自動レビュー"
         }
       ],
       "confidence": "実測"

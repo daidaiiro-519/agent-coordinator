@@ -27,3 +27,16 @@
 {%- endfor %}
 </svg>
 {%- endmacro %}
+
+{# 利用者に見える流れ（段を上から順に並べ、矢印でつなぐ）を SVG にする #}
+{% macro flow(f, key, rows, label, states) -%}
+{%- set W = 344 -%}{%- set H = 52 -%}{%- set GY = 76 -%}
+<svg viewBox="0 0 356 {{ 6 + rows * GY - (GY - H) + 6 }}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{{ label }}">
+<defs><marker id="m-{{ key }}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path class="mk" d="M0,0 L8,4 L0,8 z"/></marker></defs>
+{%- for s in f.steps %}
+{%- set y = 6 + loop.index0 * GY %}{% set absent = s.state == states[2] %}
+<g data-state="{{ s.state }}"><rect class="{{ ['bx', 'ba', 'bn'][states.index(s.state)] }}" x="6" y="{{ y }}" width="{{ W }}" height="{{ H }}" rx="4"/><text class="{{ 'mu' if absent else 'tb' }}" x="16" y="{{ y + 21 }}">{{ s.who }}</text><text class="{{ 'mu' if absent else 'tx' }}" x="16" y="{{ y + 41 }}">{{ s.does }}</text></g>
+{%- if not loop.last %}<path class="ln" d="M178,{{ y + H }} L178,{{ y + GY - 3 }}" marker-end="url(#m-{{ key }})"/>{% endif %}
+{%- endfor %}
+</svg>
+{%- endmacro %}

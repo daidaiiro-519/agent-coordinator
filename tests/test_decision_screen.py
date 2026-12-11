@@ -106,41 +106,50 @@ class DecisionScreen(unittest.TestCase):
         run, page = self.render(REVIEW)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("<h1>PR #33 の変更</h1>", page)
-        self.assertEqual(page.count('<li class="'), 5)
-        self.assertEqual(page.count('<span class="st">'), 5)
-        self.assertEqual(page.count('class="warn"'), 1)
-        self.assertIn('<span class="st">要注意</span>', page)
-        self.assertEqual(page.count("<svg "), 2)
-        self.assertEqual(page.count('class="ba"'), 1)
-        self.assertEqual(page.count('class="bn"'), 1)
-        self.assertEqual(page.count('<path class="ln"'), 2)
-        self.assertEqual(page.count('<details class="part">'), len(REVIEW["review"]["parts"]))
+        for title in ("何が変わったか", "信じてよいか", "人が決める場面か", "振る舞いの前後", "構成の前後", "見ないでよい物"):
+            self.assertIn(title, page)
+        self.assertEqual(page.count("<dt>"), 3)
+        self.assertEqual(page.count('<span class="st">'), 4)
+        self.assertEqual(page.count("<svg "), 4)
+        self.assertEqual(page.count('class="ba"'), 2)  # 振る舞いと構成の、後の図に 1 つずつ
+        self.assertIn('<details class="code"><summary>', page)
         self.assertIn('<span class="del"><b>-</b><s>', page)
+        self.assertNotIn('class="remaining"', page)
         self.assertIn('<code id="line">D1-A</code>', page)
-        self.assertIn(REVIEW["review"]["checks"]["url"], page)
+        self.assertIn(REVIEW["review"]["behavior"]["sample"], page)
+
+    def test_review_without_scenes_says_none(self):
+        doc = copy.deepcopy(REVIEW)
+        doc["review"]["scenes"] = []
+        run, page = self.render(doc)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn('<p class="none">該当なし</p>', page)
 
     def test_review_violations_are_caught(self):
         def review(change):
             def apply(d):
                 d.clear()
                 d.update(copy.deepcopy(REVIEW))
-                change(d["review"])
+                change(d)
             return apply
         cases = {
-            "判断の欄の試験が無い": (lambda r: r["facts"].pop("tests"), "/review/facts", "'tests' is a required property"),
-            "状態の語": (lambda r: r["facts"]["risk"].update(state="危ない"), "/review/facts/risk/state", "is not one of"),
-            "確かめる点が 4 つ": (lambda r: r["checks"]["points"].append("x"), "/review/checks/points", "too long"),
-            "見本の URL が https でない": (lambda r: r["checks"].update(url="file:///tmp/a.html"), "/review/checks/url", "does not match"),
-            "意図に出所が無い": (lambda r: r["intent"][0].update(sources=[]), "/review/intent/0/sources", "should be non-empty"),
-            "変わった箱が 2 つ": (lambda r: r["figure"]["after"]["boxes"][0].update(state="変わった"), "/review/figure/after/boxes", "Too many items match"),
-            "箱の位置が図の外": (lambda r: r["figure"]["after"]["boxes"][0].update(row=3), "/review/figure/after/boxes/0/row", "greater than the maximum"),
-            "箱の説明が 3 行": (lambda r: r["figure"]["after"]["boxes"][0].update(note=["a", "b", "c"]), "/review/figure/after/boxes/0/note", "too long"),
-            "差分の記号": (lambda r: r["parts"][0]["files"][0]["lines"][0].update(sign="*"), "/review/parts/0/files/0/lines/0/sign", "is not one of"),
+            "観点の答えが無い": (lambda d: d["review"]["answers"].pop("trust"), "/review/answers", "'trust' is a required property"),
+            "答えの状態の語": (lambda d: d["review"]["answers"]["decide"].update(state="危ない"), "/review/answers/decide/state", "is not one of"),
+            "意図に出所が無い": (lambda d: d["review"]["intent"].update(sources=[]), "/review/intent/sources", "should be non-empty"),
+            "振る舞いで変わった段が 2 つ": (lambda d: d["review"]["behavior"]["after"]["steps"][0].update(state="変わった"), "/review/behavior/after/steps", "Too many items match"),
+            "振る舞いの段が 5 つ": (lambda d: d["review"]["behavior"]["after"]["steps"].extend([d["review"]["behavior"]["after"]["steps"][0]] * 2), "/review/behavior/after/steps", "too long"),
+            "見本の URL が https でない": (lambda d: d["review"]["behavior"].update(sample="file:///tmp/a.html"), "/review/behavior/sample", "does not match"),
+            "構成で変わった箱が 2 つ": (lambda d: d["review"]["structure"]["after"]["boxes"][0].update(state="変わった"), "/review/structure/after/boxes", "Too many items match"),
+            "箱の位置が図の外": (lambda d: d["review"]["structure"]["after"]["boxes"][0].update(row=3), "/review/structure/after/boxes/0/row", "greater than the maximum"),
+            "信じてよいかの欄が足りない": (lambda d: d["review"]["trust"].pop("rollback"), "/review/trust", "'rollback' is a required property"),
+            "人が決める場面の種類": (lambda d: d["review"]["scenes"][0].update(kind="大事"), "/review/scenes/0/kind", "is not one of"),
+            "差分の記号": (lambda d: d["review"]["code"][0]["lines"][0].update(sign="*"), "/review/code/0/lines/0/sign", "is not one of"),
+            "承認の画面に残っていること": (lambda d: d.update(remaining=["a"]), "", "remaining を消す"),
         }
         for name, (change, location, reason) in cases.items():
             with self.subTest(name):
                 found = self.violations(review(change))
-                self.assertTrue(any(v["location"] == location and reason in v["reason"] for v in found), found)
+                self.assertTrue(any(v["location"] == (location or "/") and reason in v["reason"] for v in found), found)
 
     def test_render_writes_no_html_when_invalid(self):
         bad = copy.deepcopy(SAMPLE)
