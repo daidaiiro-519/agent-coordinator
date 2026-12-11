@@ -520,7 +520,7 @@
     },
     "review": {
       "title": "PR の変更",
-      "description": "PR の承認を求めるときの中身。手で描いた見本から導いた節（意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響）だけを持つ。節ごとに図と、その中身を言葉で書いた文の両方を出す。確かめた事実は最後に見える形で出し、実際の差分だけを開く欄に置く。変化が無い節は書かない",
+      "description": "PR の承認を求めるときの中身。節は、意図 ・ 振る舞いの前後 ・ 構成の前後（図と、変わった所ごとの説明とその差分）・ 信じてよいか ・ 影響。差分は scripts/hunks.py で書き入れ、変わった所から id で指す",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -528,7 +528,7 @@
         "summary",
         "intent",
         "impact",
-        "facts"
+        "trust"
       ],
       "properties": {
         "title": {
@@ -642,7 +642,8 @@
           "required": [
             "question",
             "before",
-            "after"
+            "after",
+            "changes"
           ],
           "properties": {
             "question": {
@@ -679,6 +680,16 @@
             "after": {
               "$ref": "#/$defs/flow",
               "title": "後"
+            },
+            "changes": {
+              "title": "変わった所",
+              "description": "変わった所ごとの説明と、その差分",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "items": {
+                "$ref": "#/$defs/change"
+              }
             }
           }
         },
@@ -757,35 +768,13 @@
               }
             },
             "changes": {
-              "title": "変わった点",
-              "description": "図で印の付いた物が、何から何へ変わったかの文。1 つの変化に 1 行",
+              "title": "変わった所",
+              "description": "変わった所ごとの説明と、その差分",
               "type": "array",
               "minItems": 1,
               "maxItems": 5,
               "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 160,
-                "x-semantics": {
-                  "rules": [
-                    {
-                      "id": "change-from-to",
-                      "rule": "変わった部品かつながりを名前で示し、前と後でどう変わったかを書く",
-                      "principle": "構成の変わった点は、図の印を言葉で読める形にする",
-                      "related_fields": [],
-                      "good": [
-                        {
-                          "value": "coordinator-local：決める場面で、文で聞く代わりに decision-screen を呼ぶ。"
-                        }
-                      ],
-                      "bad": [
-                        {
-                          "value": "いくつかのファイルを直した"
-                        }
-                      ]
-                    }
-                  ]
-                }
+                "$ref": "#/$defs/change"
               }
             }
           }
@@ -809,181 +798,49 @@
           "minContains": 1,
           "maxContains": 1
         },
-        "facts": {
-          "title": "確かめた事実",
-          "description": "確かめた事実（試験 ・ 自動レビュー ・ 戻し方の実測など）。画面の最後に、見える形で出す",
+        "trust": {
+          "title": "信じてよいか",
+          "description": "変更を確かめた事実。行ごとに、何を確かめたか ・ 結果 ・ どの変更に対する物か",
           "type": "array",
           "minItems": 1,
           "maxItems": 8,
           "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 160,
-            "x-semantics": {
-              "rules": [
-                {
-                  "id": "fact-checked",
-                  "rule": "確かめた物と、そのコマンドか出所と、結果を 1 行で書く",
-                  "principle": "確かめた事実は、開く欄で読む人のための証拠である",
-                  "related_fields": [],
-                  "good": [
-                    {
-                      "value": "試験：python3 -m unittest discover -s tests → OK（実測）"
-                    }
-                  ],
-                  "bad": [
-                    {
-                      "value": "ちゃんと動いた"
-                    }
-                  ]
-                }
-              ]
-            }
+            "$ref": "#/$defs/check"
           }
         },
-        "code": {
+        "hunks": {
           "title": "差分",
-          "description": "コードの差分。承認の判断には使わず、差分が要る人のために開く欄に置く",
+          "description": "scripts/hunks.py が書き入れる、PR の差分のひと続きの一覧",
           "type": "array",
-          "maxItems": 3,
           "items": {
-            "$ref": "#/$defs/file"
-          }
-        }
-      }
-    },
-    "file": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "path",
-        "added",
-        "removed",
-        "lines"
-      ],
-      "properties": {
-        "path": {
-          "title": "パス",
-          "description": "リポジトリの中のパス",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 120,
-          "x-semantics": {
-            "rules": [
-              {
-                "id": "file-path-real",
-                "rule": "差分にあるパスをそのまま書く",
-                "principle": "読み手が同じファイルを開ける",
-                "related_fields": [],
-                "good": [
-                  {
-                    "value": "plugins/agent-coordinator/skills/coordinator-local/SKILL.md"
-                  }
-                ],
-                "bad": [
-                  {
-                    "value": "coordinator の手順のファイル"
-                  }
-                ]
-              }
-            ]
+            "$ref": "#/$defs/hunk"
           }
         },
-        "added": {
-          "title": "足した行",
-          "description": "このファイルで足した行の数",
-          "type": "integer",
-          "minimum": 0
-        },
-        "removed": {
-          "title": "消した行",
-          "description": "このファイルで消した行の数",
-          "type": "integer",
-          "minimum": 0
-        },
-        "excerpt": {
-          "title": "要点の行だけ",
-          "description": "lines が差分の全部でなく、要点の行だけのとき true",
-          "type": "boolean"
-        },
-        "note": {
-          "title": "注記",
-          "description": "行だけでは分からない、このファイルについての 1 文",
+        "other": {
+          "title": "その他の変更",
+          "description": "どの変更の差分にも結びつかない差分が残るときの、その理由の 1 行。残らなければ書かない",
           "type": "string",
           "minLength": 1,
           "maxLength": 80,
           "x-semantics": {
             "rules": [
               {
-                "id": "file-note-context",
-                "rule": "行に出ていない違いや、差分の読み方を書く",
-                "principle": "注記は lines を読むための文である",
+                "id": "other-reason",
+                "rule": "結びつかない差分が、なぜ変更の説明に出てこないかを書く",
+                "principle": "読み手が、見ていない差分があると分かるようにする",
                 "related_fields": [],
                 "good": [
                   {
-                    "value": "ほかは Builder の tokens.json と同じ"
+                    "value": "版の番号と、試験と、説明の文だけの変更"
                   }
                 ],
                 "bad": [
                   {
-                    "value": "よろしく"
+                    "value": "その他"
                   }
                 ]
               }
             ]
-          }
-        },
-        "lines": {
-          "title": "差分",
-          "description": "差分の行。要点の行だけを選び、省いた所は記号 … の行で示す",
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 40,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "sign",
-              "text"
-            ],
-            "properties": {
-              "sign": {
-                "title": "記号",
-                "description": "+ は足した行、- は消した行、空白は変わらない行、… は省いた所か、差分の位置（@@）",
-                "enum": [
-                  "+",
-                  "-",
-                  " ",
-                  "…"
-                ]
-              },
-              "text": {
-                "title": "行",
-                "description": "差分の行の中身",
-                "type": "string",
-                "maxLength": 400,
-                "x-semantics": {
-                  "rules": [
-                    {
-                      "id": "line-as-in-diff",
-                      "rule": "差分の行をそのまま写す。要約しない",
-                      "principle": "差分は実物を見せる",
-                      "related_fields": [],
-                      "good": [
-                        {
-                          "value": "コーディネーターが書くのは `CLAUDE.local.md` と、決める画面の一時ディレクトリだけです。"
-                        }
-                      ],
-                      "bad": [
-                        {
-                          "value": "（ここで節を足した）"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              }
-            }
           }
         }
       }
@@ -2040,6 +1897,290 @@
           "$ref": "#/$defs/source",
           "title": "根拠",
           "description": "この行の根拠（実測なら測った物、原典なら箇所）"
+        }
+      }
+    },
+    "hunk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "rows"
+      ],
+      "description": "PR の差分のひと続き。scripts/hunks.py が gh pr diff の出力から書き入れる。手で書かない",
+      "properties": {
+        "id": {
+          "title": "差分の id",
+          "type": "string",
+          "pattern": "^h[0-9]+$"
+        },
+        "path": {
+          "title": "ファイル",
+          "type": "string",
+          "minLength": 1
+        },
+        "rows": {
+          "title": "行",
+          "description": "前 | 後を並べた行。片方に無い行は null",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "before",
+              "after"
+            ],
+            "properties": {
+              "before": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "required": [
+                  "n",
+                  "text",
+                  "changed"
+                ],
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "changed": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "after": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "required": [
+                  "n",
+                  "text",
+                  "changed"
+                ],
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "changed": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "diffref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hunk",
+        "meaning"
+      ],
+      "properties": {
+        "hunk": {
+          "title": "差分",
+          "description": "review.hunks の id",
+          "type": "string",
+          "pattern": "^h[0-9]+$"
+        },
+        "meaning": {
+          "title": "意味",
+          "description": "この差分の変わった行で、何をするようにしたかの 1 行",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "diff-meaning",
+                "rule": "変わった行が、変更の説明のどこを実現するかを「ここで、〜するようにした」の形で書く",
+                "principle": "差分は、対象の変更に照らして読む",
+                "related_fields": [
+                  "../../../text"
+                ],
+                "good": [
+                  {
+                    "value": "ここで、決める場面では decision-screen を呼ぶようにした"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "coordinator-local を直した"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "rows": {
+          "title": "行の範囲",
+          "description": "差分の中で見せる行（1 から数えた最初と最後）。新しいファイルのように長い差分で、変更に当たる所だけを見せる。書かなければ全部",
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "title": "変更の id",
+          "description": "振る舞いの変更は B1〜、構成の変更は S1〜。信じてよいかの行から指す",
+          "type": "string",
+          "pattern": "^[BS][0-9]$"
+        },
+        "text": {
+          "title": "変更",
+          "description": "何が、何から何へ変わったかを、利用者の言葉で書いた文",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "change-from-to",
+                "rule": "変わった物を利用者の言葉で示し、前と後でどう変わったかを書く。内部の名前は括弧に",
+                "principle": "変更の説明が先、差分はその根拠である",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "決める場面の手順（coordinator-local）：端末に文で聞く代わりに、決める画面を描く部品を呼ぶ。"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "いくつかのファイルを直した"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "diffs": {
+          "title": "差分",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/diffref"
+          }
+        },
+        "no_diff": {
+          "title": "差分なし",
+          "description": "この変更に結びつく差分が無い理由",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "diffs"
+          ],
+          "not": {
+            "required": [
+              "no_diff"
+            ]
+          }
+        },
+        {
+          "required": [
+            "no_diff"
+          ],
+          "not": {
+            "required": [
+              "diffs"
+            ]
+          }
+        }
+      ]
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "what",
+        "result",
+        "for"
+      ],
+      "properties": {
+        "what": {
+          "title": "確かめた物",
+          "description": "何を確かめたか（試験なら、何の合否か）",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "check-what",
+                "rule": "試験 ・ レビュー ・ 戻し方などで、何が正しいことを確かめたかを書く。件数だけにしない",
+                "principle": "読み手は、どの振る舞いが確かめられたかで信じるかを決める",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "承認の画面の JSON の欄が欠けたら、描かずに違反を返すこと（試験 23 ケース）"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "94 件"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "result": {
+          "title": "結果",
+          "description": "結果と、確かめた方法（コマンド ・ 回数）",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "for": {
+          "title": "対象",
+          "description": "どの変更に対する物か（変更の id か「全体」）",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^([BS][0-9]|全体)$"
+          }
         }
       }
     }

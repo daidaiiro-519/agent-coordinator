@@ -107,7 +107,7 @@ class DecisionScreen(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("<h1>PR #33 決める画面</h1>", page)
         self.assertIn('<p class="lead">判断と PR の承認を、端末の文から推奨つきの画面へ移す。</p>', page)
-        for title in ("意図", "振る舞いの前後", "構成の前後", "影響", "確かめた事実", "決めること"):
+        for title in ("意図", "振る舞いの前後", "構成の前後", "信じてよいか", "影響", "その他の変更", "決めること"):
             self.assertIn(f"{title}</", page)
         self.assertEqual(page.count("<svg "), 4)
         self.assertEqual(page.count('class="tm"'), 1)  # 前の端末の文
@@ -115,8 +115,16 @@ class DecisionScreen(unittest.TestCase):
         self.assertEqual(page.count('class="dash"'), 2)  # 前に無い decision-screen と uv
         self.assertEqual(page.count('class="lnh"'), 3)
         self.assertIn('<span class="kind warn">負担</span>', page)
-        self.assertIn('<h2>確かめた事実</h2>\n<div class="card"><ul>', page)  # 開く欄に隠さない
-        self.assertIn("<h3>変わった点</h3>", page)
+        # 変わった所ごとに、説明の直下にその差分（前 | 後）と意味の 1 行
+        b1 = page.index('<span class="cid">B1</span>')
+        self.assertLess(b1, page.index("◆ ここで、決める場面では決める画面の Skill を呼ぶようにした"))
+        self.assertLess(page.index("◆ ここで、決める場面では決める画面の Skill を呼ぶようにした"), page.index('<span class="cid">B2</span>'))
+        self.assertIn('<div class="c on"><span class="n">', page)
+        self.assertIn('<div class="tr-for">対象：B2</div>', page)
+        self.assertLess(page.index("<h2>構成の前後</h2>"), page.index("<h2>信じてよいか</h2>"))
+        self.assertLess(page.index("<h2>信じてよいか</h2>"), page.index("<h2>影響</h2>"))
+        self.assertIn("README.md（1 か所", page)  # どの変更にも結びつかない差分
+        self.assertEqual(page.count("<h3>変わった所</h3>"), 2)
         self.assertEqual(page.count('<p class="basis">根拠：'), 4)
         self.assertIn("<p>コーディネーターは、決めることと推奨を端末に表で書き", page)
         self.assertIn('<h3 class="q">利用者に見える流れは、どう変わるか</h3>', page)
@@ -124,8 +132,6 @@ class DecisionScreen(unittest.TestCase):
         self.assertNotIn("amber", page.split("</style>")[1])  # 色の名前を読み手に書かない
         self.assertIn(">D1 PR #33 を通すか</text>", page)  # 後の段に、このページの事項を縮めて描く
         self.assertIn(">（decision-screen）</text>", page)
-        self.assertEqual(page.count("<details"), 1)  # 実際の差分だけ
-        self.assertIn("差分（coordinator-local/SKILL.md）", page)
         self.assertIn('<span class="d">', page)
         self.assertNotIn('class="remaining"', page)
         self.assertIn('<code id="line">D1-A</code>', page)
@@ -192,8 +198,13 @@ class DecisionScreen(unittest.TestCase):
             "構成の変わった点が無い": (lambda d: d["review"]["structure"].pop("changes"), "/review/structure", "'changes' is a required property"),
             "影響に根拠が無い": (lambda d: d["review"]["impact"][0].pop("basis"), "/review/impact/0", "'basis' is a required property"),
             "根拠の種類": (lambda d: d["review"]["impact"][0]["basis"].update(kind="推測"), "/review/impact/0/basis/kind", "is not one of"),
-            "確かめた事実が無い": (lambda d: d["review"].pop("facts"), "/review", "'facts' is a required property"),
-            "差分の記号": (lambda d: d["review"]["code"][0]["lines"][0].update(sign="*"), "/review/code/0/lines/0/sign", "is not one of"),
+            "信じてよいかが無い": (lambda d: d["review"].pop("trust"), "/review", "'trust' is a required property"),
+            "信じてよいかの対象の書き方": (lambda d: d["review"]["trust"][0].update(**{"for": ["coordinator-local"]}), "/review/trust/0/for/0", "does not match"),
+            "変わった所に差分も理由も無い": (lambda d: d["review"]["behavior"]["changes"][0].pop("diffs"), "/review/behavior/changes/0", "is not valid under any of the given schemas"),
+            "差分と差分なしの両方": (lambda d: d["review"]["behavior"]["changes"][0].update(no_diff="版だけ"), "/review/behavior/changes/0", "is not valid under any of the given schemas"),
+            "差分の id の書き方": (lambda d: d["review"]["behavior"]["changes"][0]["diffs"][0].update(hunk="coordinator-local"), "/review/behavior/changes/0/diffs/0/hunk", "does not match"),
+            "差分の意味が無い": (lambda d: d["review"]["behavior"]["changes"][0]["diffs"][0].pop("meaning"), "/review/behavior/changes/0/diffs/0", "'meaning' is a required property"),
+            "振る舞いの変わった所が無い": (lambda d: d["review"]["behavior"].pop("changes"), "/review/behavior", "'changes' is a required property"),
             "承認の画面に残っていること": (lambda d: d.update(remaining=["a"]), "", "remaining を消す"),
             "承認の選択肢の順": (lambda d: d["items"][0]["options"].reverse() or [o.update(key=k) for o, k in zip(d["items"][0]["options"], "AB")], "/items/0/options/0/label", "'承認する' was expected"),
             "承認の選択肢が 3 つ": (lambda d: d["items"][0]["options"].append({"key": "C", "label": "待つ", "visible": "v", "cost": "c"}), "/items/0/options", "too long"),
@@ -234,6 +245,43 @@ class DecisionScreen(unittest.TestCase):
             d["review"]["structure"]["after"]["links"].append({"from": "o0", "to": "o1", "label": "呼ぶ", "state": "変わった"})
         found = self.violations(change)
         self.assertTrue(any(v["location"] == "/review/structure/after/links/3" and "囲みの外" in v["reason"] and "箱の間が狭く" in v["reason"] for v in found), found)
+
+    def test_hunks_script_writes_side_by_side_rows_from_pr_diff(self):
+        diff = """diff --git a/x.md b/x.md
+--- a/x.md
++++ b/x.md
+@@ -1,3 +1,3 @@
+ a
+-b
++B
+ c
+diff --git a/new.md b/new.md
+new file mode 100644
+--- /dev/null
++++ b/new.md
+@@ -0,0 +1,2 @@
++one
++two
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "doc.json"
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(REVIEW, f, ensure_ascii=False)
+            run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), str(path)], input=diff, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            with open(path, encoding="utf-8") as f:
+                hunks = json.load(f)["review"]["hunks"]
+        self.assertEqual([h["id"] for h in hunks], ["h1", "h2"])
+        self.assertEqual(hunks[0]["rows"][1], {"before": {"n": 2, "text": "b", "changed": True}, "after": {"n": 2, "text": "B", "changed": True}})
+        self.assertEqual(hunks[1]["path"], "new.md")
+        self.assertEqual(hunks[1]["rows"][0], {"before": None, "after": {"n": 1, "text": "one", "changed": True}})
+        self.assertIn("h1\tx.md:2\tB", run.stdout)
+
+    def test_change_with_unknown_hunk_says_what_to_do(self):
+        doc = copy.deepcopy(REVIEW)
+        doc["review"]["behavior"]["changes"][0]["diffs"][0]["hunk"] = "h999"
+        run, page = self.render(doc)
+        self.assertIn("差分 h999 が review.hunks にありません。scripts/hunks.py を実行し直してください", page)
 
     def test_broken_diagram_is_returned_as_violation_not_template_error(self):
         doc = copy.deepcopy(REVIEW)

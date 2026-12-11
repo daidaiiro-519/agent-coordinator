@@ -4,7 +4,6 @@
 {%- set option_schema = schema['$defs']['option'].properties -%}
 {%- set evidence_schema = schema['$defs']['evidence'].properties -%}
 {%- set review_schema = schema['$defs']['review'].properties -%}
-{%- set file_schema = schema['$defs']['file'].properties -%}
 {%- set r = value.review -%}
 {%- set c = tokens.color -%}
 <!doctype html>
@@ -88,12 +87,24 @@ svg .mkh{fill:var(--accent-line)}
 .f>summary{padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }};cursor:pointer;display:flex;flex-wrap:wrap;gap:{{ tokens.space.xsmall.css }} {{ tokens.space.medium.css }};justify-content:space-between}
 .n,.fnote{color:var(--muted);font-size:{{ tokens.font.small.css }}}
 .fnote{padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }};border-top:{{ tokens.size.rule.css }} solid var(--line)}
-pre.diff{margin:0;overflow-x:auto;border-top:{{ tokens.size.rule.css }} solid var(--line);font:13px/1.55 {{ tokens.font.mono.css | safe }};padding:{{ tokens.space.small.css }} 0}
-pre.diff span{display:block;padding:0 {{ tokens.space.medium.css }};white-space:pre}
-pre.diff b{display:inline-block;width:1.4em}
-pre.diff .add{background:var(--accent-soft)}
-pre.diff .del s{color:var(--muted)}
-pre.diff .del b,pre.diff .gap{color:var(--muted)}
+.chg{margin-top:{{ tokens.space.medium.css }}}
+.chg-h{display:flex;gap:{{ tokens.space.small.css }};align-items:baseline}
+.cid{font-family:{{ tokens.font.mono.css | safe }};font-weight:{{ tokens.font.strong.css }};color:var(--accent)}
+.dref{margin-top:{{ tokens.space.small.css }};border-top:{{ tokens.size.rule.css }} solid var(--line);padding-top:{{ tokens.space.small.css }}}
+.dref .meaning{font-size:{{ tokens.font.small.css }};font-weight:{{ tokens.font.strong.css }}}
+.dref .path,.nodiff{font-size:{{ tokens.font.small.css }};color:var(--muted)}
+.hunk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:{{ tokens.space.xsmall.css }};margin-top:{{ tokens.space.xsmall.css }};font-family:{{ tokens.font.mono.css | safe }};font-size:{{ tokens.font.small.css }};line-height:1.5}
+.hunk.one{grid-template-columns:minmax(0,1fr)}
+.hunk .hh{color:var(--muted);font-family:{{ tokens.font.family.css | safe }}}
+.hunk .c{white-space:pre-wrap;overflow-wrap:anywhere;padding:0 {{ tokens.space.xsmall.css }};min-height:1.5em;border-radius:{{ tokens.space.xsmall.css }}}
+.hunk .c.on{background:var(--accent-soft)}
+.hunk .c b{display:inline-block;width:1.2em;color:var(--accent)}
+.hunk .c .n{color:var(--muted);margin-right:{{ tokens.space.xsmall.css }}}
+.trust{display:grid;grid-template-columns:minmax(0,1fr);gap:{{ tokens.space.small.css }}}
+.trust>div{border-top:{{ tokens.size.rule.css }} solid var(--line);padding-top:{{ tokens.space.small.css }}}
+.trust>div:first-child{border-top:0;padding-top:0}
+.trust .tr-res{font-size:{{ tokens.font.small.css }}}
+.trust .tr-for{font-size:{{ tokens.font.small.css }};color:var(--muted)}
 .items{display:grid;gap:{{ tokens.space.large.css }};margin-top:{{ tokens.space.large.css }}}
 .id{color:var(--muted);margin-right:{{ tokens.space.small.css }};font-family:{{ tokens.font.mono.css | safe }}}
 fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css }}}
@@ -127,6 +138,20 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- if r %}
 {%- set states = schema['$defs']['box'].properties.state.enum %}
 {%- set step_schema = schema['$defs']['step'].properties %}{% set line_schema = schema['$defs']['line'].properties %}{% set impact_schema = schema['$defs']['impact'].properties %}
+{%- set check_schema = schema['$defs']['check'].properties %}{% set change_schema = schema['$defs']['change'].properties %}
+{%- set hmap = {} %}{% for h in r.hunks or [] %}{% set _ = hmap.update({h.id: h}) %}{% endfor %}
+{%- macro cell(x, mark) %}<div class="c{% if x and x.changed %} on{% endif %}">{% if x %}<span class="n">{{ x.n }}</span>{% if x.changed %}<b>{{ mark }}</b>{% endif %}{{ x.text }}{% endif %}</div>{% endmacro %}
+{%- macro hunk(h) %}{% set added = h.rows | selectattr("before") | list | length == 0 %}<div class="hunk{% if added %} one{% endif %}">{% if not added %}<div class="hh">{{ review_schema.behavior.properties.before.title }}</div>{% endif %}<div class="hh">{{ review_schema.behavior.properties.after.title }}</div>{% for row in h.rows %}{% if not added %}{{ cell(row.before, "−") }}{% endif %}{{ cell(row.after, "+") }}{% endfor %}</div>{% endmacro %}
+{%- macro change(c) %}
+<div class="chg"><div class="chg-h"><span class="cid">{{ c.id }}</span><span>{{ c.text }}</span></div>
+{%- if c.no_diff %}<p class="nodiff">{{ change_schema.no_diff.title }}：{{ c.no_diff }}</p>{% endif %}
+{%- for d in c.diffs or [] %}{% set h0 = hmap[d.hunk] %}{% set h = ({"path": h0.path, "rows": h0.rows[d.rows[0] - 1:d.rows[1]]} if h0 and d.rows else h0) %}
+<div class="dref"><div class="meaning">◆ {{ d.meaning }}</div>
+{%- if not h %}<p class="nodiff">{{ p.missing_hunk(d.hunk) }}</p>
+{%- elif h.rows | length > 24 %}<details><summary class="path">{{ p.hunk_count(h.path, 1, h.rows | length) }}</summary>{{ hunk(h) }}</details>
+{%- else %}<div class="path">{{ h.path }}</div>{{ hunk(h) }}{% endif %}</div>
+{%- endfor %}</div>
+{%- endmacro %}
 <h1>{{ r.title }}</h1>
 <p class="lead">{{ r.summary }}</p>
 <section class="r"><h2>{{ review_schema.intent.title }}</h2>
@@ -147,11 +172,19 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- endfor %}
 </div>
 {%- if pair.changes %}
-<div class="card stack-gap"><h3>{{ ps.properties.changes.title }}</h3><ul>{% for c in pair.changes %}<li>{{ c }}</li>{% endfor %}</ul>
+<div class="card stack-gap"><h3>{{ ps.properties.changes.title }}</h3>
+{%- for c in pair.changes %}{{ change(c) }}{% endfor %}
 {%- if pair.note %}<p class="note">{{ pair.note }}</p>{% endif %}</div>
 {%- endif %}
 </section>
 {%- endif %}{% endfor %}
+<section class="r"><h2>{{ review_schema.trust.title }}</h2>
+<div class="card trust">
+{%- for x in r.trust %}
+<div><div>{{ x.what }}</div><div class="tr-res">{{ check_schema.result.title }}：{{ x.result }}</div><div class="tr-for">{{ check_schema["for"].title }}：{{ x["for"] | join(" ・ ") }}</div></div>
+{%- endfor %}
+</div>
+</section>
 <section class="r"><h2>{{ review_schema.impact.title }}</h2>
 <div class="stack">
 {%- for x in r.impact %}
@@ -161,14 +194,14 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- endfor %}
 </div>
 </section>
-<section class="r"><h2>{{ review_schema.facts.title }}</h2>
-<div class="card"><ul>{% for f in r.facts %}<li>{{ f }}</li>{% endfor %}</ul></div>
-{%- for f in r.code or [] %}
-<details class="box"><summary>{{ review_schema.code.title }}（{{ f.path.split("/")[-2:] | join("/") }}）<span class="n">{{ p.excerpt_counts(f, file_schema.excerpt.title) }}</span></summary>
-{%- if f.note %}<p class="fnote">{{ f.note }}</p>{% endif %}
-<pre class="diff">{% for l in f.lines %}{% if l.sign == "+" %}<span class="add"><b>+</b>{{ l.text }}</span>{% elif l.sign == "-" %}<span class="del"><b>-</b><s>{{ l.text }}</s></span>{% elif l.sign == "…" %}<span class="gap">{{ l.text or "…" }}</span>{% else %}<span><b> </b>{{ l.text }}</span>{% endif %}{% endfor %}</pre></details>
-{%- endfor %}
+{%- set used = [] %}{% for name in ["behavior", "structure"] %}{% for c in (r[name] or {}).changes or [] %}{% for d in c.diffs or [] %}{% set _ = used.append(d.hunk) %}{% endfor %}{% endfor %}{% endfor %}
+{%- set rest = (r.hunks or []) | rejectattr("id", "in", used) | list %}
+{%- if rest %}
+<section class="r"><h2>{{ review_schema.other.title }}</h2>
+<div class="card">{% if r.other %}<p>{{ r.other }}</p>{% endif %}
+<ul class="note">{% for path, hs in rest | groupby("path") %}<li>{{ p.hunk_count(path, hs | length, hs | map(attribute="rows") | map("length") | sum) }}</li>{% endfor %}</ul></div>
 </section>
+{%- endif %}
 <section class="r"><h2>{{ item_schema.decide.title }}</h2>
 {%- else %}
 <h1>{{ schema.title }}</h1>

@@ -1,294 +1,1088 @@
 {
-  "review": {
-    "title": "PR #33 決める画面",
-    "summary": "判断と PR の承認を、端末の文から推奨つきの画面へ移す。",
-    "intent": {
-      "text": "利用者が決めること（判断と、承認が要る PR）を、端末の長い文で読んで答えるのでなく、推奨と理由と出所の付いた画面で見て、選ぶだけで決められるようにする。承認が要る PR は、利用者が承認するまでマージしない。",
-      "sources": [
-        {
-          "kind": "承認済みの決定",
-          "ref": "D3 決める画面を描いて開く"
-        },
-        {
-          "kind": "承認済みの決定",
-          "ref": "案 B PR #31 の作り直し"
-        }
-      ]
-    },
-    "behavior": {
-      "question": "利用者に見える流れは、どう変わるか",
-      "before": {
-        "text": "コーディネーターは、決めることと推奨を端末に表で書き（下はその抜粋）、利用者はそれを読んで、選んだ答えを文で返す。承認が要る PR も、自動レビューと検査が通ればマージされていた。",
-        "steps": [
-          {
-            "who": "コーディネーターが端末に書く文",
-            "look": "端末",
-            "lines": [
-              {
-                "text": "| 決定 | 内容 | 推奨 |",
-                "as": "文"
-              },
-              {
-                "text": "| D1 | 人が PR を承認する場面 |…",
-                "as": "文"
-              },
-              {
-                "text": "| D3 | 決める画面の作り方 |…",
-                "as": "文"
-              },
-              {
-                "text": "推奨どおりなら「D1-A D2-A …",
-                "as": "文"
-              },
-              {
-                "text": "の 1 行で足ります。",
-                "as": "文"
-              }
-            ]
-          },
-          {
-            "who": "利用者",
-            "look": "枠",
-            "lines": [
-              {
-                "text": "表を読み、答えを文で打つ",
-                "as": "文"
-              }
-            ],
-            "continues": true
-          },
-          {
-            "who": "承認が要る PR",
-            "look": "枠",
-            "lines": [
-              {
-                "text": "検査が通ればマージされる",
-                "as": "文"
-              }
-            ]
-          }
-        ]
-      },
-      "after": {
-        "text": "コーディネーターは決める画面を描いて開く（下はこのページの「決めること」を縮めた物）。利用者は推奨の付いた選択肢を選び、返す 1 行を写して端末に貼る。承認が要る PR は、D1-A が返るまでマージされない。",
-        "steps": [
-          {
-            "who": "コーディネーターが開く決める画面",
-            "look": "決める画面",
-            "state": "変わった"
-          },
-          {
-            "who": "利用者",
-            "look": "枠",
-            "state": "変わった",
-            "lines": [
-              {
-                "text": "選んで、返す 1 行を貼る",
-                "as": "文"
-              }
-            ],
-            "continues": true
-          },
-          {
-            "who": "承認が要る PR",
-            "look": "枠",
-            "state": "変わった",
-            "lines": [
-              {
-                "text": "D1-A が返るまで待つ",
-                "as": "文"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    "structure": {
-      "question": "何が増え、何につながったか",
-      "before": {
-        "group": "コーディネーターのプラグイン 0.14.4",
-        "boxes": {
-          "i0": {
-            "name": "決める場面の手順",
-            "note": "端末に文で聞く",
-            "internal": "coordinator-local",
-            "state": "変わらない"
-          },
-          "i1": {
-            "name": "決める画面を描く部品",
-            "state": "無い"
-          },
-          "o0": {
-            "name": "Skill を作る道具",
-            "internal": "Agents Skills Builder",
-            "state": "変わらない"
-          },
-          "o1": {
-            "name": "描くときに使う道具",
-            "state": "無い"
-          }
-        }
-      },
-      "after": {
-        "group": "コーディネーターのプラグイン 0.15.0",
-        "boxes": {
-          "i0": {
-            "name": "決める場面の手順",
-            "note": "画面を描いて開き、返った 1 行で進める",
-            "internal": "coordinator-local",
-            "state": "変わった"
-          },
-          "i1": {
-            "name": "決める画面を描く部品",
-            "note": "事項を確かめ、画面の HTML を描く",
-            "internal": "decision-screen",
-            "state": "変わった"
-          },
-          "o0": {
-            "name": "Skill を作る道具",
-            "internal": "Agents Skills Builder",
-            "state": "変わらない"
-          },
-          "o1": {
-            "name": "描くときに使う道具",
-            "note": "部品が描くときに呼ぶ",
-            "internal": "uv ・ jsonschema ・ jinja2",
-            "state": "変わった"
-          }
-        },
-        "links": [
-          {
-            "from": "i0",
-            "to": "i1",
-            "label": "呼ぶ",
-            "state": "変わった"
-          },
-          {
-            "from": "o0",
-            "to": "i1",
-            "label": "写して作る",
-            "state": "変わった"
-          },
-          {
-            "from": "i1",
-            "to": "o1",
-            "label": "使う",
-            "state": "変わった"
-          }
-        ]
-      },
-      "changes": [
-        "決める場面の手順（coordinator-local）：端末に文で聞く代わりに、決める画面を描く部品を呼び、返った 1 行で進める。承認が要る PR は、承認の画面で D1-A が返ってからマージする。",
-        "決める画面を描く部品（decision-screen）が増えた：事項の JSON をスキーマで確かめ、テンプレートで決める画面の HTML を描く。図の壊れは、描く前に違反として返す。",
-        "Skill を作る道具（Agents Skills Builder）から、確かめて描く仕組みを写した。描くときは uv で jsonschema と jinja2 を使う。"
-      ],
-      "note": "ほかの Skill は版だけ変わる。"
-    },
-    "impact": [
-      {
-        "who": "利用者",
-        "kind": "良い影響",
-        "text": "選んで 1 行を返すだけで決まる。承認が要る PR は、D1-A を返すまでマージされない。",
-        "basis": {
-          "kind": "原典",
-          "ref": "decision-screen/SKILL.md の手順 5"
-        }
-      },
-      {
-        "who": "コーディネーター",
-        "kind": "良い影響",
-        "text": "事項を JSON に書いて描く。描く時間は 0.16 秒。",
-        "basis": {
-          "kind": "実測",
-          "ref": "render decision tests/decision/sample.json を 3 回（中央値）"
-        }
-      },
-      {
-        "who": "配布先の環境",
-        "kind": "負担",
-        "text": "uv が要る。無ければ、uv の入れ方を伝えて端末の文で聞く形に戻る。この戻り方は動かして確かめていない。",
-        "basis": {
-          "kind": "原典",
-          "ref": "decision-screen/SKILL.md の拡張シナリオ"
-        }
-      },
-      {
-        "who": "取り消し",
-        "kind": "取り消し",
-        "text": "この PR を revert すれば、main と同じに戻る。",
-        "basis": {
-          "kind": "実測",
-          "ref": "origin/main に squash で入れて git revert → origin/main との差分 0 行"
-        }
-      }
-    ],
-    "facts": [
-      "振る舞いの前の端末の文：コーディネーターが D1〜D3 の承認を求めたときに端末に書いた表の抜粋（このリポジトリのコーディネーターの会話の記録）",
-      "自動レビュー：手元の code-review（medium）の指摘 6 件のうち 5 件を直した。残る 1 件（承認が要る理由の欄）は、外すと決めた欄なので直していない（実測）",
-      "試験：python3 -m unittest discover -s tests → 94 件 OK（実測）",
-      "描画：uv run --directory <decision-screen> scripts/cli.py render decision tests/decision/sample.json → 0.16 秒（3 回の中央値、実測）",
-      "取り消し：origin/main に squash で入れて git revert → origin/main との差分 0 行（実測）",
-      "前の手順 5：「人の承認が要るか」を見ずに、自動レビューと検査が通ればマージしていた（origin/main の coordinator-local）",
-      "uv が無いとき：decision-screen の拡張シナリオが、uv の入れ方を伝えて端末の文で聞くと定める（Skill の起動の評価はしていない）",
-      "図 4 枚：diagram-check で合格（ライト ・ ダーク × 図の幅 341px ・ 442px）"
-    ],
-    "code": [
-      {
-        "path": "plugins/agent-coordinator/skills/coordinator-local/SKILL.md",
-        "added": 7,
-        "removed": 3,
-        "excerpt": true,
-        "lines": [
-          {
-            "sign": "-",
-            "text": "コーディネーターが書くのは `CLAUDE.local.md` だけです。"
-          },
-          {
-            "sign": "+",
-            "text": "コーディネーターが書くのは `CLAUDE.local.md` と、決める画面のファイルだけです。"
-          },
-          {
-            "sign": "…",
-            "text": "…"
-          },
-          {
-            "sign": "+",
-            "text": "## 決める画面"
-          },
-          {
-            "sign": "+",
-            "text": "coordinator-rules の「ユーザーに上げること」で聞くときと、スレッドの PR の説明の「人の承認が要るか」が「要る」のときは、Skill「agent-coordinator:decision-screen」を呼び、その手順で決める画面を描いて開き、返った 1 行で進めます（承認の画面でのマージも、その手順で行います）。"
-          }
-        ]
-      }
-    ]
-  },
-  "items": [
+ "review": {
+  "title": "PR #33 決める画面",
+  "summary": "判断と PR の承認を、端末の文から推奨つきの画面へ移す。",
+  "intent": {
+   "text": "利用者が決めること（判断と、承認が要る PR）を、端末の長い文で読んで答えるのでなく、推奨と理由と出所の付いた画面で見て、選ぶだけで決められるようにする。承認が要る PR は、利用者が承認するまでマージしない。",
+   "sources": [
     {
-      "decide": "PR #33 を通すか",
-      "options": [
-        {
-          "key": "A",
-          "label": "承認する",
-          "visible": "マージされ、判断が画面で届く",
-          "cost": "足す物なし"
-        },
-        {
-          "key": "B",
-          "label": "直す",
-          "visible": "直す点を端末で伝え、同じ PR を直す",
-          "cost": "直す 1 往復"
-        }
-      ],
-      "pick": "A",
-      "reason": "動かして確かめ、取り消せる",
-      "sources": [
-        {
-          "kind": "実測",
-          "ref": "python3 -m unittest discover -s tests"
-        }
-      ],
-      "confidence": "実測"
+     "kind": "承認済みの決定",
+     "ref": "D3 決める画面を描いて開く"
+    },
+    {
+     "kind": "承認済みの決定",
+     "ref": "案 B PR #31 の作り直し"
     }
-  ]
+   ]
+  },
+  "behavior": {
+   "question": "利用者に見える流れは、どう変わるか",
+   "before": {
+    "text": "コーディネーターは、決めることと推奨を端末に表で書き（下はその抜粋）、利用者はそれを読んで、選んだ答えを文で返す。承認が要る PR も、自動レビューと検査が通ればマージされていた。",
+    "steps": [
+     {
+      "who": "コーディネーターが端末に書く文",
+      "look": "端末",
+      "lines": [
+       {
+        "text": "| 決定 | 内容 | 推奨 |",
+        "as": "文"
+       },
+       {
+        "text": "| D1 | 人が PR を承認する場面 |…",
+        "as": "文"
+       },
+       {
+        "text": "| D3 | 決める画面の作り方 |…",
+        "as": "文"
+       },
+       {
+        "text": "推奨どおりなら「D1-A D2-A …",
+        "as": "文"
+       },
+       {
+        "text": "の 1 行で足ります。",
+        "as": "文"
+       }
+      ]
+     },
+     {
+      "who": "利用者",
+      "look": "枠",
+      "lines": [
+       {
+        "text": "表を読み、答えを文で打つ",
+        "as": "文"
+       }
+      ],
+      "continues": true
+     },
+     {
+      "who": "承認が要る PR",
+      "look": "枠",
+      "lines": [
+       {
+        "text": "検査が通ればマージされる",
+        "as": "文"
+       }
+      ]
+     }
+    ]
+   },
+   "after": {
+    "text": "コーディネーターは決める画面を描いて開く（下はこのページの「決めること」を縮めた物）。利用者は推奨の付いた選択肢を選び、返す 1 行を写して端末に貼る。承認が要る PR は、D1-A が返るまでマージされない。",
+    "steps": [
+     {
+      "who": "コーディネーターが開く決める画面",
+      "look": "決める画面",
+      "state": "変わった"
+     },
+     {
+      "who": "利用者",
+      "look": "枠",
+      "state": "変わった",
+      "lines": [
+       {
+        "text": "選んで、返す 1 行を貼る",
+        "as": "文"
+       }
+      ],
+      "continues": true
+     },
+     {
+      "who": "承認が要る PR",
+      "look": "枠",
+      "state": "変わった",
+      "lines": [
+       {
+        "text": "D1-A が返るまで待つ",
+        "as": "文"
+       }
+      ]
+     }
+    ]
+   },
+   "changes": [
+    {
+     "id": "B1",
+     "text": "利用者に決めてもらう場面で、コーディネーターは端末に表を書く代わりに、決める画面を描いて開き、返った 1 行で進める。",
+     "diffs": [
+      {
+       "hunk": "h6",
+       "meaning": "ここで、決める場面では決める画面の Skill を呼ぶようにした"
+      },
+      {
+       "hunk": "h29",
+       "rows": [
+        1,
+        4
+       ],
+       "meaning": "ここで、事項を JSON に書き、確かめて描き、開く手順を定めた"
+      }
+     ]
+    },
+    {
+     "id": "B2",
+     "text": "承認が要る PR は、自動レビューと検査が通っても、利用者が D1-A を返すまでマージしない。",
+     "diffs": [
+      {
+       "hunk": "h6",
+       "meaning": "ここで、承認が要る PR は決める画面のマージを通すようにした"
+      }
+     ]
+    }
+   ]
+  },
+  "structure": {
+   "question": "何が増え、何につながったか",
+   "before": {
+    "group": "コーディネーターのプラグイン 0.14.4",
+    "boxes": {
+     "i0": {
+      "name": "決める場面の手順",
+      "note": "端末に文で聞く",
+      "internal": "coordinator-local",
+      "state": "変わらない"
+     },
+     "i1": {
+      "name": "決める画面を描く部品",
+      "state": "無い"
+     },
+     "o0": {
+      "name": "Skill を作る道具",
+      "internal": "Agents Skills Builder",
+      "state": "変わらない"
+     },
+     "o1": {
+      "name": "描くときに使う道具",
+      "state": "無い"
+     }
+    }
+   },
+   "after": {
+    "group": "コーディネーターのプラグイン 0.15.0",
+    "boxes": {
+     "i0": {
+      "name": "決める場面の手順",
+      "note": "画面を描いて開き、返った 1 行で進める",
+      "internal": "coordinator-local",
+      "state": "変わった"
+     },
+     "i1": {
+      "name": "決める画面を描く部品",
+      "note": "事項を確かめ、画面の HTML を描く",
+      "internal": "decision-screen",
+      "state": "変わった"
+     },
+     "o0": {
+      "name": "Skill を作る道具",
+      "internal": "Agents Skills Builder",
+      "state": "変わらない"
+     },
+     "o1": {
+      "name": "描くときに使う道具",
+      "note": "部品が描くときに呼ぶ",
+      "internal": "uv ・ jsonschema ・ jinja2",
+      "state": "変わった"
+     }
+    },
+    "links": [
+     {
+      "from": "i0",
+      "to": "i1",
+      "label": "呼ぶ",
+      "state": "変わった"
+     },
+     {
+      "from": "o0",
+      "to": "i1",
+      "label": "写して作る",
+      "state": "変わった"
+     },
+     {
+      "from": "i1",
+      "to": "o1",
+      "label": "使う",
+      "state": "変わった"
+     }
+    ]
+   },
+   "changes": [
+    {
+     "id": "S1",
+     "text": "決める場面の手順（coordinator-local）が、決める画面を描く部品を呼ぶようになった。",
+     "diffs": [
+      {
+       "hunk": "h6",
+       "meaning": "ここで、Skill「agent-coordinator:decision-screen」を呼ぶようにした"
+      }
+     ]
+    },
+    {
+     "id": "S2",
+     "text": "決める画面を描く部品（decision-screen）が増えた：事項の JSON をスキーマで確かめ、テンプレートで画面を描く。図の壊れは描く前に違反として返す。",
+     "diffs": [
+      {
+       "hunk": "h14",
+       "rows": [
+        1,
+        12
+       ],
+       "meaning": "ここで、無い箱へのつながりを、描く前に違反として返すようにした"
+      },
+      {
+       "hunk": "h16",
+       "rows": [
+        1,
+        5
+       ],
+       "meaning": "ここで、PR の差分を承認の画面の JSON に書き入れるようにした"
+      }
+     ]
+    },
+    {
+     "id": "S3",
+     "text": "Skill を作る道具（Agents Skills Builder）から、確かめて描く仕組みを写した。描くときは uv で jsonschema と jinja2 を使う。",
+     "diffs": [
+      {
+       "hunk": "h19",
+       "meaning": "ここで、写した描く口と、そのハッシュを記録した"
+      }
+     ]
+    }
+   ],
+   "note": "ほかの Skill は版だけ変わる。"
+  },
+  "hunks": [
+   {
+    "id": "h6",
+    "path": "plugins/agent-coordinator/skills/coordinator-local/SKILL.md",
+    "rows": [
+     {
+      "before": {
+       "n": 54,
+       "text": "| 2 | 目的を残す | `TaskCreate` で、題名を `<スレッドの名前>: <目的>` にしてタスクを作る。下の「スレッドの Agent」で Agent を選び、タスクの説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。スレッドの名前は、小文字の英数字をハイフンでつなぐ。この形でなければ、フックがタスクの作成を取り消す。計画で依存があるタスクには、`TaskUpdate` の `addBlockedBy` で先のタスクを足す |",
+       "changed": false
+      },
+      "after": {
+       "n": 54,
+       "text": "| 2 | 目的を残す | `TaskCreate` で、題名を `<スレッドの名前>: <目的>` にしてタスクを作る。下の「スレッドの Agent」で Agent を選び、タスクの説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。スレッドの名前は、小文字の英数字をハイフンでつなぐ。この形でなければ、フックがタスクの作成を取り消す。計画で依存があるタスクには、`TaskUpdate` の `addBlockedBy` で先のタスクを足す |",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 55,
+       "text": "| 3 | スレッドを立てる | 先のタスクが完了してから、`thread.py start` を実行し、続けてスレッドの名前あてに、メッセージ「開始」と `notify_when_idle: true` を送る（スレッドは、届いたメッセージの from を返信先にする。依頼文には from が無い） |",
+       "changed": false
+      },
+      "after": {
+       "n": 55,
+       "text": "| 3 | スレッドを立てる | 先のタスクが完了してから、`thread.py start` を実行し、続けてスレッドの名前あてに、メッセージ「開始」と `notify_when_idle: true` を送る（スレッドは、届いたメッセージの from を返信先にする。依頼文には from が無い） |",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 56,
+       "text": "| 4 | 頼む・待つ | スレッドが生きている（`ListAgents` に出る）ときは、`SendMessage` をスレッドの名前あてに `notify_when_idle: true` で送る。止まっているときは `thread.py resume` を実行し、続けて手順 3 と同じく `notify_when_idle` を張る |",
+       "changed": false
+      },
+      "after": {
+       "n": 56,
+       "text": "| 4 | 頼む・待つ | スレッドが生きている（`ListAgents` に出る）ときは、`SendMessage` をスレッドの名前あてに `notify_when_idle: true` で送る。止まっているときは `thread.py resume` を実行し、続けて手順 3 と同じく `notify_when_idle` を張る |",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 57,
+       "text": "| 5 | 確かめて取り込む | 止まった知らせか返信が来たら、`thread.py list` でそのスレッドを見る。`working` なら（背景のコマンドを待っている）、`notify_when_idle` を張り直して待つ。ほかの状態なら、PR があれば `gh pr view <URL>` の説明文を、無ければ報告のファイルを読み、完了条件を満たすか確かめる。上げならスレッドに答える。満たさなければ、足りない点をスレッドに頼む。満たし、自動レビューの指摘が無いか直してあり、`gh pr checks <URL>` が通っていれば、`gh pr merge <URL> --squash --delete-branch` でマージし、起動したリポジトリで `git pull --ff-only` をしてから、URL を添えてユーザーに答え、手順 6 へ進む。自動レビューが無いときは、URL を添えてユーザーにマージを頼む。マージか pull が失敗したら、直さずに理由をユーザーに伝える |",
+       "changed": true
+      },
+      "after": {
+       "n": 57,
+       "text": "| 5 | 確かめて取り込む | 止まった知らせか返信が来たら、`thread.py list` でそのスレッドを見る。`working` なら（背景のコマンドを待っている）、`notify_when_idle` を張り直して待つ。ほかの状態なら、PR があれば `gh pr view <URL>` の説明文を、無ければ報告のファイルを読み、完了条件を満たすか確かめる。上げならスレッドに答える。満たさなければ、足りない点をスレッドに頼む。満たし、自動レビューの指摘が無いか直してあり、`gh pr checks <URL>` が通っていれば`gh pr merge <URL> --squash --delete-branch`（説明の「人の承認が要るか」が「要る」なら、「決める画面」のマージ）でマージし、起動したリポジトリで `git pull --ff-only` をしてから、URL を添えてユーザーに答え、手順 6 へ進む。自動レビューが無いときは、URL を添えてユーザーにマージを頼む。マージか pull が失敗したら、直さずに理由をユーザーに伝える |",
+       "changed": true
+      }
+     },
+     {
+      "before": {
+       "n": 58,
+       "text": "| 6 | 片づける | マージした後と、手順 1 で PR が MERGED か CLOSED のスレッドは、`thread.py end <名前>` を実行し、タスクの status を completed にする。`end` が worktree を消さなかったら、スレッドに push を頼む |",
+       "changed": false
+      },
+      "after": {
+       "n": 58,
+       "text": "| 6 | 片づける | マージした後と、手順 1 で PR が MERGED か CLOSED のスレッドは、`thread.py end <名前>` を実行し、タスクの status を completed にする。`end` が worktree を消さなかったら、スレッドに push を頼む |",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 59,
+       "text": "",
+       "changed": false
+      },
+      "after": {
+       "n": 59,
+       "text": "",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 60,
+       "text": "スレッドからの上げへの答えは、`SendMessage` でスレッドの名前あてに送ります。",
+       "changed": false
+      },
+      "after": {
+       "n": 60,
+       "text": "スレッドからの上げへの答えは、`SendMessage` でスレッドの名前あてに送ります。",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 61,
+       "text": "",
+       "changed": false
+      },
+      "after": {
+       "n": 61,
+       "text": "",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 62,
+       "text": "コーディネーターが書くのは `CLAUDE.local.md` だけです。手順 5 のマージと pull は、ファイルを書く作業ではなく、レビューの通った結果を取り込む操作として行います。ほかの git の操作（コミット・push・ブランチを作る）はしません。ほかのファイルを書かないことは、機械が止めないので、コーディネーターが守る規則です（`NotebookEdit` だけは機械が使えなくしています）。",
+       "changed": true
+      },
+      "after": {
+       "n": 62,
+       "text": "コーディネーターが書くのは `CLAUDE.local.md` と、決める画面のファイルだけです。手順 5 のマージと pull は、ファイルを書く作業ではなく、レビューの通った結果を取り込む操作として行います。ほかの git の操作（コミット・push・ブランチを作る）はしません。ほかのファイルを書かないことは、機械が止めないので、コーディネーターが守る規則です（`NotebookEdit` だけは機械が使えなくしています）。",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 63,
+       "text": "",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 64,
+       "text": "## 決める画面",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 65,
+       "text": "",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 66,
+       "text": "coordinator-rules の「ユーザーに上げること」で聞くときと、スレッドの PR の説明の「人の承認が要るか」が「要る」のときは、Skill「agent-coordinator:decision-screen」を呼び、その手順で決める画面を描いて開き、返った 1 行で進めます（承認の画面でのマージも、その手順で行います）。",
+       "changed": true
+      }
+     },
+     {
+      "before": {
+       "n": 63,
+       "text": "",
+       "changed": false
+      },
+      "after": {
+       "n": 67,
+       "text": "",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 64,
+       "text": "## スレッドの Agent",
+       "changed": false
+      },
+      "after": {
+       "n": 68,
+       "text": "## スレッドの Agent",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 65,
+       "text": "",
+       "changed": false
+      },
+      "after": {
+       "n": 69,
+       "text": "",
+       "changed": false
+      }
+     }
+    ]
+   },
+   {
+    "id": "h14",
+    "path": "plugins/agent-coordinator/skills/decision-screen/schemas/output/decision.schema.json",
+    "rows": [
+     {
+      "before": null,
+      "after": {
+       "n": 1424,
+       "text": "      \"allOf\": [",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 1425,
+       "text": "        {",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 1426,
+       "text": "          \"not\": {",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 1427,
+       "text": "            \"description\": \"つながりの端の位置 i0 に箱が無い。i0 に箱を置くか、そのつながりを消す\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 1428,
+       "text": "            \"properties\": {",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 1429,
+       "text": "              \"boxes\": {",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 1430,
+       "text": "                \"not\": {",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 1431,
+       "text": "                  \"required\": [",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 1432,
+       "text": "                    \"i0\"",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 1433,
+       "text": "                  ]",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 1434,
+       "text": "                }",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 1435,
+       "text": "              },",
+       "changed": true
+      }
+     }
+    ]
+   },
+   {
+    "id": "h16",
+    "path": "plugins/agent-coordinator/skills/decision-screen/scripts/hunks.py",
+    "rows": [
+     {
+      "before": null,
+      "after": {
+       "n": 2,
+       "text": "",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 3,
+       "text": "使い方：gh pr diff <URL> | python3 hunks.py <承認の画面の JSON>",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 4,
+       "text": "書き入れたあと、差分ごとの id ・ ファイル ・ 最初の変わった行を一覧で出す。変更（changes）の diffs には、この id を書く。",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 5,
+       "text": "標準ライブラリだけを使う。",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 6,
+       "text": "\"\"\"",
+       "changed": true
+      }
+     }
+    ]
+   },
+   {
+    "id": "h19",
+    "path": "plugins/agent-coordinator/skills/decision-screen/scripts/skill_outputs.installed.json",
+    "rows": [
+     {
+      "before": null,
+      "after": {
+       "n": 1,
+       "text": "{",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 2,
+       "text": "  \"files\": {",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 3,
+       "text": "    \"scripts/cli.py\": \"efe7dfa9323b3283425245be7ae24112c8c57a35c1994e4306288122ab441a09\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 4,
+       "text": "    \"scripts/mcp.py\": \"67f70630a97bad7bc06ec3cce3efcd2b7513eaf1034167e783bb835e3080875c\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 5,
+       "text": "    \"scripts/json_schema_library/__init__.py\": \"b3a858496177ff6d1487d267c9e79ba1ab5b22985813b23c2d74c2d568ee350f\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 6,
+       "text": "    \"scripts/skill_outputs/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 7,
+       "text": "    \"scripts/skill_outputs/definition/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 8,
+       "text": "    \"scripts/skill_outputs/definition/escaping.py\": \"d42f695696352ad301daefda786f45aef3827e475b053e7192570ac287bdb5ae\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 9,
+       "text": "    \"scripts/skill_outputs/definition/tokens.py\": \"da50e00eaeac13b4a3a43cdda018e942f52db360c0fa9279a65f86d0fbca2c1e\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 10,
+       "text": "    \"scripts/skill_outputs/entries/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 11,
+       "text": "    \"scripts/skill_outputs/entries/cli.py\": \"07e41e80f275b17e728b28548fb0a1d54cac58bbf1b32fd134006eacb5731aaa\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 12,
+       "text": "    \"scripts/skill_outputs/entries/interface.py\": \"288a831ced867cf3cb2093ff1458fa8984888f29a79b0889e2dc0c65f35ffe8e\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 13,
+       "text": "    \"scripts/skill_outputs/entries/mcp_server.py\": \"e9ef67709604de64f2289df003bb0817eda581b9b0e83dd121920594fd15c332\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 14,
+       "text": "    \"scripts/skill_outputs/usecases/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 15,
+       "text": "    \"scripts/skill_outputs/usecases/declaration.py\": \"6a854889a63dd53922d18e671384a9d4d445ea0eeb315b9796405ed43249ba31\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 16,
+       "text": "    \"scripts/skill_outputs/usecases/errors.py\": \"85204c01b7f8e19ce5e514fb488206b755dedd26bc5adf0617e4b67391085bf8\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 17,
+       "text": "    \"scripts/skill_outputs/usecases/render.py\": \"2d2ffc6f89eb600e4186fe79438bb1363a9688e62180181b49606c398ba37a9b\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 18,
+       "text": "    \"scripts/skill_outputs/usecases/shape.py\": \"3faf182fb6984d9087f60f1550cfeb0b4b2cca823466eed1f33a2c6efb4dec4f\"",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 19,
+       "text": "  }",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 20,
+       "text": "}",
+       "changed": true
+      }
+     }
+    ]
+   },
+   {
+    "id": "h29",
+    "path": "plugins/agent-coordinator/skills/decision-screen/skill.json",
+    "rows": [
+     {
+      "before": null,
+      "after": {
+       "n": 28,
+       "text": "  \"main_success_scenario\": [",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 29,
+       "text": "    {",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 30,
+       "text": "      \"actor\": \"コーディネーター\",",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 31,
+       "text": "      \"action\": \"判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは、remaining の代わりに review を書く。節は、意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響で、変化が無い節は書かない。節ごとに、図と、その中身を言葉で書いた文の両方を書く。図ごとに、読み手が図だけで答えられる問いを 1 つ決めて見出しにする。振る舞いは実物を段にする：前はコーディネーターが端末に実際に書いた文の抜粋、後は決める画面（このページの事項を縮めて描く）。構成は部品を利用者の言葉で名付け（ファイル名 ・ Skill 名は内部の名前に）、位置（囲みの中の i0〜i2、外の o0 ・ o1）に置いてつなぎ、変わった点を文で書く。前と後を同じ形に書き、後で変わった物を「変わった」にする。影響は、良い影響 ・ 負担 ・ 取り消しの行ごとに根拠を付ける。確かめた事実（試験 ・ 自動レビュー ・ 戻し方の実測）は見える形で出し、実際の差分（code）だけが開く欄に出る。欄の意味は各欄の description にある。決めることは「承認する」（A）「直す」（B）の 1 つにする。PR の承認では、PR の説明と差分から書き、描く前に `gh pr view <URL> --json headRefOid` で先頭のコミットを控える\",",
+       "changed": true
+      }
+     }
+    ]
+   },
+   {
+    "id": "h2",
+    "path": "README.md",
+    "rows": [
+     {
+      "before": {
+       "n": 130,
+       "text": "| `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |",
+       "changed": false
+      },
+      "after": {
+       "n": 131,
+       "text": "| `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 131,
+       "text": "| `tests/test_inject_rules.py` | `inject_rules.py` の単体テスト |",
+       "changed": false
+      },
+      "after": {
+       "n": 132,
+       "text": "| `tests/test_inject_rules.py` | `inject_rules.py` の単体テスト |",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 132,
+       "text": "| `tests/test_thread.py` | `thread.py` の単体テスト |",
+       "changed": false
+      },
+      "after": {
+       "n": 133,
+       "text": "| `tests/test_thread.py` | `thread.py` の単体テスト |",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 133,
+       "text": "| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `review-setup` と `repo-setup` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、`review-setup` のワークフローが `.github/workflows/claude-review.yml` と同じ中身であること、agent 定義の本文が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあることのテスト |",
+       "changed": true
+      },
+      "after": {
+       "n": 134,
+       "text": "| `tests/test_decision_screen.py`・`tests/decision/sample.json`・`tests/decision/review-sample.json` | 決める画面の試験（見本が描けて推奨を選んだ状態で開くこと、文字がエスケープされること、根拠なしの事項は推奨を持てないこと、違反の 12 ケースが描かれずに落ちること、PR の承認の見本が描けることと、その違反が落ちること、写した部品が Builder の記録と同じこと）と、その見本。uv が無ければ描く試験を飛ばす |",
+       "changed": true
+      }
+     },
+     {
+      "before": null,
+      "after": {
+       "n": 135,
+       "text": "| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `review-setup` と `repo-setup` と `decision-screen` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、`review-setup` のワークフローが `.github/workflows/claude-review.yml` と同じ中身であること、agent 定義の本文が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあることのテスト |",
+       "changed": true
+      }
+     },
+     {
+      "before": {
+       "n": 134,
+       "text": "| `tests/judgments/` | 28の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |",
+       "changed": false
+      },
+      "after": {
+       "n": 136,
+       "text": "| `tests/judgments/` | 28の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 135,
+       "text": "| `tests/run_judgments.sh` | 各シナリオ（名前を渡せば、そのシナリオだけ）を対応するエージェントとして `RUNS` 回（既定 3 回）ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |",
+       "changed": false
+      },
+      "after": {
+       "n": 137,
+       "text": "| `tests/run_judgments.sh` | 各シナリオ（名前を渡せば、そのシナリオだけ）を対応するエージェントとして `RUNS` 回（既定 3 回）ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 136,
+       "text": "| `handover/agent-coordinator-handover.zip` | 引き継ぎ書（`HANDOVER.md`）。この環境（プラグイン、入れたリポジトリ、PR の自動レビュー、テスト、進め方）を同じ形で作り直す手順と、その理由 |",
+       "changed": false
+      },
+      "after": {
+       "n": 138,
+       "text": "| `handover/agent-coordinator-handover.zip` | 引き継ぎ書（`HANDOVER.md`）。この環境（プラグイン、入れたリポジトリ、PR の自動レビュー、テスト、進め方）を同じ形で作り直す手順と、その理由 |",
+       "changed": false
+      }
+     }
+    ]
+   },
+   {
+    "id": "h4",
+    "path": "plugins/agent-coordinator/.claude-plugin/plugin.json",
+    "rows": [
+     {
+      "before": {
+       "n": 1,
+       "text": "{",
+       "changed": false
+      },
+      "after": {
+       "n": 1,
+       "text": "{",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 2,
+       "text": "  \"name\": \"agent-coordinator\",",
+       "changed": false
+      },
+      "after": {
+       "n": 2,
+       "text": "  \"name\": \"agent-coordinator\",",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 3,
+       "text": "  \"version\": \"0.14.4\",",
+       "changed": true
+      },
+      "after": {
+       "n": 3,
+       "text": "  \"version\": \"0.15.0\",",
+       "changed": true
+      }
+     },
+     {
+      "before": {
+       "n": 4,
+       "text": "  \"description\": \"コーディネーターは窓口に徹し、作業の依頼を目的ごとにスレッドへ渡す。ローカルの Claude Code と Claude Projects で同じ決まりを使う\",",
+       "changed": false
+      },
+      "after": {
+       "n": 4,
+       "text": "  \"description\": \"コーディネーターは窓口に徹し、作業の依頼を目的ごとにスレッドへ渡す。ローカルの Claude Code と Claude Projects で同じ決まりを使う\",",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 5,
+       "text": "  \"author\": {",
+       "changed": false
+      },
+      "after": {
+       "n": 5,
+       "text": "  \"author\": {",
+       "changed": false
+      }
+     },
+     {
+      "before": {
+       "n": 6,
+       "text": "    \"name\": \"daidaiiro\"",
+       "changed": false
+      },
+      "after": {
+       "n": 6,
+       "text": "    \"name\": \"daidaiiro\"",
+       "changed": false
+      }
+     }
+    ]
+   }
+  ],
+  "impact": [
+   {
+    "who": "利用者",
+    "kind": "良い影響",
+    "text": "選んで 1 行を返すだけで決まる。承認が要る PR は、D1-A を返すまでマージされない。",
+    "basis": {
+     "kind": "原典",
+     "ref": "decision-screen/SKILL.md の手順 5"
+    }
+   },
+   {
+    "who": "コーディネーター",
+    "kind": "良い影響",
+    "text": "事項を JSON に書いて描く。描く時間は 0.16 秒。",
+    "basis": {
+     "kind": "実測",
+     "ref": "render decision tests/decision/sample.json を 3 回（中央値）"
+    }
+   },
+   {
+    "who": "配布先の環境",
+    "kind": "負担",
+    "text": "uv が要る。無ければ、uv の入れ方を伝えて端末の文で聞く形に戻る。この戻り方は動かして確かめていない。",
+    "basis": {
+     "kind": "原典",
+     "ref": "decision-screen/SKILL.md の拡張シナリオ"
+    }
+   },
+   {
+    "who": "取り消し",
+    "kind": "取り消し",
+    "text": "この PR を revert すれば、main と同じに戻る。",
+    "basis": {
+     "kind": "実測",
+     "ref": "origin/main に squash で入れて git revert → origin/main との差分 0 行"
+    }
+   }
+  ],
+  "trust": [
+   {
+    "what": "coordinator-local の決める場面の節が、決める画面の Skill を呼び、返った 1 行で進める文になっていること",
+    "result": "試験 test_coordinator_local_calls_decision_screen が OK（python3 -m unittest、2 回）",
+    "for": [
+     "B1",
+     "S1"
+    ]
+   },
+   {
+    "what": "承認が要る PR は、D1-A のときだけ、描いたときの先頭のコミットでマージする手順になっていること",
+    "result": "試験 test_skill_merges_only_the_approved_head が OK（2 回）",
+    "for": [
+     "B2"
+    ]
+   },
+   {
+    "what": "事項と承認の画面の JSON が、欄の欠け ・ 知らない欄 ・ 語の誤り ・ 図の壊れ（無い箱へ ・ 自分へ ・ 間の箱を横切るつながり、箱に収まらない名前）を、描かずに違反として返すこと",
+    "result": "試験の違反のケース 40 余りが、位置 ・ 理由 ・ 次にすることつきで落ちる（2 回）",
+    "for": [
+     "S2"
+    ]
+   },
+   {
+    "what": "Builder から写した描く口が、Builder と同じであること",
+    "result": "写した部品のハッシュの試験と、Builder の check が OK",
+    "for": [
+     "S3"
+    ]
+   },
+   {
+    "what": "図 4 枚に、文字の重なり ・ はみ出し ・ 小さい文字 ・ コントラスト不足が無いこと",
+    "result": "diagram-check で合格（ライト ・ ダーク × 図の幅 341px ・ 442px）",
+    "for": [
+     "全体"
+    ]
+   },
+   {
+    "what": "この PR を取り消せること",
+    "result": "origin/main に squash で入れて git revert → origin/main との差分 0 行",
+    "for": [
+     "全体"
+    ]
+   },
+   {
+    "what": "変更の誤り（手元の code-review、medium）",
+    "result": "指摘を直し、直さなかった物は理由を PR の説明に書いた",
+    "for": [
+     "全体"
+    ]
+   }
+  ],
+  "other": "版の番号 ・ README の説明 ・ 試験 ・ 画面のテンプレートと見た目の値 ・ Builder から写した描く口（手で直さない）の変更"
+ },
+ "items": [
+  {
+   "decide": "PR #33 を通すか",
+   "options": [
+    {
+     "key": "A",
+     "label": "承認する",
+     "visible": "マージされ、判断が画面で届く",
+     "cost": "足す物なし"
+    },
+    {
+     "key": "B",
+     "label": "直す",
+     "visible": "直す点を端末で伝え、同じ PR を直す",
+     "cost": "直す 1 往復"
+    }
+   ],
+   "pick": "A",
+   "reason": "動かして確かめ、取り消せる",
+   "sources": [
+    {
+     "kind": "実測",
+     "ref": "python3 -m unittest discover -s tests"
+    }
+   ],
+   "confidence": "実測"
+  }
+ ]
 }
