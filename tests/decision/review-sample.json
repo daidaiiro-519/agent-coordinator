@@ -108,7 +108,7 @@
      "text": "利用者に決めてもらう場面で、コーディネーターは端末に表を書く代わりに、決める画面を描いて開き、返った 1 行で進める。",
      "diffs": [
       {
-       "hunk": "h6",
+       "hunk": "h85c5b8",
        "rows": [
         7,
         11
@@ -116,7 +116,7 @@
        "meaning": "ここで、決める場面では決める画面の Skill を呼ぶようにした"
       },
       {
-       "hunk": "h29",
+       "hunk": "hf92757",
        "rows": [
         1,
         4
@@ -130,7 +130,7 @@
      "text": "承認が要る PR は、自動レビューと検査が通っても、利用者が D1-A を返すまでマージしない。",
      "diffs": [
       {
-       "hunk": "h6",
+       "hunk": "h85c5b8",
        "rows": [
         1,
         3
@@ -221,7 +221,7 @@
      "text": "決める場面の手順（coordinator-local）が、決める画面を描く部品を呼ぶようになった。",
      "diffs": [
       {
-       "hunk": "h6",
+       "hunk": "h85c5b8",
        "rows": [
         9,
         11
@@ -235,7 +235,7 @@
      "text": "決める画面を描く部品（decision-screen）が増えた：事項の JSON をスキーマで確かめ、テンプレートで画面を描く。図の壊れは描く前に違反として返す。",
      "diffs": [
       {
-       "hunk": "h14",
+       "hunk": "h4622c1",
        "rows": [
         1,
         12
@@ -243,7 +243,7 @@
        "meaning": "ここで、無い箱へのつながりを、描く前に違反として返すようにした"
       },
       {
-       "hunk": "h16",
+       "hunk": "h5efdd7",
        "rows": [
         1,
         5
@@ -257,11 +257,11 @@
      "text": "Skill を作る道具（Agents Skills Builder）から、確かめて描く仕組みを写した。描くときは uv で jsonschema と jinja2 を使う。",
      "diffs": [
       {
-       "hunk": "h19",
+       "hunk": "hd70c70",
        "meaning": "ここで、写した描く口と、そのハッシュを記録した"
       },
       {
-       "hunk": "h9",
+       "hunk": "ha0ca3f",
        "rows": [
         1,
         1
@@ -275,7 +275,7 @@
   },
   "hunks": [
    {
-    "id": "h6",
+    "id": "h85c5b8",
     "path": "plugins/agent-coordinator/skills/coordinator-local/SKILL.md",
     "rows": [
      {
@@ -397,7 +397,7 @@
     ]
    },
    {
-    "id": "h9",
+    "id": "ha0ca3f",
     "path": "plugins/agent-coordinator/skills/decision-screen/SKILL.md",
     "rows": [
      {
@@ -411,7 +411,7 @@
     ]
    },
    {
-    "id": "h14",
+    "id": "h4622c1",
     "path": "plugins/agent-coordinator/skills/decision-screen/schemas/output/decision.schema.json",
     "rows": [
      {
@@ -513,7 +513,7 @@
     ]
    },
    {
-    "id": "h16",
+    "id": "h5efdd7",
     "path": "plugins/agent-coordinator/skills/decision-screen/scripts/hunks.py",
     "rows": [
      {
@@ -528,7 +528,7 @@
       "before": null,
       "after": {
        "n": 3,
-       "text": "使い方：gh pr diff <URL> | python3 hunks.py <承認の画面の JSON>",
+       "text": "書き入れる：gh pr diff <URL> | python3 hunks.py <承認の画面の JSON>",
        "changed": true
       }
      },
@@ -536,7 +536,7 @@
       "before": null,
       "after": {
        "n": 4,
-       "text": "書き入れたあと、差分ごとの id ・ ファイル ・ 最初の変わった行を一覧で出す。変更（changes）の diffs には、この id を書く。",
+       "text": "  差分のひと続きごとに、前 | 後を並べた行で書き入れ、id ・ ファイル ・ 行の数 ・ 最初の変わった行を一覧で出す。",
        "changed": true
       }
      },
@@ -544,7 +544,7 @@
       "before": null,
       "after": {
        "n": 5,
-       "text": "標準ライブラリだけを使う。",
+       "text": "  変わった所（changes）の diffs には、この id と、見せる行の範囲（一覧の行の数の中で、1 から数える）を書く。",
        "changed": true
       }
      },
@@ -552,14 +552,14 @@
       "before": null,
       "after": {
        "n": 6,
-       "text": "\"\"\"",
+       "text": "  id は、ファイルと最初の変わった行から作るので、PR にコミットが増えて実行し直しても、同じ所は同じ id になる。",
        "changed": true
       }
      }
     ]
    },
    {
-    "id": "h19",
+    "id": "hd70c70",
     "path": "plugins/agent-coordinator/skills/decision-screen/scripts/skill_outputs.installed.json",
     "rows": [
      {
@@ -725,7 +725,7 @@
     ]
    },
    {
-    "id": "h29",
+    "id": "hf92757",
     "path": "plugins/agent-coordinator/skills/decision-screen/skill.json",
     "rows": [
      {
@@ -756,14 +756,14 @@
       "before": null,
       "after": {
        "n": 31,
-       "text": "      \"action\": \"判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは、remaining の代わりに review を書く。節は、意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響で、変化が無い節は書かない。節ごとに、図と、その中身を言葉で書いた文の両方を書く。図ごとに、読み手が図だけで答えられる問いを 1 つ決めて見出しにする。振る舞いは実物を段にする：前はコーディネーターが端末に実際に書いた文の抜粋、後は決める画面（このページの事項を縮めて描く）。構成は部品を利用者の言葉で名付け（ファイル名 ・ Skill 名は内部の名前に）、位置（囲みの中の i0〜i2、外の o0 ・ o1）に置いてつなぐ。図の下に、変わった所ごとの説明を書き、その差分を id で指して、何をするようにしたかを 1 行添える。前と後を同じ形に書き、後で変わった物を「変わった」にする。影響は、良い影響 ・ 負担 ・ 取り消しの行ごとに根拠を付ける。信じてよいか（trust）には、何を確かめたか ・ 結果 ・ どの変更に対する物かを行ごとに書く。欄の意味は各欄の description にある。決めることは「承認する」（A）「直す」（B）の 1 つにする。PR の承認では、PR の説明から書き、`gh pr diff <URL> | python3 <この Skill のフォルダ>/scripts/hunks.py <JSON>` で差分を review.hunks に書き入れ（差分は手で写さない）、出た一覧の id を変わった所に書く。どの変わった所にも結びつかない差分は「その他の変更」に出るので、other に理由を書く。描く前に `gh pr view <URL> --json headRefOid` で先頭のコミットを控える\",",
+       "text": "      \"action\": \"判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは、remaining の代わりに review を書く。節は、意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響で、変化が無い節は書かない。節ごとに、図と、その中身を言葉で書いた文の両方を書く。図ごとに、読み手が図だけで答えられる問いを 1 つ決めて見出しにする。振る舞いは実物を段にする：前はコーディネーターが端末に実際に書いた文の抜粋、後は決める画面（このページの事項を縮めて描く）。構成は部品を利用者の言葉で名付け（ファイル名 ・ Skill 名は内部の名前に）、位置（囲みの中の i0〜i2、外の o0 ・ o1）に置いてつなぐ。図の下に、変わった所ごとの説明を書き、その差分を id で指して、何をするようにしたかを 1 行添える。前と後を同じ形に書き、後で変わった物を「変わった」にする。影響は、良い影響 ・ 負担 ・ 取り消しの行ごとに根拠を付ける。信じてよいか（trust）には、何を確かめたか ・ 結果 ・ どの変更に対する物かを行ごとに書く。欄の意味は各欄の description にある。決めることは「承認する」（A）「直す」（B）の 1 つにする。PR の承認では、PR の説明から書き、`gh pr diff <URL> | python3 <この Skill のフォルダ>/scripts/hunks.py <JSON>` で差分を review.hunks に書き入れ（差分は手で写さない）、出た一覧の id（と、長い差分なら見せる行の範囲）を変わった所に書く。どの変わった所にも結びつかない差分は「その他の変更」に出るので、other に理由を書く。描く前に `python3 <この Skill のフォルダ>/scripts/hunks.py --check <JSON>` で参照を確かめ、違反があれば直す。描く前に `gh pr view <URL> --json headRefOid` で先頭のコミットを控える\",",
        "changed": true
       }
      }
     ]
    },
    {
-    "id": "h2",
+    "id": "he13a60",
     "path": "README.md",
     "rows": [
      {
@@ -861,7 +861,7 @@
     ]
    },
    {
-    "id": "h4",
+    "id": "h9da79c",
     "path": "plugins/agent-coordinator/.claude-plugin/plugin.json",
     "rows": [
      {

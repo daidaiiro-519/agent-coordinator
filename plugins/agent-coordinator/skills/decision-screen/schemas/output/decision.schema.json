@@ -1913,7 +1913,7 @@
         "id": {
           "title": "差分の id",
           "type": "string",
-          "pattern": "^h[0-9]+$"
+          "pattern": "^h[0-9a-f]{6}(-[0-9]+)?$"
         },
         "path": {
           "title": "ファイル",
@@ -1924,7 +1924,7 @@
           "title": "行",
           "description": "前 | 後を並べた行。片方に無い行は null",
           "type": "array",
-          "minItems": 1,
+          "minItems": 0,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -1983,6 +1983,12 @@
               }
             }
           }
+        },
+        "note": {
+          "title": "注記",
+          "description": "行の差分が無いファイル（バイナリ ・ 名前の変更 ・ 権限の変更など）のときの注記",
+          "type": "string",
+          "minLength": 1
         }
       }
     },
@@ -1998,7 +2004,7 @@
           "title": "差分",
           "description": "review.hunks の id",
           "type": "string",
-          "pattern": "^h[0-9]+$"
+          "pattern": "^h[0-9a-f]{6}(-[0-9]+)?$"
         },
         "meaning": {
           "title": "意味",
@@ -2031,7 +2037,7 @@
         },
         "rows": {
           "title": "行の範囲",
-          "description": "差分の中で見せる行（1 から数えた最初と最後）。新しいファイルのように長い差分で、変更に当たる所だけを見せる。書かなければ全部",
+          "description": "差分の中で見せる行の範囲（hunks.py の一覧の行の数の中で、1 から数えた最初と最後）。長い差分で、変更に当たる所だけを見せる。書かなければ全部。範囲は hunks.py --check が確かめる",
           "type": "array",
           "prefixItems": [
             {

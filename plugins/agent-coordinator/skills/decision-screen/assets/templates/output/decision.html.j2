@@ -147,7 +147,7 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- if c.no_diff %}<p class="nodiff">{{ change_schema.no_diff.title }}：{{ c.no_diff }}</p>{% endif %}
 {%- for d in c.diffs or [] %}{% set h0 = hmap[d.hunk] %}{% set h = ({"path": h0.path, "rows": h0.rows[d.rows[0] - 1:d.rows[1]]} if h0 and d.rows else h0) %}
 <div class="dref"><div class="meaning">◆ {{ d.meaning }}</div>
-{%- if not h %}<p class="nodiff">{{ p.missing_hunk(d.hunk) }}</p>
+{%- if not h or not h.rows %}<p class="nodiff">{{ p.missing_hunk(d.hunk) }}</p>
 {%- elif h.rows | length > 24 %}<details><summary class="path">{{ p.hunk_count(h.path, 1, h.rows | length) }}</summary>{{ hunk(h) }}</details>
 {%- else %}<div class="path">{{ h.path }}</div>{{ hunk(h) }}{% endif %}</div>
 {%- endfor %}</div>
@@ -199,7 +199,7 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- if rest %}
 <section class="r"><h2>{{ review_schema.other.title }}</h2>
 <div class="card">{% if r.other %}<p>{{ r.other }}</p>{% endif %}
-<ul class="note">{% for path, hs in rest | groupby("path") %}<li>{{ p.hunk_count(path, hs | length, hs | map(attribute="rows") | map("length") | sum) }}</li>{% endfor %}</ul></div>
+<ul class="note">{% for path, hs in rest | groupby("path") %}<li>{{ p.hunk_count(path, hs | length, hs | map(attribute="rows") | map("length") | sum) }}{% for h in hs if h.note %}：{{ h.note }}{% endfor %}</li>{% endfor %}</ul></div>
 </section>
 {%- endif %}
 <section class="r"><h2>{{ item_schema.decide.title }}</h2>

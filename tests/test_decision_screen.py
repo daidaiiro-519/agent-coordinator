@@ -202,7 +202,7 @@ class DecisionScreen(unittest.TestCase):
             "信じてよいかの対象の書き方": (lambda d: d["review"]["trust"][0].update(**{"for": ["coordinator-local"]}), "/review/trust/0/for/0", "does not match"),
             "変わった所に差分も理由も無い": (lambda d: d["review"]["behavior"]["changes"][0].pop("diffs"), "/review/behavior/changes/0", "is not valid under any of the given schemas"),
             "差分と差分なしの両方": (lambda d: d["review"]["behavior"]["changes"][0].update(no_diff="版だけ"), "/review/behavior/changes/0", "is not valid under any of the given schemas"),
-            "差分の id の書き方": (lambda d: d["review"]["behavior"]["changes"][0]["diffs"][0].update(hunk="coordinator-local"), "/review/behavior/changes/0/diffs/0/hunk", "does not match"),
+            "差分の id の書き方": (lambda d: d["review"]["behavior"]["changes"][0]["diffs"][0].update(hunk="h3"), "/review/behavior/changes/0/diffs/0/hunk", "does not match"),
             "差分の意味が無い": (lambda d: d["review"]["behavior"]["changes"][0]["diffs"][0].pop("meaning"), "/review/behavior/changes/0/diffs/0", "'meaning' is a required property"),
             "振る舞いの変わった所が無い": (lambda d: d["review"]["behavior"].pop("changes"), "/review/behavior", "'changes' is a required property"),
             "承認の画面に残っていること": (lambda d: d.update(remaining=["a"]), "", "remaining を消す"),
@@ -246,42 +246,77 @@ class DecisionScreen(unittest.TestCase):
         found = self.violations(change)
         self.assertTrue(any(v["location"] == "/review/structure/after/links/3" and "囲みの外" in v["reason"] and "箱の間が狭く" in v["reason"] for v in found), found)
 
-    def test_hunks_script_writes_side_by_side_rows_from_pr_diff(self):
-        diff = """diff --git a/x.md b/x.md
---- a/x.md
-+++ b/x.md
-@@ -1,3 +1,3 @@
- a
--b
-+B
- c
-diff --git a/new.md b/new.md
-new file mode 100644
---- /dev/null
-+++ b/new.md
-@@ -0,0 +1,2 @@
-+one
-+two
-"""
+    def hunks(self, diff, doc=None):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "doc.json"
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(REVIEW, f, ensure_ascii=False)
-            run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), str(path)], input=diff, capture_output=True, text=True)
-            self.assertEqual(run.returncode, 0, run.stderr)
-            with open(path, encoding="utf-8") as f:
-                hunks = json.load(f)["review"]["hunks"]
-        self.assertEqual([h["id"] for h in hunks], ["h1", "h2"])
-        self.assertEqual(hunks[0]["rows"][1], {"before": {"n": 2, "text": "b", "changed": True}, "after": {"n": 2, "text": "B", "changed": True}})
-        self.assertEqual(hunks[1]["path"], "new.md")
-        self.assertEqual(hunks[1]["rows"][0], {"before": None, "after": {"n": 1, "text": "one", "changed": True}})
-        self.assertIn("h1\tx.md:2\tB", run.stdout)
+            path.write_text(json.dumps(doc or REVIEW, ensure_ascii=False), encoding="utf-8")
+            run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), str(path)], input=diff.encode("utf-8"), capture_output=True)
+            self.assertEqual(run.returncode, 0, run.stderr.decode("utf-8"))
+            return json.loads(path.read_text(encoding="utf-8"))["review"]["hunks"], run.stdout.decode("utf-8")
+
+    def check_refs(self, doc):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "doc.json"
+            path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+            run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--check", str(path)], capture_output=True)
+            return run.returncode, json.loads(run.stdout.decode("utf-8"))
+
+    def test_hunks_script_writes_side_by_side_rows_from_pr_diff(self):
+        diff = """diff --git a/x.sql b/x.sql
+--- a/x.sql
++++ b/x.sql
+@@ -1,4 +1,4 @@
+ a
+--- 古い注記
++++ 新しい注記
+ c
+ d
+diff --git a/old.md b/old.md
+deleted file mode 100644
+--- a/old.md
++++ /dev/null
+@@ -1 +0,0 @@
+-gone
+diff --git a/logo.png b/logo.png
+Binary files a/logo.png and b/logo.png differ
+"""
+        hunks, out = self.hunks(diff)
+        self.assertEqual([h["path"] for h in hunks], ["x.sql", "old.md", "logo.png"])
+        self.assertEqual(hunks[0]["rows"][1], {"before": {"n": 2, "text": "-- 古い注記", "changed": True}, "after": {"n": 2, "text": "++ 新しい注記", "changed": True}})
+        self.assertEqual(hunks[0]["rows"][3]["after"]["n"], 4)
+        self.assertEqual(hunks[1]["rows"], [{"before": {"n": 1, "text": "gone", "changed": True}, "after": None}])
+        self.assertEqual(hunks[2]["rows"], [])
+        self.assertIn("バイナリ", hunks[2]["note"])
+        self.assertIn(f"{hunks[0]['id']}\tx.sql:2\t4 行", out)
+        # 前に差分が増えても、同じ所は同じ id
+        again, _ = self.hunks("diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n-p\n+q\n" + diff)
+        self.assertEqual(again[1]["id"], hunks[0]["id"])
+
+    def test_hunks_check_returns_broken_references_as_violations(self):
+        code, result = self.check_refs(REVIEW)
+        self.assertEqual((code, result["ok"]), (0, True), result)
+        doc = copy.deepcopy(REVIEW)
+        r = doc["review"]
+        r["behavior"]["changes"][0]["diffs"][0]["hunk"] = "h000000"
+        r["behavior"]["changes"][1]["diffs"][0]["rows"] = [5, 2]
+        r["structure"]["changes"][0]["id"] = "B1"
+        r["trust"][0]["for"] = ["S9"]
+        r.pop("other")
+        code, result = self.check_refs(doc)
+        self.assertEqual(code, 1)
+        reasons = {v["location"]: v["reason"] for v in result["violations"]}
+        self.assertIn("差分 h000000 が review.hunks に無い", reasons["/review/behavior/changes/0/diffs/0/hunk"])
+        self.assertIn("行の範囲 [5, 2]", reasons["/review/behavior/changes/1/diffs/0/rows"])
+        self.assertIn("B1 が /review/behavior/changes/0 と重なっている", reasons["/review/structure/changes/0/id"])
+        self.assertIn("対象 S9 の変わった所が無い", reasons["/review/trust/0/for/0"])
+        self.assertIn("その他の変更の理由（other）が無い", reasons["/review"])
+        self.assertTrue(all("hunks.py --check" in v["next_action"] for v in result["violations"]))
 
     def test_change_with_unknown_hunk_says_what_to_do(self):
         doc = copy.deepcopy(REVIEW)
-        doc["review"]["behavior"]["changes"][0]["diffs"][0]["hunk"] = "h999"
+        doc["review"]["behavior"]["changes"][0]["diffs"][0]["hunk"] = "h999999"
         run, page = self.render(doc)
-        self.assertIn("差分 h999 が review.hunks にありません。scripts/hunks.py を実行し直してください", page)
+        self.assertIn("差分 h999999 の行が review.hunks にありません。scripts/hunks.py --check で確かめてください", page)
 
     def test_broken_diagram_is_returned_as_violation_not_template_error(self):
         doc = copy.deepcopy(REVIEW)

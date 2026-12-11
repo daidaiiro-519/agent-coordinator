@@ -9,4 +9,4 @@
 {# 図の凡例。states は状態の列挙（変わらない ・ 変わった ・ 無い）の、図に出る物 #}
 {% macro legend(states) %}<span><i class="lg-hi"></i>◆ の付いた太い線の箱：{{ states[1] }}</span><span><i class="lg-bx"></i>細い線の箱 ・ 薄い文字：{{ states[0] }}</span>{% if states | length > 2 %}<span><i class="lg-dash"></i>破線の空の箱：{{ states[2] }}</span>{% endif %}{% endmacro %}
 {% macro hunk_count(path, hunks, rows) %}{{ path }}（{{ hunks }} か所 ・ {{ rows }} 行）{% endmacro %}
-{% macro missing_hunk(id) %}差分 {{ id }} が review.hunks にありません。scripts/hunks.py を実行し直してください{% endmacro %}
+{% macro missing_hunk(id) %}差分 {{ id }} の行が review.hunks にありません。scripts/hunks.py --check で確かめてください{% endmacro %}
