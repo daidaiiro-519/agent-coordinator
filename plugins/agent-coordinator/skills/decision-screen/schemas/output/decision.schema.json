@@ -870,6 +870,9 @@
                   },
                   "body": {
                     "type": "string"
+                  },
+                  "class": {
+                    "type": "string"
                   }
                 }
               },
@@ -885,6 +888,9 @@
                     "type": "string"
                   },
                   "body": {
+                    "type": "string"
+                  },
+                  "class": {
                     "type": "string"
                   }
                 }

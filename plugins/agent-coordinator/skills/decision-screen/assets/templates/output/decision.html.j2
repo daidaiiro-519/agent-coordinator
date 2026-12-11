@@ -183,7 +183,7 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- else %}<div class="b {{ k }}">{{ mk }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>{% endif %}{% endif %}
 {%- endfor %}{% if ns.tab %}</table></div>{% endif %}</div>{% endmacro %}
 {#- HTML を描くファイルの差分に添えた画面を、分離した入れ物（shadow root）の中に描く。中のスクリプトは動かさない #}
-{%- macro shown(pv) %}{% for side in ["before", "after"] if pv[side] %}<div class="pv"><div class="pv-h">{{ p.preview_title(side) }}</div><div class="pv-box"><template shadowrootmode="open"><style>{{ pv[side].style | safe }}.page{min-width:{{ tokens.size['preview-min'].css }}}</style><div class="page" inert>{{ pv[side].body | safe }}</div></template></div></div>{% endfor %}{% endmacro %}
+{%- macro shown(pv) %}{% for side in ["before", "after"] if pv[side] %}<div class="pv"><div class="pv-h">{{ p.preview_title(side) }}</div><div class="pv-box"><template shadowrootmode="open"><style>{{ pv[side].style | safe }}.page{min-width:{{ tokens.size['preview-min'].css }}}</style><div class="page{% if pv[side].class %} {{ pv[side].class }}{% endif %}" inert>{{ pv[side].body | safe }}</div></template></div></div>{% endfor %}{% endmacro %}
 {%- macro change(c) %}
 <div class="chg"><div class="chg-h"><span class="cid">{{ c.id }}</span><span>{{ c.text }}</span></div>
 {%- if c.no_diff %}<p class="nodiff">{{ change_schema.no_diff.title }}：{{ c.no_diff }}</p>{% endif %}
@@ -287,6 +287,12 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 </div>
 </div>
 <script>
+(function(){
+  // 添えた画面の入れ物に、このページのテーマ（data-theme）を写す。入れ物の中の見た目は :host([data-theme=…]) で読む
+  var boxes=document.querySelectorAll(".pv-box");
+  function theme(){var v=document.documentElement.getAttribute("data-theme");Array.prototype.forEach.call(boxes,function(b){if(v){b.setAttribute("data-theme",v);}else{b.removeAttribute("data-theme");}});}
+  if(boxes.length){theme();new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});}
+})();
 (function(){
   var line=document.getElementById("line"),note=document.getElementById("note");
   var ids=Array.prototype.map.call(document.querySelectorAll(".item"),function(s){return s.getAttribute("data-id");});

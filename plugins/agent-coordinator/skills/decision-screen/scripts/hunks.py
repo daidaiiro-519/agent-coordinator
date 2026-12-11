@@ -19,6 +19,8 @@ import re
 import sys
 
 import difflib
+from html import escape
+from html.parser import HTMLParser
 
 TOKEN = re.compile(r"[A-Za-z0-9_]+|\s+|.", re.S)
 INLINE = re.compile(r"`[^`]+`|\*\*[^*]+\*\*")
@@ -209,21 +211,74 @@ def markdown(lines):
     return lines
 
 
+URL_ATTRS = {"href", "src", "action", "formaction", "xlink:href", "data"}
+
+
+class Shown(HTMLParser):
+    """HTML を読み直して書き出す。スクリプト ・ イベントで動く属性（on〜）・ javascript: の URL を除き、style と body の中身と、html と body の class を集める。"""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.style, self.body, self.classes = [], [], []
+        self.where = None  # "style" ・ "script" ・ "body"
+        self.in_body = False
+
+    def attrs(self, attrs):
+        out = []
+        for name, value in attrs:
+            v = re.sub(r"[\x00-\x20]", "", value or "").lower()
+            if name.startswith("on") or (name in URL_ATTRS and v.startswith("javascript:")):
+                continue
+            out.append(name if value is None else f'{name}="{escape(value, quote=True)}"')
+        return "".join(" " + x for x in out)
+
+    def handle_starttag(self, tag, attrs, end=False):
+        if tag in ("html", "body"):
+            self.classes += (dict(attrs).get("class") or "").split()
+            self.in_body = self.in_body or tag == "body"
+            return
+        if tag in ("script", "style"):
+            self.where = tag
+            return
+        if self.in_body and not self.where:
+            self.body.append(f"<{tag}{self.attrs(attrs)}{' /' if end else ''}>")
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs, end=True)
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self.where = None
+        elif tag == "body":
+            self.in_body = False
+        elif self.in_body and not self.where and tag != "html":
+            self.body.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        if self.where == "style":
+            self.style.append(data)
+        elif self.in_body and not self.where:
+            self.body.append(data)
+
+    def handle_entityref(self, name):
+        self.handle_data(f"&{name};")
+
+    def handle_charref(self, name):
+        self.handle_data(f"&#{name};")
+
+
 def page_parts(html):
-    """描いた画面の HTML から、分離した入れ物に入れる見た目（style）と中身（body）を取り出す。:root と body の見た目は、入れ物に当て直す。"""
-    style = "\n".join(re.findall(r"<style\b[^>]*>(.*?)</style\s*>", html, re.S | re.I))
-    body = re.search(r"<body\b[^>]*>(.*)</body\s*>", html, re.S | re.I)
-    body = body.group(1) if body else html
-    # スクリプトと、イベントで動く属性（onclick など）と javascript: のリンクを除く。添えた画面は見せるだけ
-    body = re.sub(r"<script\b.*?</script\s*>", "", body, flags=re.S | re.I)
-    body = re.sub(r"\s+on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", body, flags=re.I)
-    body = re.sub(r"(href|src)\s*=\s*([\"']?)\s*javascript:[^\"'>\s]*\2", r'\1=""', body, flags=re.I)
-    # :root の見た目は入れ物（:host）に当て直す。テーマの切り替え（data-theme）は、外のページの html の印を見る
-    style = re.sub(r":root:not\(\[data-theme=[^\]]*\]\)", ":host", style)
-    style = re.sub(r":root(\[[^\]]*\])", r":host-context(html\1)", style)
+    """描いた画面の HTML から、分離した入れ物（shadow root）に入れる見た目（style）と中身（body）と、html と body の class を取り出す。
+    :root の見た目は入れ物（:host）に当て直す。テーマ（data-theme）は、承認の画面が入れ物に写す印を見る。html と body の見た目は、中身を包む .page に当て直す。"""
+    p = Shown()
+    p.feed(html if re.search(r"<body\b", html, re.I) else f"<body>{html}</body>")
+    p.close()
+    style = "\n".join(p.style)
+    style = re.sub(r":root((?:\[[^\]]*\]|:not\([^)]*\))+)", r":host(\1)", style)
     style = style.replace(":root", ":host")
-    style = re.sub(r"(^|[\s,{}>~+])(?:html|body)(?=\s*[{,:.\[>~+]|\s)", r"\1.page", style)
-    return {"style": style, "body": body}
+    style = re.sub(r"\bhtml(\s+|\s*>\s*)body\b", ".page", style)
+    style = re.sub(r"(^|[\s,{}>~+])(?:html|body)(?![\w-])", r"\1.page", style)
+    return {"style": style, "body": "".join(p.body), **({"class": " ".join(p.classes)} if p.classes else {})}
 
 
 def violation(location, reason, path):
