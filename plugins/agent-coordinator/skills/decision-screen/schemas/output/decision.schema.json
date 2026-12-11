@@ -520,18 +520,15 @@
     },
     "review": {
       "title": "PR の変更",
-      "description": "PR の承認を求めるときの中身。PR を見る 3 つの観点（何が変わったか ・ 信じてよいか ・ 人が決める場面か）から導いた欄だけを持つ。コードの差分は、見ないでよい物として開く欄に置く",
+      "description": "PR の承認を求めるときの中身。手で描いた見本から導いた節（意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響）だけを持つ。主役は図で、確かめた事実と差分は開く欄に置く。変化が無い節は書かない",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "title",
+        "summary",
         "intent",
-        "answers",
-        "behavior",
-        "structure",
-        "trust",
-        "decide",
-        "code"
+        "impact",
+        "facts"
       ],
       "properties": {
         "title": {
@@ -561,9 +558,36 @@
             ]
           }
         },
+        "summary": {
+          "title": "変更",
+          "description": "題の下に出す、この PR で何が変わるかの 1 文",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "summary-change",
+                "rule": "利用者に見える変化を、前と後が分かる 1 文で書く。ファイル名や件数を書かない",
+                "principle": "最初の 1 文で、何の承認かが分かる",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "判断と PR の承認を、端末の文から推奨つきの画面へ移す。"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "34 ファイルを変更した"
+                  }
+                ]
+              }
+            ]
+          }
+        },
         "intent": {
           "title": "意図",
-          "description": "観点「何が変わったか」の意図。この変更が、ユーザーが頼んだどの目的と、どの決定に応えるか",
+          "description": "この変更が応える目的と、その出所",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -573,27 +597,26 @@
           "properties": {
             "text": {
               "title": "意図",
-              "description": "意図を 1 文",
               "type": "string",
               "minLength": 1,
-              "maxLength": 60,
+              "maxLength": 50,
               "x-semantics": {
                 "rules": [
                   {
-                    "id": "intent-from-sources",
-                    "rule": "sources の出所から言える意図だけを書く",
-                    "principle": "出所の無い意図は作り手の言い分でしかない",
+                    "id": "intent-purpose",
+                    "rule": "変更の目的（利用者が何をできるようになるか）を 1 文で書く。変更の中身（summary）を繰り返さない",
+                    "principle": "意図は、承認する人が自分の目的と比べる文である",
                     "related_fields": [
-                      "../sources"
+                      "../../summary"
                     ],
                     "good": [
                       {
-                        "value": "判断と PR の承認を、推奨つきの画面 1 枚で決められるようにする"
+                        "value": "判断と PR の承認を、推奨と出所つきの画面で、選ぶだけで決める。"
                       }
                     ],
                     "bad": [
                       {
-                        "value": "きれいにしたかった"
+                        "value": "画面を足した"
                       }
                     ]
                   }
@@ -602,51 +625,23 @@
             },
             "sources": {
               "title": "出所",
-              "description": "意図の根拠（ユーザーの言葉か承認済みの決定）",
               "type": "array",
               "minItems": 1,
-              "maxItems": 2,
+              "maxItems": 3,
               "items": {
                 "$ref": "#/$defs/source"
               }
             }
           }
         },
-        "answers": {
-          "title": "3 つの観点の答え",
-          "description": "最上部に 1 行ずつ出す、観点ごとの答え",
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "changed",
-            "trust",
-            "decide"
-          ],
-          "properties": {
-            "changed": {
-              "$ref": "#/$defs/answer",
-              "title": "何が変わったか"
-            },
-            "trust": {
-              "$ref": "#/$defs/answer",
-              "title": "信じてよいか"
-            },
-            "decide": {
-              "$ref": "#/$defs/answer",
-              "title": "人が決める場面か"
-            }
-          }
-        },
         "behavior": {
           "title": "振る舞いの前後",
-          "description": "観点「何が変わったか」の振る舞いの前後。同じ場面の、利用者に見える流れを左右に並べ、使うたびの量の前後を同じ目盛りの棒で並べる",
+          "description": "同じ場面を、前と後で同じ形に並べる。振る舞いが変わらない PR では書かない",
           "type": "object",
           "additionalProperties": false,
           "required": [
             "before",
-            "after",
-            "focus",
-            "amounts"
+            "after"
           ],
           "properties": {
             "before": {
@@ -656,206 +651,17 @@
             "after": {
               "$ref": "#/$defs/flow",
               "title": "後"
-            },
-            "sample": {
-              "title": "動いた出力を見る",
-              "description": "観点「信じてよいか」の動いた証拠。後の振る舞いを動かした出力の見本の URL",
-              "type": "string",
-              "format": "uri",
-              "pattern": "^https://",
-              "x-semantics": {
-                "rules": [
-                  {
-                    "id": "sample-shows-behavior",
-                    "rule": "この PR で動かした出力の見本を指す。PR や差分のページを指さない",
-                    "principle": "受け入れは、動いた振る舞いを見て決める",
-                    "related_fields": [],
-                    "good": [
-                      {
-                        "value": "https://claude.ai/artifact/41UWdC2q3kWXkYShWQu2Do"
-                      }
-                    ],
-                    "bad": [
-                      {
-                        "value": "https://github.com/daidaiiro-519/agent-coordinator/pull/33/files"
-                      }
-                    ]
-                  }
-                ]
-              }
-            },
-            "focus": {
-              "title": "強調する段",
-              "description": "後の流れで強調する 1 つの段の番号（上から 0、1…）。その段の状態は「変わった」にする",
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 3,
-              "x-semantics": {
-                "rules": [
-                  {
-                    "id": "focus-is-center",
-                    "rule": "変わった段のうち、利用者が受け入れを決める中心の段を選ぶ",
-                    "principle": "強調は 1 か所にする",
-                    "related_fields": [],
-                    "good": [
-                      {
-                        "value": "2（利用者が画面で選ぶ段）"
-                      }
-                    ],
-                    "bad": [
-                      {
-                        "value": "0（変わらないスレッドの段）"
-                      }
-                    ]
-                  }
-                ]
-              }
-            },
-            "amounts": {
-              "title": "使うたびの量",
-              "description": "観点「何が変わったか」の量の前後。前と後で実測した量",
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 3,
-              "items": {
-                "$ref": "#/$defs/amount"
-              }
             }
-          },
-          "allOf": [
-            {
-              "if": {
-                "properties": {
-                  "focus": {
-                    "const": 0
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "after": {
-                    "properties": {
-                      "steps": {
-                        "minItems": 1,
-                        "prefixItems": [
-                          {
-                            "properties": {
-                              "state": {
-                                "const": "変わった"
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "focus": {
-                    "const": 1
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "after": {
-                    "properties": {
-                      "steps": {
-                        "minItems": 2,
-                        "prefixItems": [
-                          {},
-                          {
-                            "properties": {
-                              "state": {
-                                "const": "変わった"
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "focus": {
-                    "const": 2
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "after": {
-                    "properties": {
-                      "steps": {
-                        "minItems": 3,
-                        "prefixItems": [
-                          {},
-                          {},
-                          {
-                            "properties": {
-                              "state": {
-                                "const": "変わった"
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "focus": {
-                    "const": 3
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "after": {
-                    "properties": {
-                      "steps": {
-                        "minItems": 4,
-                        "prefixItems": [
-                          {},
-                          {},
-                          {},
-                          {
-                            "properties": {
-                              "state": {
-                                "const": "変わった"
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          ]
+          }
         },
         "structure": {
           "title": "構成の前後",
-          "description": "観点「何が変わったか」の構成の前後。部品とつながりの図を、同じ位置の箱で左右に並べる",
+          "description": "部品とつながりを、前と後で同じ位置に並べる。構成が変わらない PR では書かない",
           "type": "object",
           "additionalProperties": false,
           "required": [
             "before",
-            "after",
-            "focus"
+            "after"
           ],
           "properties": {
             "before": {
@@ -866,1736 +672,79 @@
               "$ref": "#/$defs/diagram",
               "title": "後"
             },
-            "focus": {
-              "title": "強調する箱",
-              "description": "後の図で強調する 1 つの箱の位置。その箱の状態は「変わった」にする",
-              "enum": [
-                "0-0",
-                "1-0",
-                "0-1",
-                "1-1",
-                "0-2",
-                "1-2"
-              ],
+            "note": {
+              "title": "注記",
+              "description": "図に描かない変化の 1 文",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
               "x-semantics": {
                 "rules": [
                   {
-                    "id": "focus-box-is-center",
-                    "rule": "変わった箱のうち、意図の中心の箱を選ぶ",
-                    "principle": "強調は 1 か所にする",
+                    "id": "structure-note",
+                    "rule": "図に描かなかった部品の変化を短く書く",
+                    "principle": "図は要点だけを描く",
                     "related_fields": [],
                     "good": [
                       {
-                        "value": "1-0（新しい decision-screen）"
+                        "value": "ほかの Skill は版だけ変わる。"
                       }
                     ],
                     "bad": [
                       {
-                        "value": "0-0（呼ぶ 1 文が増えただけの箱）"
+                        "value": "いろいろ変えた"
                       }
                     ]
                   }
                 ]
               }
             }
-          },
-          "allOf": [
-            {
-              "if": {
-                "properties": {
-                  "focus": {
-                    "const": "0-0"
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "after": {
-                    "properties": {
-                      "boxes": {
-                        "required": [
-                          "0-0"
-                        ],
-                        "properties": {
-                          "0-0": {
-                            "properties": {
-                              "state": {
-                                "const": "変わった"
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "focus": {
-                    "const": "1-0"
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "after": {
-                    "properties": {
-                      "boxes": {
-                        "required": [
-                          "1-0"
-                        ],
-                        "properties": {
-                          "1-0": {
-                            "properties": {
-                              "state": {
-                                "const": "変わった"
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "focus": {
-                    "const": "0-1"
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "after": {
-                    "properties": {
-                      "boxes": {
-                        "required": [
-                          "0-1"
-                        ],
-                        "properties": {
-                          "0-1": {
-                            "properties": {
-                              "state": {
-                                "const": "変わった"
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "focus": {
-                    "const": "1-1"
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "after": {
-                    "properties": {
-                      "boxes": {
-                        "required": [
-                          "1-1"
-                        ],
-                        "properties": {
-                          "1-1": {
-                            "properties": {
-                              "state": {
-                                "const": "変わった"
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "focus": {
-                    "const": "0-2"
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "after": {
-                    "properties": {
-                      "boxes": {
-                        "required": [
-                          "0-2"
-                        ],
-                        "properties": {
-                          "0-2": {
-                            "properties": {
-                              "state": {
-                                "const": "変わった"
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            {
-              "if": {
-                "properties": {
-                  "focus": {
-                    "const": "1-2"
-                  }
-                }
-              },
-              "then": {
-                "properties": {
-                  "after": {
-                    "properties": {
-                      "boxes": {
-                        "required": [
-                          "1-2"
-                        ],
-                        "properties": {
-                          "1-2": {
-                            "properties": {
-                              "state": {
-                                "const": "変わった"
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          ]
-        },
-        "trust": {
-          "title": "信じてよいか",
-          "description": "観点「信じてよいか」の動いた証拠と影響範囲",
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "runs",
-            "unchecked",
-            "reach"
-          ],
-          "properties": {
-            "runs": {
-              "title": "動いた証拠",
-              "description": "動かして確かめた物ごとの合否と回数",
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 4,
-              "items": {
-                "$ref": "#/$defs/run"
-              }
-            },
-            "unchecked": {
-              "title": "確かめていない場面",
-              "description": "動いた証拠のうち、人が見る物。動かして確かめていない場面",
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 3,
-              "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 40,
-                "x-semantics": {
-                  "rules": [
-                    {
-                      "id": "unchecked-scene",
-                      "rule": "動かしていない場面を、利用者に見える言葉で書く",
-                      "principle": "人が見るのは、確かめていない場面だけである",
-                      "related_fields": [],
-                      "good": [
-                        {
-                          "value": "Skill の起動の評価"
-                        }
-                      ],
-                      "bad": [
-                        {
-                          "value": "特になし"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              }
-            },
-            "reach": {
-              "title": "影響範囲",
-              "description": "変わりうる場面ごとの、根拠の事実と確かさ",
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 3,
-              "items": {
-                "$ref": "#/$defs/reach"
-              }
-            }
           }
         },
-        "code": {
-          "title": "見ないでよい物",
-          "description": "コードの差分。承認の判断には使わず、差分が要る人のために開く欄に置く",
+        "impact": {
+          "title": "影響",
+          "description": "良い影響 ・ 負担 ・ 取り消せるかの行。取り消しの行は 1 つだけ必ず置く",
           "type": "array",
-          "maxItems": 8,
+          "minItems": 1,
+          "maxItems": 5,
           "items": {
-            "$ref": "#/$defs/file"
-          }
-        },
-        "decide": {
-          "title": "人が決める場面",
-          "description": "観点「人が決める場面か」の要求の層と取り消せない操作。どちらも必ず 1 行出す",
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "requirement",
-            "merge"
-          ],
-          "properties": {
-            "requirement": {
-              "title": "要求の層",
-              "description": "要求（ユースケース ・ 業務ルール ・ 受け入れ条件）が変わるか。変わるなら、要求の文の前と後と、承認済みの決定",
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "state"
-              ],
-              "properties": {
-                "state": {
-                  "title": "変化",
-                  "description": "要求の層に触れるか",
-                  "enum": [
-                    "触れない",
-                    "触れる"
-                  ]
-                },
-                "before": {
-                  "title": "前",
-                  "description": "変わる前の要求の文",
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 60,
-                  "x-semantics": {
-                    "rules": [
-                      {
-                        "id": "requirement-sentence",
-                        "rule": "要求の文を、利用者に見える振る舞いで書く",
-                        "principle": "要求の層は、利用者との約束である",
-                        "related_fields": [],
-                        "good": [
-                          {
-                            "value": "判断は、コーディネーターが端末の文で聞く"
-                          }
-                        ],
-                        "bad": [
-                          {
-                            "value": "decision-screen を足す"
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                },
-                "after": {
-                  "title": "後",
-                  "description": "変わった後の要求の文",
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 60,
-                  "x-semantics": {
-                    "rules": [
-                      {
-                        "id": "requirement-sentence-after",
-                        "rule": "要求の文を、利用者に見える振る舞いで書く",
-                        "principle": "要求の層は、利用者との約束である",
-                        "related_fields": [],
-                        "good": [
-                          {
-                            "value": "判断と PR の承認は、推奨つきの決める画面で聞く"
-                          }
-                        ],
-                        "bad": [
-                          {
-                            "value": "テンプレートを足した"
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                },
-                "decision": {
-                  "$ref": "#/$defs/source",
-                  "title": "承認済みの決定"
-                }
-              },
-              "if": {
-                "properties": {
-                  "state": {
-                    "const": "触れる"
-                  }
-                }
-              },
-              "then": {
-                "required": [
-                  "before",
-                  "after",
-                  "decision"
-                ],
-                "properties": {
-                  "decision": {
-                    "properties": {
-                      "kind": {
-                        "const": "承認済みの決定"
-                      }
-                    }
-                  }
-                }
-              },
-              "else": {
-                "not": {
-                  "description": "要求の層に触れないときは、前 ・ 後 ・ 決定を書かない",
-                  "anyOf": [
-                    {
-                      "required": [
-                        "before"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "after"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "decision"
-                      ]
-                    }
-                  ]
-                }
-              }
-            },
-            "merge": {
-              "title": "取り消せない操作",
-              "description": "マージしたときに起きることと、戻し方。戻し方はここだけに書く",
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "happens",
-                "undo"
-              ],
-              "properties": {
-                "happens": {
-                  "title": "マージで起きること",
-                  "description": "版の更新と配布 ・ 公開 ・ 削除など",
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 40,
-                  "x-semantics": {
-                    "rules": [
-                      {
-                        "id": "merge-happens",
-                        "rule": "マージで起きる操作と、届く先を書く",
-                        "principle": "人が決めるのは、取り消せない操作である",
-                        "related_fields": [],
-                        "good": [
-                          {
-                            "value": "0.15.0 が marketplace から配られる"
-                          }
-                        ],
-                        "bad": [
-                          {
-                            "value": "main に入る"
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                },
-                "undo": {
-                  "title": "戻し方",
-                  "description": "起きたことを戻す操作。戻せないときは、戻せないと書く",
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 40,
-                  "x-semantics": {
-                    "rules": [
-                      {
-                        "id": "merge-undo",
-                        "rule": "戻す操作を書く。戻せないなら、戻せないと書く",
-                        "principle": "戻し方が分かれば、決める重さが分かる",
-                        "related_fields": [],
-                        "good": [
-                          {
-                            "value": "revert して版を 0.15.1 に上げる"
-                          }
-                        ],
-                        "bad": [
-                          {
-                            "value": "気をつける"
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "diagram": {
-      "description": "構成の図。箱を、位置（列-段。列は左から 0、1、段は上から 0、1、2）を鍵にして置き、つながりを矢印で描く。位置が鍵なので、同じ位置に 2 つの箱は置けない",
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "boxes": {
-          "title": "箱",
-          "description": "位置（列-段）を鍵にした箱",
-          "type": "object",
-          "minProperties": 1,
-          "propertyNames": {
-            "enum": [
-              "0-0",
-              "1-0",
-              "0-1",
-              "1-1",
-              "0-2",
-              "1-2"
-            ]
+            "$ref": "#/$defs/impact"
           },
-          "properties": {
-            "0-0": {
-              "$ref": "#/$defs/box",
-              "properties": {
-                "to": {
-                  "items": {
-                    "not": {
-                      "const": "0-0",
-                      "description": "自分の箱へのつながりは描けない。位置 0-0 の箱の to から 0-0 を消す"
-                    }
-                  }
-                }
-              }
-            },
-            "1-0": {
-              "$ref": "#/$defs/box",
-              "properties": {
-                "to": {
-                  "items": {
-                    "not": {
-                      "const": "1-0",
-                      "description": "自分の箱へのつながりは描けない。位置 1-0 の箱の to から 1-0 を消す"
-                    }
-                  }
-                }
-              }
-            },
-            "0-1": {
-              "$ref": "#/$defs/box",
-              "properties": {
-                "to": {
-                  "items": {
-                    "not": {
-                      "const": "0-1",
-                      "description": "自分の箱へのつながりは描けない。位置 0-1 の箱の to から 0-1 を消す"
-                    }
-                  }
-                }
-              }
-            },
-            "1-1": {
-              "$ref": "#/$defs/box",
-              "properties": {
-                "to": {
-                  "items": {
-                    "not": {
-                      "const": "1-1",
-                      "description": "自分の箱へのつながりは描けない。位置 1-1 の箱の to から 1-1 を消す"
-                    }
-                  }
-                }
-              }
-            },
-            "0-2": {
-              "$ref": "#/$defs/box",
-              "properties": {
-                "to": {
-                  "items": {
-                    "not": {
-                      "const": "0-2",
-                      "description": "自分の箱へのつながりは描けない。位置 0-2 の箱の to から 0-2 を消す"
-                    }
-                  }
-                }
-              }
-            },
-            "1-2": {
-              "$ref": "#/$defs/box",
-              "properties": {
-                "to": {
-                  "items": {
-                    "not": {
-                      "const": "1-2",
-                      "description": "自分の箱へのつながりは描けない。位置 1-2 の箱の to から 1-2 を消す"
-                    }
-                  }
-                }
+          "contains": {
+            "properties": {
+              "kind": {
+                "const": "取り消し"
               }
             }
           },
-          "x-semantics": {
-            "rules": [
-              {
-                "id": "boxes-same-place",
-                "rule": "前と後で、同じ物の箱は同じ位置に置く。前に無い物は、前の図に状態「無い」で置く",
-                "principle": "同じ形を左右に並べると、変わった所だけが目に入る",
-                "related_fields": [],
-                "good": [
-                  {
-                    "value": "前の decision-screen を状態「無い」で 1-0 に置き、後も 1-0 に置く"
-                  }
-                ],
-                "bad": [
-                  {
-                    "value": "前と後で同じ物を別の位置に置く"
-                  }
-                ]
-              }
-            ]
-          }
-        }
-      },
-      "required": [
-        "boxes"
-      ],
-      "allOf": [
-        {
-          "not": {
-            "description": "位置 0-0 の箱が、箱の無い位置 1-0 につながっている。1-0 に箱を置くか、0-0 の to から 1-0 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-0"
-                ],
-                "not": {
-                  "required": [
-                    "1-0"
-                  ]
-                },
-                "properties": {
-                  "0-0": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-0"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
+          "minContains": 1,
+          "maxContains": 1
         },
-        {
-          "not": {
-            "description": "位置 0-0 の箱が、箱の無い位置 0-1 につながっている。0-1 に箱を置くか、0-0 の to から 0-1 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-0"
-                ],
-                "not": {
-                  "required": [
-                    "0-1"
-                  ]
-                },
-                "properties": {
-                  "0-0": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-1"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-0 の箱が、箱の無い位置 1-1 につながっている。1-1 に箱を置くか、0-0 の to から 1-1 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-0"
-                ],
-                "not": {
-                  "required": [
-                    "1-1"
-                  ]
-                },
-                "properties": {
-                  "0-0": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-1"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-0 の箱が、箱の無い位置 0-2 につながっている。0-2 に箱を置くか、0-0 の to から 0-2 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-0"
-                ],
-                "not": {
-                  "required": [
-                    "0-2"
-                  ]
-                },
-                "properties": {
-                  "0-0": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-2"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-0 の箱が、箱の無い位置 1-2 につながっている。1-2 に箱を置くか、0-0 の to から 1-2 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-0"
-                ],
-                "not": {
-                  "required": [
-                    "1-2"
-                  ]
-                },
-                "properties": {
-                  "0-0": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-2"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-0 の箱が、箱の無い位置 0-0 につながっている。0-0 に箱を置くか、1-0 の to から 0-0 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-0"
-                ],
-                "not": {
-                  "required": [
-                    "0-0"
-                  ]
-                },
-                "properties": {
-                  "1-0": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-0"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-0 の箱が、箱の無い位置 0-1 につながっている。0-1 に箱を置くか、1-0 の to から 0-1 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-0"
-                ],
-                "not": {
-                  "required": [
-                    "0-1"
-                  ]
-                },
-                "properties": {
-                  "1-0": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-1"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-0 の箱が、箱の無い位置 1-1 につながっている。1-1 に箱を置くか、1-0 の to から 1-1 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-0"
-                ],
-                "not": {
-                  "required": [
-                    "1-1"
-                  ]
-                },
-                "properties": {
-                  "1-0": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-1"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-0 の箱が、箱の無い位置 0-2 につながっている。0-2 に箱を置くか、1-0 の to から 0-2 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-0"
-                ],
-                "not": {
-                  "required": [
-                    "0-2"
-                  ]
-                },
-                "properties": {
-                  "1-0": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-2"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-0 の箱が、箱の無い位置 1-2 につながっている。1-2 に箱を置くか、1-0 の to から 1-2 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-0"
-                ],
-                "not": {
-                  "required": [
-                    "1-2"
-                  ]
-                },
-                "properties": {
-                  "1-0": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-2"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-1 の箱が、箱の無い位置 0-0 につながっている。0-0 に箱を置くか、0-1 の to から 0-0 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-1"
-                ],
-                "not": {
-                  "required": [
-                    "0-0"
-                  ]
-                },
-                "properties": {
-                  "0-1": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-0"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-1 の箱が、箱の無い位置 1-0 につながっている。1-0 に箱を置くか、0-1 の to から 1-0 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-1"
-                ],
-                "not": {
-                  "required": [
-                    "1-0"
-                  ]
-                },
-                "properties": {
-                  "0-1": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-0"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-1 の箱が、箱の無い位置 1-1 につながっている。1-1 に箱を置くか、0-1 の to から 1-1 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-1"
-                ],
-                "not": {
-                  "required": [
-                    "1-1"
-                  ]
-                },
-                "properties": {
-                  "0-1": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-1"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-1 の箱が、箱の無い位置 0-2 につながっている。0-2 に箱を置くか、0-1 の to から 0-2 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-1"
-                ],
-                "not": {
-                  "required": [
-                    "0-2"
-                  ]
-                },
-                "properties": {
-                  "0-1": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-2"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-1 の箱が、箱の無い位置 1-2 につながっている。1-2 に箱を置くか、0-1 の to から 1-2 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-1"
-                ],
-                "not": {
-                  "required": [
-                    "1-2"
-                  ]
-                },
-                "properties": {
-                  "0-1": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-2"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-1 の箱が、箱の無い位置 0-0 につながっている。0-0 に箱を置くか、1-1 の to から 0-0 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-1"
-                ],
-                "not": {
-                  "required": [
-                    "0-0"
-                  ]
-                },
-                "properties": {
-                  "1-1": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-0"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-1 の箱が、箱の無い位置 1-0 につながっている。1-0 に箱を置くか、1-1 の to から 1-0 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-1"
-                ],
-                "not": {
-                  "required": [
-                    "1-0"
-                  ]
-                },
-                "properties": {
-                  "1-1": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-0"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-1 の箱が、箱の無い位置 0-1 につながっている。0-1 に箱を置くか、1-1 の to から 0-1 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-1"
-                ],
-                "not": {
-                  "required": [
-                    "0-1"
-                  ]
-                },
-                "properties": {
-                  "1-1": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-1"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-1 の箱が、箱の無い位置 0-2 につながっている。0-2 に箱を置くか、1-1 の to から 0-2 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-1"
-                ],
-                "not": {
-                  "required": [
-                    "0-2"
-                  ]
-                },
-                "properties": {
-                  "1-1": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-2"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-1 の箱が、箱の無い位置 1-2 につながっている。1-2 に箱を置くか、1-1 の to から 1-2 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-1"
-                ],
-                "not": {
-                  "required": [
-                    "1-2"
-                  ]
-                },
-                "properties": {
-                  "1-1": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-2"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-2 の箱が、箱の無い位置 0-0 につながっている。0-0 に箱を置くか、0-2 の to から 0-0 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-2"
-                ],
-                "not": {
-                  "required": [
-                    "0-0"
-                  ]
-                },
-                "properties": {
-                  "0-2": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-0"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-2 の箱が、箱の無い位置 1-0 につながっている。1-0 に箱を置くか、0-2 の to から 1-0 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-2"
-                ],
-                "not": {
-                  "required": [
-                    "1-0"
-                  ]
-                },
-                "properties": {
-                  "0-2": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-0"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-2 の箱が、箱の無い位置 0-1 につながっている。0-1 に箱を置くか、0-2 の to から 0-1 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-2"
-                ],
-                "not": {
-                  "required": [
-                    "0-1"
-                  ]
-                },
-                "properties": {
-                  "0-2": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-1"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-2 の箱が、箱の無い位置 1-1 につながっている。1-1 に箱を置くか、0-2 の to から 1-1 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-2"
-                ],
-                "not": {
-                  "required": [
-                    "1-1"
-                  ]
-                },
-                "properties": {
-                  "0-2": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-1"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-2 の箱が、箱の無い位置 1-2 につながっている。1-2 に箱を置くか、0-2 の to から 1-2 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-2"
-                ],
-                "not": {
-                  "required": [
-                    "1-2"
-                  ]
-                },
-                "properties": {
-                  "0-2": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-2"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-2 の箱が、箱の無い位置 0-0 につながっている。0-0 に箱を置くか、1-2 の to から 0-0 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-2"
-                ],
-                "not": {
-                  "required": [
-                    "0-0"
-                  ]
-                },
-                "properties": {
-                  "1-2": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-0"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-2 の箱が、箱の無い位置 1-0 につながっている。1-0 に箱を置くか、1-2 の to から 1-0 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-2"
-                ],
-                "not": {
-                  "required": [
-                    "1-0"
-                  ]
-                },
-                "properties": {
-                  "1-2": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-0"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-2 の箱が、箱の無い位置 0-1 につながっている。0-1 に箱を置くか、1-2 の to から 0-1 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-2"
-                ],
-                "not": {
-                  "required": [
-                    "0-1"
-                  ]
-                },
-                "properties": {
-                  "1-2": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-1"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-2 の箱が、箱の無い位置 1-1 につながっている。1-1 に箱を置くか、1-2 の to から 1-1 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-2"
-                ],
-                "not": {
-                  "required": [
-                    "1-1"
-                  ]
-                },
-                "properties": {
-                  "1-2": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-1"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-2 の箱が、箱の無い位置 0-2 につながっている。0-2 に箱を置くか、1-2 の to から 0-2 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-2"
-                ],
-                "not": {
-                  "required": [
-                    "0-2"
-                  ]
-                },
-                "properties": {
-                  "1-2": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-2"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-0 から 0-2 へのつながりは、間の 0-1 の箱を横切る。箱を隣の位置に移すか、0-0 の to から 0-2 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-0",
-                  "0-1"
-                ],
-                "properties": {
-                  "0-0": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-2"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 0-2 から 0-0 へのつながりは、間の 0-1 の箱を横切る。箱を隣の位置に移すか、0-2 の to から 0-0 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "0-2",
-                  "0-1"
-                ],
-                "properties": {
-                  "0-2": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "0-0"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-0 から 1-2 へのつながりは、間の 1-1 の箱を横切る。箱を隣の位置に移すか、1-0 の to から 1-2 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-0",
-                  "1-1"
-                ],
-                "properties": {
-                  "1-0": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-2"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "not": {
-            "description": "位置 1-2 から 1-0 へのつながりは、間の 1-1 の箱を横切る。箱を隣の位置に移すか、1-2 の to から 1-0 を消す",
-            "properties": {
-              "boxes": {
-                "required": [
-                  "1-2",
-                  "1-1"
-                ],
-                "properties": {
-                  "1-2": {
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "contains": {
-                          "const": "1-0"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      ]
-    },
-    "box": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "state"
-      ],
-      "properties": {
-        "name": {
-          "title": "名前",
-          "description": "箱が表す物の名前。箱の幅に収まるよう、全角を含むなら 10 字まで、半角だけなら 21 字まで",
-          "type": "string",
-          "minLength": 1,
-          "x-semantics": {
-            "rules": [
-              {
-                "id": "box-name-real-thing",
-                "rule": "実物（Skill ・ ファイル ・ 道具 ・ 人）の名前を書く",
-                "principle": "図は実物を描く",
-                "related_fields": [],
-                "good": [
-                  {
-                    "value": "coordinator-local"
-                  }
-                ],
-                "bad": [
-                  {
-                    "value": "処理の流れ"
-                  }
-                ]
-              }
-            ]
-          },
-          "anyOf": [
-            {
-              "maxLength": 10
-            },
-            {
-              "pattern": "^[\\x20-\\x7e]{1,21}$"
-            }
-          ]
-        },
-        "note": {
-          "title": "説明",
-          "description": "箱の中に出す説明。1 行 10 字まで、2 行まで",
+        "facts": {
+          "title": "確かめた事実",
+          "description": "影響の行の根拠。開く欄の中に出す",
           "type": "array",
-          "maxItems": 2,
+          "minItems": 1,
+          "maxItems": 8,
           "items": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 10,
+            "maxLength": 160,
             "x-semantics": {
               "rules": [
                 {
-                  "id": "box-note-what-changed",
-                  "rule": "この箱で何があるか、何が変わったかを短く書く",
-                  "principle": "説明は、箱の状態を読む手がかりである",
+                  "id": "fact-checked",
+                  "rule": "確かめた物と、そのコマンドか出所と、結果を 1 行で書く",
+                  "principle": "確かめた事実は、開く欄で読む人のための証拠である",
                   "related_fields": [],
                   "good": [
                     {
-                      "value": "Skill を呼ぶ →"
+                      "value": "試験：python3 -m unittest discover -s tests → OK（実測）"
                     }
                   ],
                   "bad": [
                     {
-                      "value": "いい感じ"
+                      "value": "ちゃんと動いた"
                     }
                   ]
                 }
@@ -2603,30 +752,13 @@
             }
           }
         },
-        "state": {
-          "title": "状態",
-          "description": "前の図から見て、この箱が変わらないか、変わったか、無いか。変わった箱はいくつでもよい（強調する 1 つは structure の focus で選ぶ）",
-          "enum": [
-            "変わらない",
-            "変わった",
-            "無い"
-          ]
-        },
-        "to": {
-          "title": "つながりの先",
-          "description": "この箱から矢印を引く先の箱の位置",
+        "code": {
+          "title": "差分",
+          "description": "コードの差分。承認の判断には使わず、差分が要る人のために開く欄に置く",
           "type": "array",
-          "maxItems": 2,
-          "uniqueItems": true,
+          "maxItems": 3,
           "items": {
-            "enum": [
-              "0-0",
-              "1-0",
-              "0-1",
-              "1-1",
-              "0-2",
-              "1-2"
-            ]
+            "$ref": "#/$defs/file"
           }
         }
       }
@@ -2767,53 +899,53 @@
         }
       }
     },
-    "answer": {
+    "line": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "text",
-        "state"
+        "as"
       ],
       "properties": {
         "text": {
-          "title": "答え",
-          "description": "観点の問いへの答えを短い文で",
+          "title": "文",
+          "description": "画面や端末に出る文の 1 行",
           "type": "string",
           "minLength": 1,
-          "maxLength": 40,
+          "maxLength": 24,
           "x-semantics": {
             "rules": [
               {
-                "id": "answer-short",
-                "rule": "観点の問いに 1 文で答える。ファイル名 ・ 試験の件数を主語にしない",
-                "principle": "最上部の 3 行は、観点ごとの結論である",
+                "id": "line-as-seen",
+                "rule": "利用者がその場面で見る文を、要約せずに短く写す。ファイル名や件数を書かない",
+                "principle": "振る舞いの前後は、利用者が見る物で比べる",
                 "related_fields": [],
                 "good": [
                   {
-                    "value": "端末の文で聞く形が、推奨つきの画面 1 枚になる"
+                    "value": "推奨：A 表のとおり"
                   },
                   {
-                    "value": "試験と描画を確かめ、Skill の起動の評価だけが残る"
+                    "value": "D1-A D2-A D3-A"
                   }
                 ],
                 "bad": [
                   {
-                    "value": "decision.html.j2 を足した"
-                  },
-                  {
-                    "value": "試験と描画は確かめた。Skill の評価はまだ"
+                    "value": "decision.html.j2 を描く"
                   }
                 ]
               }
             ]
           }
         },
-        "state": {
-          "title": "状態",
-          "description": "この答えが、通すことに対して良いか、確かめてほしい所か。画面は色と文字の両方で示す",
+        "as": {
+          "title": "出し方",
+          "description": "文の出し方。見出し ・ 選択肢 ・ 推奨の選択肢 ・ 返す 1 行 ・ 文。端末の箱では、どれも端末の文字で出す",
           "enum": [
-            "良い",
-            "要注意"
+            "文",
+            "見出し",
+            "選択肢",
+            "推奨の選択肢",
+            "返す 1 行"
           ]
         }
       }
@@ -2823,26 +955,29 @@
       "additionalProperties": false,
       "required": [
         "who",
-        "does",
-        "state"
+        "look",
+        "lines"
       ],
       "properties": {
         "who": {
           "title": "誰",
-          "description": "この段で動く人か物",
+          "description": "この段で見る人か、見せる物",
           "type": "string",
           "minLength": 1,
-          "maxLength": 10,
+          "maxLength": 12,
           "x-semantics": {
             "rules": [
               {
                 "id": "step-who-actor",
-                "rule": "利用者 ・ コーディネーター ・ スレッドなど、動く人か物を書く",
-                "principle": "振る舞いは、誰が何をするかで描く",
+                "rule": "利用者 ・ コーディネーター ・ 承認が要る PR など、その場面の人か物を書く",
+                "principle": "振る舞いは、誰が何を見るかで描く",
                 "related_fields": [],
                 "good": [
                   {
                     "value": "利用者"
+                  },
+                  {
+                    "value": "承認が要る PR"
                   }
                 ],
                 "bad": [
@@ -2854,52 +989,39 @@
             ]
           }
         },
-        "does": {
-          "title": "すること",
-          "description": "この段で、渡す物 ・ 見る物 ・ する操作",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 22,
-          "x-semantics": {
-            "rules": [
-              {
-                "id": "step-does-visible",
-                "rule": "その段の人か物が、ほかの人に渡す物（メッセージ ・ 画面の URL ・ PR）か、画面で見る物か、する操作を書く。利用者以外の段でも、次の段の人に届く物だけを書き、誰にも見えない処理（ファイルを書く ・ コマンドを動かす ・ 検証する）を書かない",
-                "principle": "振る舞いの前後は、利用者に見える流れで比べる",
-                "related_fields": [],
-                "good": [
-                  {
-                    "value": "画面で選び、1 行を返す"
-                  },
-                  {
-                    "value": "推奨つきの画面の URL を渡す"
-                  }
-                ],
-                "bad": [
-                  {
-                    "value": "Jinja2 で HTML を描く"
-                  },
-                  {
-                    "value": "JSON を書いて描く"
-                  }
-                ]
-              }
-            ]
+        "look": {
+          "title": "見た目",
+          "description": "端末（端末に出る文）か、枠（画面や、人がすること）",
+          "enum": [
+            "端末",
+            "枠"
+          ]
+        },
+        "lines": {
+          "title": "中身",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/line"
           }
         },
         "state": {
           "title": "状態",
-          "description": "前の流れから見て、この段が変わらないか、変わったか、無いか。変わった段はいくつでもよい（強調する 1 つは behavior の focus で選ぶ）",
+          "description": "後の図で、前から変わった段は「変わった」にし、amber で示す。前の図では書かない",
           "enum": [
             "変わらない",
-            "変わった",
-            "無い"
+            "変わった"
           ]
+        },
+        "continues": {
+          "title": "前の段から続く",
+          "description": "true なら、前の段から矢印でつなぐ。別の場面なら書かない",
+          "type": "boolean"
         }
       }
     },
     "flow": {
-      "description": "利用者に見える流れ。段を上から順に並べる",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -2909,7 +1031,7 @@
         "steps": {
           "title": "段",
           "type": "array",
-          "minItems": 2,
+          "minItems": 1,
           "maxItems": 4,
           "items": {
             "$ref": "#/$defs/step"
@@ -2918,12 +1040,12 @@
             "rules": [
               {
                 "id": "steps-same-scene",
-                "rule": "前と後で同じ場面を、同じ段の数で書く。前に無い段は、状態「無い」で置く",
+                "rule": "前と後で同じ場面を、同じ段の数と同じ誰で書く",
                 "principle": "同じ形を左右に並べると、変わった所だけが目に入る",
                 "related_fields": [],
                 "good": [
                   {
-                    "value": "前も後も「スレッドが上げる → コーディネーターが聞く → 利用者が答える」の 3 段"
+                    "value": "前も後も コーディネーター → 利用者 → 承認が要る PR"
                   }
                 ],
                 "bad": [
@@ -2937,179 +1059,861 @@
         }
       }
     },
-    "amount": {
+    "box": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "name",
-        "unit",
-        "before",
-        "after"
+        "state"
       ],
       "properties": {
         "name": {
-          "title": "量",
-          "description": "使うたびの量の名前（回数 ・ 時間 ・ 字数 ・ 要る道具の数）",
+          "title": "名前",
+          "description": "部品の実物の名前。囲みの中の箱は全角 20 字 ・ 半角 40 字まで",
           "type": "string",
           "minLength": 1,
-          "maxLength": 16,
+          "not": {
+            "description": "箱の名前が箱の幅を超える。全角を含むなら 20 字まで、半角だけなら 40 字までにする",
+            "anyOf": [
+              {
+                "minLength": 41
+              },
+              {
+                "minLength": 21,
+                "pattern": "[^\\x20-\\x7e]"
+              }
+            ]
+          },
           "x-semantics": {
             "rules": [
               {
-                "id": "amount-per-use",
-                "rule": "1 回使うたびに、利用者かエージェントが払う量を書く。作るときに 1 回だけ払う量を書かない",
-                "principle": "使うたびの量も、利用者が受け取る結果である",
+                "id": "box-name-real-thing",
+                "rule": "Skill ・ 道具 ・ 製品の実物の名前を書く",
+                "principle": "図は実物を描く",
                 "related_fields": [],
                 "good": [
                   {
-                    "value": "1 回の描画の時間"
+                    "value": "decision-screen（新しい Skill）"
                   }
                 ],
                 "bad": [
                   {
-                    "value": "足したファイルの数"
+                    "value": "描く処理"
                   }
                 ]
               }
             ]
           }
         },
-        "unit": {
-          "title": "単位",
-          "description": "量の単位",
+        "note": {
+          "title": "説明",
+          "description": "箱で何をするか、何が変わったかの短い文。無い箱では書かない",
           "type": "string",
           "minLength": 1,
-          "maxLength": 6
+          "maxLength": 40,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "box-note-role",
+                "rule": "この部品が何をするかを、要求の言葉で書く",
+                "principle": "説明は、箱の役目を読む手がかりである",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "画面の Skill を呼ぶ"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "+12 行"
+                  }
+                ]
+              }
+            ]
+          },
+          "not": {
+            "description": "箱の説明が箱の幅を超える。全角を含むなら 20 字まで、半角だけなら 40 字までにする",
+            "anyOf": [
+              {
+                "minLength": 41
+              },
+              {
+                "minLength": 21,
+                "pattern": "[^\\x20-\\x7e]"
+              }
+            ]
+          }
         },
-        "before": {
-          "title": "前",
-          "description": "前の振る舞いで測った量。前に無いときは 0",
-          "type": "number",
-          "minimum": 0
-        },
-        "after": {
-          "title": "後",
-          "description": "後の振る舞いで測った量",
-          "type": "number",
-          "minimum": 0
+        "state": {
+          "title": "状態",
+          "description": "前の図から見て変わらないか、変わったか、無いか。変わった箱は amber、無い箱は破線で描く",
+          "enum": [
+            "変わらない",
+            "変わった",
+            "無い"
+          ]
         }
       }
     },
-    "run": {
+    "diagram": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "what",
-        "result",
-        "times"
+        "boxes"
       ],
       "properties": {
-        "what": {
-          "title": "動かした物",
-          "description": "実物を動かして確かめた物",
+        "group": {
+          "title": "囲み",
+          "description": "i0〜i2 の箱を囲む物の名前（プラグインと版など）",
           "type": "string",
           "minLength": 1,
-          "maxLength": 24,
+          "maxLength": 20,
           "x-semantics": {
             "rules": [
               {
-                "id": "run-what-moved",
-                "rule": "動かした物と、その条件を書く。件数や試験の名前を主語にしない",
-                "principle": "人が見るのは合否と回数で、件数は機械が見る",
+                "id": "group-real-thing",
+                "rule": "箱を含む実物の名前と版を書く",
+                "principle": "囲みは、どこまでが含まれるかを示す",
                 "related_fields": [],
                 "good": [
                   {
-                    "value": "ライト ・ ダーク × 2 つの幅の描画"
-                  },
-                  {
-                    "value": "別の文脈での確かめのケース"
+                    "value": "プラグイン 0.15.0"
                   }
                 ],
                 "bad": [
                   {
-                    "value": "88 件"
-                  },
-                  {
-                    "value": "test_review_violations_are_caught"
+                    "value": "いろいろ"
                   }
                 ]
               }
             ]
           }
         },
-        "result": {
-          "title": "合否",
-          "description": "動かした結果",
+        "boxes": {
+          "title": "箱",
+          "description": "位置を鍵にした箱。i0〜i2 は囲みの中に上から積み、o0 ・ o1 は囲みの下に左右に置く",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "i0",
+              "i1",
+              "i2",
+              "o0",
+              "o1"
+            ]
+          },
+          "properties": {
+            "i0": {
+              "$ref": "#/$defs/box"
+            },
+            "i1": {
+              "$ref": "#/$defs/box"
+            },
+            "i2": {
+              "$ref": "#/$defs/box"
+            },
+            "o0": {
+              "$ref": "#/$defs/box",
+              "properties": {
+                "name": {
+                  "not": {
+                    "description": "囲みの外の箱の名前が箱の幅を超える。全角を含むなら 10 字まで、半角だけなら 21 字までにする",
+                    "anyOf": [
+                      {
+                        "minLength": 22
+                      },
+                      {
+                        "minLength": 11,
+                        "pattern": "[^\\x20-\\x7e]"
+                      }
+                    ]
+                  }
+                },
+                "note": {
+                  "not": {
+                    "description": "囲みの外の箱の説明が箱の幅を超える。全角を含むなら 10 字まで、半角だけなら 19 字までにする",
+                    "anyOf": [
+                      {
+                        "minLength": 20
+                      },
+                      {
+                        "minLength": 11,
+                        "pattern": "[^\\x20-\\x7e]"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "o1": {
+              "$ref": "#/$defs/box",
+              "properties": {
+                "name": {
+                  "not": {
+                    "description": "囲みの外の箱の名前が箱の幅を超える。全角を含むなら 10 字まで、半角だけなら 21 字までにする",
+                    "anyOf": [
+                      {
+                        "minLength": 22
+                      },
+                      {
+                        "minLength": 11,
+                        "pattern": "[^\\x20-\\x7e]"
+                      }
+                    ]
+                  }
+                },
+                "note": {
+                  "not": {
+                    "description": "囲みの外の箱の説明が箱の幅を超える。全角を含むなら 10 字まで、半角だけなら 19 字までにする",
+                    "anyOf": [
+                      {
+                        "minLength": 20
+                      },
+                      {
+                        "minLength": 11,
+                        "pattern": "[^\\x20-\\x7e]"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "i0"
+          ],
+          "dependentRequired": {
+            "i2": [
+              "i1"
+            ]
+          },
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "boxes-same-place",
+                "rule": "前と後で、同じ物の箱は同じ位置に置く。前に無い物は、前の図に状態「無い」で置く",
+                "principle": "同じ形を左右に並べると、変わった所だけが目に入る",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "前の i1 を「（無い）」で置き、後の i1 に decision-screen を置く"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "前と後で同じ物を別の位置に置く"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "links": {
+          "title": "つながり",
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to",
+              "state"
+            ],
+            "properties": {
+              "from": {
+                "title": "元",
+                "enum": [
+                  "i0",
+                  "i1",
+                  "i2",
+                  "o0",
+                  "o1"
+                ]
+              },
+              "to": {
+                "title": "先",
+                "enum": [
+                  "i0",
+                  "i1",
+                  "i2",
+                  "o0",
+                  "o1"
+                ]
+              },
+              "label": {
+                "title": "つながりの名前",
+                "description": "何を渡すか、どう使うか",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 6,
+                "x-semantics": {
+                  "rules": [
+                    {
+                      "id": "link-label-verb",
+                      "rule": "つながりで起きることを動詞で書く",
+                      "principle": "つながりは、誰が誰に何をするかである",
+                      "related_fields": [],
+                      "good": [
+                        {
+                          "value": "写す"
+                        },
+                        {
+                          "value": "使う"
+                        }
+                      ],
+                      "bad": [
+                        {
+                          "value": "関係"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "state": {
+                "title": "状態",
+                "description": "前から変わったつながりは「変わった」にし、amber で描く",
+                "enum": [
+                  "変わらない",
+                  "変わった"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "not": {
+                  "description": "自分の箱へのつながりは描けない（i0）。from と to を別の箱にする",
+                  "properties": {
+                    "from": {
+                      "const": "i0"
+                    },
+                    "to": {
+                      "const": "i0"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "description": "自分の箱へのつながりは描けない（i1）。from と to を別の箱にする",
+                  "properties": {
+                    "from": {
+                      "const": "i1"
+                    },
+                    "to": {
+                      "const": "i1"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "description": "自分の箱へのつながりは描けない（i2）。from と to を別の箱にする",
+                  "properties": {
+                    "from": {
+                      "const": "i2"
+                    },
+                    "to": {
+                      "const": "i2"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "description": "自分の箱へのつながりは描けない（o0）。from と to を別の箱にする",
+                  "properties": {
+                    "from": {
+                      "const": "o0"
+                    },
+                    "to": {
+                      "const": "o0"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "description": "自分の箱へのつながりは描けない（o1）。from と to を別の箱にする",
+                  "properties": {
+                    "from": {
+                      "const": "o1"
+                    },
+                    "to": {
+                      "const": "o1"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "allOf": [
+        {
+          "not": {
+            "description": "つながりの端の位置 i0 に箱が無い。i0 に箱を置くか、そのつながりを消す",
+            "properties": {
+              "boxes": {
+                "not": {
+                  "required": [
+                    "i0"
+                  ]
+                }
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i0"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "to": {
+                          "const": "i0"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "つながりの端の位置 i1 に箱が無い。i1 に箱を置くか、そのつながりを消す",
+            "properties": {
+              "boxes": {
+                "not": {
+                  "required": [
+                    "i1"
+                  ]
+                }
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i1"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "to": {
+                          "const": "i1"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "つながりの端の位置 i2 に箱が無い。i2 に箱を置くか、そのつながりを消す",
+            "properties": {
+              "boxes": {
+                "not": {
+                  "required": [
+                    "i2"
+                  ]
+                }
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i2"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "to": {
+                          "const": "i2"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "つながりの端の位置 o0 に箱が無い。o0 に箱を置くか、そのつながりを消す",
+            "properties": {
+              "boxes": {
+                "not": {
+                  "required": [
+                    "o0"
+                  ]
+                }
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "o0"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "to": {
+                          "const": "o0"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "つながりの端の位置 o1 に箱が無い。o1 に箱を置くか、そのつながりを消す",
+            "properties": {
+              "boxes": {
+                "not": {
+                  "required": [
+                    "o1"
+                  ]
+                }
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "o1"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "to": {
+                          "const": "o1"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "i0 と i2 のつながりは、間の i1 の箱を横切る。i1 を通すか、つながりを消す",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "i1"
+                ]
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i0"
+                        },
+                        "to": {
+                          "const": "i2"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i2"
+                        },
+                        "to": {
+                          "const": "i0"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "囲みの外の o0 は、囲みの一番下の箱とだけつなげる（i0 の下に i1 がある）",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "i1"
+                ]
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "o0"
+                        },
+                        "to": {
+                          "const": "i0"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i0"
+                        },
+                        "to": {
+                          "const": "o0"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "囲みの外の o0 は、囲みの一番下の箱とだけつなげる（i1 の下に i2 がある）",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "i2"
+                ]
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "o0"
+                        },
+                        "to": {
+                          "const": "i1"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i1"
+                        },
+                        "to": {
+                          "const": "o0"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "囲みの外の o1 は、囲みの一番下の箱とだけつなげる（i0 の下に i1 がある）",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "i1"
+                ]
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "o1"
+                        },
+                        "to": {
+                          "const": "i0"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i0"
+                        },
+                        "to": {
+                          "const": "o1"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "囲みの外の o1 は、囲みの一番下の箱とだけつなげる（i1 の下に i2 がある）",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "i2"
+                ]
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "o1"
+                        },
+                        "to": {
+                          "const": "i1"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i1"
+                        },
+                        "to": {
+                          "const": "o1"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        }
+      ]
+    },
+    "impact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "who",
+        "kind",
+        "text"
+      ],
+      "properties": {
+        "who": {
+          "title": "誰に",
+          "description": "影響を受ける人か場所。取り消しの行では「取り消し」",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "impact-who",
+                "rule": "利用者 ・ コーディネーター ・ 配布先の環境など、影響を受ける側を書く",
+                "principle": "影響は、誰に何が起きるかである",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "配布先の環境"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "コード"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "kind": {
+          "title": "種類",
+          "description": "良い影響 ・ 負担 ・ 取り消し。負担は画面で印を付ける",
           "enum": [
-            "合格",
-            "不合格"
+            "良い影響",
+            "負担",
+            "取り消し"
           ]
         },
-        "times": {
-          "title": "回数",
-          "description": "同じ入力で動かした回数",
-          "type": "integer",
-          "minimum": 1
-        }
-      }
-    },
-    "reach": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "scene",
-        "basis",
-        "level"
-      ],
-      "properties": {
-        "scene": {
-          "title": "変わりうる場面",
-          "description": "変えた所の外で、振る舞いが変わりうる場面",
+        "text": {
+          "title": "中身",
+          "description": "起きることを 1 文で。実測なら（実測）、確かめていなければ（未確認）を添える",
           "type": "string",
           "minLength": 1,
-          "maxLength": 40,
+          "maxLength": 50,
           "x-semantics": {
             "rules": [
               {
-                "id": "reach-scene-outside",
-                "rule": "変えた所の外で、利用者かエージェントが出会う場面を書く",
-                "principle": "影響範囲は、変えた所の外の場面である",
+                "id": "impact-text",
+                "rule": "起きることを要求の言葉で 1 文に書き、確かめたかを添える。ファイル名や件数を書かない",
+                "principle": "影響は、通してよいかを決める事実である",
                 "related_fields": [],
                 "good": [
                   {
-                    "value": "承認が要る PR のマージ"
+                    "value": "uv が要る。無ければ文で聞く形に戻る（未確認）"
+                  },
+                  {
+                    "value": "revert で main と差分 0 行（実測）"
                   }
                 ],
                 "bad": [
                   {
-                    "value": "decision.html.j2 の変更"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        "basis": {
-          "title": "根拠の事実",
-          "description": "その場面が安全だと言える事実",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 40,
-          "x-semantics": {
-            "rules": [
-              {
-                "id": "reach-basis-fact",
-                "rule": "確かめた事実を書く。見込みを書かない",
-                "principle": "根拠は、確かさの段で測れる事実である",
-                "related_fields": [
-                  "../level"
-                ],
-                "good": [
-                  {
-                    "value": "手順 5 の文が、承認まで待つと書く"
-                  }
-                ],
-                "bad": [
+                    "value": "89 件 OK"
+                  },
                   {
                     "value": "たぶん大丈夫"
                   }
@@ -3117,17 +1921,6 @@
               }
             ]
           }
-        },
-        "level": {
-          "title": "確かさ",
-          "description": "根拠の事実をどこまで確かめたか。「実行した」に届かない段は、画面で要注意として示す",
-          "enum": [
-            "言っただけ",
-            "行を示した",
-            "起きないと示した",
-            "実行した",
-            "動くアプリで再現した"
-          ]
         }
       }
     }

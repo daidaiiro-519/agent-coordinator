@@ -1,259 +1,219 @@
 {
   "review": {
-    "title": "PR #33 の変更",
+    "title": "PR #33 決める画面",
+    "summary": "判断と PR の承認を、端末の文から推奨つきの画面へ移す。",
     "intent": {
-      "text": "判断と PR の承認を、推奨つきの画面 1 枚で決める",
+      "text": "判断と PR の承認を、推奨と出所つきの画面で、選ぶだけで決める。",
       "sources": [
         {
           "kind": "承認済みの決定",
-          "ref": "D3（決める画面を描いて開く）"
+          "ref": "D3 決める画面を描いて開く"
         },
         {
-          "kind": "利用者の言葉",
-          "ref": "PR を承認する画面がほしい（12-11）"
+          "kind": "承認済みの決定",
+          "ref": "案 B PR #31 の作り直し"
         }
       ]
-    },
-    "answers": {
-      "changed": {
-        "text": "端末の文で聞く形が、画面 1 枚になる",
-        "state": "良い"
-      },
-      "trust": {
-        "text": "動かして確かめ、起動の評価だけが残る",
-        "state": "要注意"
-      },
-      "decide": {
-        "text": "要求は D3 で変わり、マージで 0.15.0 が配られる",
-        "state": "良い"
-      }
     },
     "behavior": {
       "before": {
         "steps": [
           {
-            "who": "スレッド",
-            "does": "判断待ちを上げる",
-            "state": "変わらない"
-          },
-          {
             "who": "コーディネーター",
-            "does": "推奨と理由を端末に文で書く",
-            "state": "変わらない"
+            "look": "端末",
+            "lines": [
+              {
+                "text": "D1 PR を承認する場面",
+                "as": "文"
+              },
+              {
+                "text": "推奨：A 表のとおり",
+                "as": "文"
+              },
+              {
+                "text": "理由：…",
+                "as": "文"
+              }
+            ]
           },
           {
             "who": "利用者",
-            "does": "文を読み、答えを打つ",
-            "state": "変わらない"
+            "look": "枠",
+            "lines": [
+              {
+                "text": "読んで、文で答える",
+                "as": "文"
+              }
+            ],
+            "continues": true
+          },
+          {
+            "who": "承認が要る PR",
+            "look": "枠",
+            "lines": [
+              {
+                "text": "検査が通ればマージ",
+                "as": "文"
+              }
+            ]
           }
         ]
       },
       "after": {
         "steps": [
           {
-            "who": "スレッド",
-            "does": "判断待ちを上げる",
-            "state": "変わらない"
-          },
-          {
             "who": "コーディネーター",
-            "does": "推奨つきの画面の URL を渡す",
-            "state": "変わった"
+            "look": "枠",
+            "state": "変わった",
+            "lines": [
+              {
+                "text": "D1 PR を承認する場面",
+                "as": "見出し"
+              },
+              {
+                "text": "A 表のとおり",
+                "as": "推奨の選択肢"
+              },
+              {
+                "text": "B …",
+                "as": "選択肢"
+              },
+              {
+                "text": "D1-A D2-A D3-A",
+                "as": "返す 1 行"
+              }
+            ]
           },
           {
             "who": "利用者",
-            "does": "画面で選び、1 行を返す",
-            "state": "変わった"
+            "look": "枠",
+            "state": "変わった",
+            "lines": [
+              {
+                "text": "選んで、1 行を返す",
+                "as": "文"
+              }
+            ],
+            "continues": true
+          },
+          {
+            "who": "承認が要る PR",
+            "look": "枠",
+            "state": "変わった",
+            "lines": [
+              {
+                "text": "D1-A が返るまで待つ",
+                "as": "文"
+              }
+            ]
           }
         ]
-      },
-      "focus": 2,
-      "amounts": [
-        {
-          "name": "要る外の道具",
-          "unit": "個",
-          "before": 0,
-          "after": 3
-        },
-        {
-          "name": "1 回の描画",
-          "unit": "秒",
-          "before": 0,
-          "after": 0.13
-        }
-      ],
-      "sample": "https://claude.ai/artifact/41UWdC2q3kWXkYShWQu2Do"
+      }
     },
     "structure": {
       "before": {
+        "group": "プラグイン 0.14.4",
         "boxes": {
-          "0-0": {
+          "i0": {
             "name": "coordinator-local",
-            "note": [
-              "文で聞く"
-            ],
+            "note": "文で聞く",
             "state": "変わらない"
           },
-          "1-0": {
+          "i1": {
             "name": "decision-screen",
-            "note": [
-              "無い"
-            ],
             "state": "無い"
           },
-          "1-1": {
+          "o0": {
             "name": "Agents Skills Builder",
-            "note": [
-              "つながり無し"
-            ],
             "state": "変わらない"
+          },
+          "o1": {
+            "name": "uv",
+            "state": "無い"
           }
         }
       },
       "after": {
+        "group": "プラグイン 0.15.0",
         "boxes": {
-          "0-0": {
+          "i0": {
             "name": "coordinator-local",
-            "note": [
-              "Skill を呼ぶ"
-            ],
-            "state": "変わった",
-            "to": [
-              "1-0"
-            ]
-          },
-          "1-0": {
-            "name": "decision-screen",
-            "note": [
-              "uv で描く"
-            ],
+            "note": "画面の Skill を呼ぶ",
             "state": "変わった"
           },
-          "1-1": {
+          "i1": {
+            "name": "decision-screen",
+            "note": "スキーマ ・ テンプレート",
+            "state": "変わった"
+          },
+          "o0": {
             "name": "Agents Skills Builder",
-            "note": [
-              "部品を写す"
-            ],
-            "state": "変わらない",
-            "to": [
-              "1-0"
-            ]
+            "state": "変わらない"
+          },
+          "o1": {
+            "name": "uv",
+            "note": "jsonschema, jinja2",
+            "state": "変わった"
           }
-        }
+        },
+        "links": [
+          {
+            "from": "i0",
+            "to": "i1",
+            "state": "変わった"
+          },
+          {
+            "from": "o0",
+            "to": "i1",
+            "label": "写す",
+            "state": "変わった"
+          },
+          {
+            "from": "i1",
+            "to": "o1",
+            "label": "使う",
+            "state": "変わった"
+          }
+        ]
       },
-      "focus": "1-0"
+      "note": "ほかの Skill は版だけ変わる。"
     },
-    "trust": {
-      "runs": [
-        {
-          "what": "単体の試験",
-          "result": "合格",
-          "times": 2
-        },
-        {
-          "what": "4 条件の描画と図の検査",
-          "result": "合格",
-          "times": 1
-        },
-        {
-          "what": "別の文脈での確かめのケース",
-          "result": "合格",
-          "times": 1
-        }
-      ],
-      "unchecked": [
-        "Skill の起動",
-        "uv の無い端末での案内"
-      ],
-      "reach": [
-        {
-          "scene": "承認が要る PR のマージ",
-          "basis": "手順 5 が D1-A まで待つ",
-          "level": "行を示した"
-        },
-        {
-          "scene": "判断を聞く場面",
-          "basis": "見本で選ぶと 1 行が変わる",
-          "level": "実行した"
-        }
-      ]
-    },
-    "decide": {
-      "requirement": {
-        "state": "触れる",
-        "before": "判断は端末の文で聞く",
-        "after": "判断と PR の承認は決める画面で聞く",
-        "decision": {
-          "kind": "承認済みの決定",
-          "ref": "D3（決める画面を描いて開く）"
-        }
+    "impact": [
+      {
+        "who": "利用者",
+        "kind": "良い影響",
+        "text": "選んで 1 行返すだけ。承認が要る PR は D1-A まで待つ。"
       },
-      "merge": {
-        "happens": "0.15.0 が marketplace から配られる",
-        "undo": "revert して 0.15.1 を出す"
+      {
+        "who": "コーディネーター",
+        "kind": "良い影響",
+        "text": "JSON を書いて描く（0.16 秒、実測）。"
+      },
+      {
+        "who": "配布先の環境",
+        "kind": "負担",
+        "text": "uv が要る。無ければ文で聞く形に戻る（未確認）。"
+      },
+      {
+        "who": "取り消し",
+        "kind": "取り消し",
+        "text": "revert で main と差分 0 行（実測）。"
       }
-    },
+    ],
+    "facts": [
+      "試験：python3 -m unittest discover -s tests → 90 件 OK（実測）",
+      "描画：uv run --directory <decision-screen> scripts/cli.py render decision tests/decision/sample.json → 0.16 秒（3 回の中央値、実測）",
+      "取り消し：origin/main に squash で入れて git revert → origin/main との差分 0 行（実測）",
+      "前の手順 5：「人の承認が要るか」を見ずに、自動レビューと検査が通ればマージしていた（origin/main の coordinator-local）",
+      "uv が無いとき：decision-screen の拡張シナリオが、uv の入れ方を伝えて端末の文で聞くと定める（Skill の起動の評価はしていない）",
+      "図 4 枚：diagram-check で合格（ライト ・ ダーク × 欄の幅 358px ・ 480px）"
+    ],
     "code": [
-      {
-        "path": "plugins/agent-coordinator/skills/decision-screen/schemas/output/decision.schema.json",
-        "added": 3067,
-        "removed": 0,
-        "lines": [
-          {
-            "sign": "+",
-            "text": "    \"review\": {"
-          },
-          {
-            "sign": "+",
-            "text": "      \"$ref\": \"#/$defs/review\""
-          },
-          {
-            "sign": "…",
-            "text": "…"
-          },
-          {
-            "sign": "+",
-            "text": "            \"focus\": {"
-          },
-          {
-            "sign": "+",
-            "text": "              \"title\": \"強調する段\","
-          },
-          {
-            "sign": "…",
-            "text": "…"
-          },
-          {
-            "sign": "+",
-            "text": "              \"title\": \"確かめていない場面\","
-          }
-        ],
-        "excerpt": true
-      },
-      {
-        "path": "plugins/agent-coordinator/skills/decision-screen/assets/templates/output/_figure.j2",
-        "added": 48,
-        "removed": 0,
-        "lines": [
-          {
-            "sign": "+",
-            "text": "{% macro diagram(d, key, rows, label, states, focus) -%}"
-          },
-          {
-            "sign": "…",
-            "text": "…"
-          },
-          {
-            "sign": "+",
-            "text": "{% macro flow(f, key, rows, label, states, focus) -%}"
-          }
-        ],
-        "excerpt": true
-      },
       {
         "path": "plugins/agent-coordinator/skills/coordinator-local/SKILL.md",
         "added": 7,
         "removed": 3,
+        "excerpt": true,
         "lines": [
           {
             "sign": "-",
@@ -261,7 +221,7 @@
           },
           {
             "sign": "+",
-            "text": "コーディネーターが書くのは `CLAUDE.local.md` と、決める画面の一時ディレクトリだけです。"
+            "text": "コーディネーターが書くのは `CLAUDE.local.md` と、決める画面のファイルだけです。"
           },
           {
             "sign": "…",
@@ -270,41 +230,12 @@
           {
             "sign": "+",
             "text": "## 決める画面"
-          }
-        ],
-        "excerpt": true
-      },
-      {
-        "path": "plugins/agent-coordinator/.claude-plugin/plugin.json",
-        "added": 1,
-        "removed": 1,
-        "lines": [
-          {
-            "sign": "-",
-            "text": "  \"version\": \"0.14.4\","
           },
           {
             "sign": "+",
-            "text": "  \"version\": \"0.15.0\","
+            "text": "coordinator-rules の「ユーザーに上げること」で聞くときと、スレッドの PR の説明の「人の承認が要るか」が「要る」のときは、Skill「agent-coordinator:decision-screen」を呼び、その手順で決める画面を描いて開き、返った 1 行で進めます（承認の画面でのマージも、その手順で行います）。"
           }
         ]
-      },
-      {
-        "path": "plugins/agent-coordinator/skills/decision-screen/scripts/skill_outputs.installed.json",
-        "added": 20,
-        "removed": 0,
-        "lines": [
-          {
-            "sign": "+",
-            "text": "    \"scripts/cli.py\": \"…\","
-          },
-          {
-            "sign": "…",
-            "text": "…"
-          }
-        ],
-        "excerpt": true,
-        "note": "16 個のファイルを Builder の install で写した。ハッシュは Builder の元と一致"
       }
     ]
   },
@@ -326,7 +257,7 @@
         }
       ],
       "pick": "A",
-      "reason": "動かして確かめ、見本で振る舞いを見られる",
+      "reason": "動かして確かめ、取り消せる",
       "sources": [
         {
           "kind": "実測",

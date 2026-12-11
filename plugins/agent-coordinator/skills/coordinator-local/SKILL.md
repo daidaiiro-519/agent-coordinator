@@ -63,7 +63,7 @@ coordinator-rules の「要点の手順」を、次の置き場所で行いま�
 
 ## 決める画面
 
-coordinator-rules の「ユーザーに上げること」で聞くときと、スレッドの PR の説明の「人の承認が要るか」が「要る」のときは、Skill「agent-coordinator:decision-screen」を呼び、決める画面に描いて Artifact で開きます。PR の承認では、PR の説明と差分から review を書き（欄は Skill のスキーマのとおり）、描くときの先頭のコミットを `gh pr view <URL> --json headRefOid` で控えます。ユーザーが `D1-A` を返したら `gh pr merge <URL> --squash --delete-branch --match-head-commit <控えたコミット>` でマージし（先頭が動いていたら描き直す）、`D1-B` なら直す点を端末でユーザーに聞き、そのままスレッドに頼みます。JSON と HTML は scratchpad に、PR ごとに同じ名前で書き、描き直しは同じ URL を更新します。ユーザーは画面で選び、出た 1 行を端末に返します。決める画面は一度に 1 枚だけ開き、その 1 行を受けてから次を描きます。
+coordinator-rules の「ユーザーに上げること」で聞くときと、スレッドの PR の説明の「人の承認が要るか」が「要る」のときは、Skill「agent-coordinator:decision-screen」を呼び、その手順で決める画面を描いて開き、返った 1 行で進めます（承認の画面でのマージも、その手順で行います）。
 
 ## スレッドの Agent
 

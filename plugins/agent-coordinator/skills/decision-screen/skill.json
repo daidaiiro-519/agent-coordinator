@@ -28,7 +28,7 @@
   "main_success_scenario": [
     {
       "actor": "コーディネーター",
-      "action": "判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは、remaining の代わりに review を書く。欄は PR を見る 3 つの観点（何が変わったか ・ 信じてよいか ・ 人が決める場面か）から導いてあり、意味は各欄の description にある。振る舞いの前後は利用者に見える流れと使うたびの量で、構成の前後は位置を鍵にした箱とつながりで、前と後を同じ形に書き、強調する 1 つを focus で選ぶ。信じてよいかは、動かした物の合否と回数 ・ 確かめていない場面 ・ 影響範囲と確かさの段を書く。人が決める場面は、要求の層と取り消せない操作を必ず書く。コードの差分は code に要点の行だけを写す。決めることは「承認する」（A）「直す」（B）の 1 つにする",
+      "action": "判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは、remaining の代わりに review を書く。節は、意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響で、変化が無い節は書かない。振る舞いは利用者が見る物（端末の文 ・ 画面）を段にし、構成は部品を位置（囲みの中の i0〜i2、外の o0 ・ o1）に置いてつなぐ。前と後を同じ形に書き、後で変わった物を「変わった」にする。影響には、良い影響 ・ 負担 ・ 取り消しの行を書き、確かめた事実（facts）と差分（code）は開く欄に出る。欄の意味は各欄の description にある。決めることは「承認する」（A）「直す」（B）の 1 つにする。PR の承認では、PR の説明と差分から書き、描く前に `gh pr view <URL> --json headRefOid` で先頭のコミットを控える",
       "uses": [
         {
           "kind": "output",
@@ -38,7 +38,7 @@
     },
     {
       "actor": "コーディネーター",
-      "action": "`uv run --directory <この Skill のフォルダ> scripts/cli.py render decision <JSON> --out <HTML>` で描く。この Skill のフォルダは、呼んだときに示される Base directory で、--directory により、セッションの作業のフォルダを移らずに、この Skill のフォルダで動く。JSON と HTML は絶対パスで渡す。このプラグインは MCP のサーバーを登録していないので、描くのは CLI だけで行う。描く前に形が確かめられ、合わなければ HTML を書かずに違反の位置 ・ 理由 ・ 次にすることが返るので、JSON を直して呼び直す",
+      "action": "`uv run --directory <この Skill のフォルダ> scripts/cli.py render decision <JSON> --out <HTML>` で描く。この Skill のフォルダは、呼んだときに示される Base directory で、--directory により、セッションの作業のフォルダを移らずに、この Skill のフォルダで動く。JSON と HTML は絶対パスで渡し、セッションの scratchpad に、事項の組ごとに同じ名前で書く（描き直しは同じ URL を更新する）。このプラグインは MCP のサーバーを登録していないので、描くのは CLI だけで行う。描く前に形が確かめられ、合わなければ HTML を書かずに違反の位置 ・ 理由 ・ 次にすることが返るので、JSON を直して呼び直す",
       "uses": [
         {
           "kind": "tool",
@@ -54,6 +54,11 @@
     {
       "actor": "ユーザー",
       "action": "画面で選び、画面に出る 1 行（例 `D1-A D2-B`）を端末に返す",
+      "uses": []
+    },
+    {
+      "actor": "コーディネーター",
+      "action": "返った 1 行で進める。承認の画面で `D1-A` なら `gh pr merge <URL> --squash --delete-branch --match-head-commit <控えたコミット>` でマージする（先頭が動いて失敗したら描き直す）。`D1-B` なら直す点を端末でユーザーに聞き、そのままスレッドに頼む。返る 1 行はどの画面も D1 から始まるので、決める画面は一度に 1 枚だけ開き、その 1 行を受けてから次を描く",
       "uses": []
     }
   ],

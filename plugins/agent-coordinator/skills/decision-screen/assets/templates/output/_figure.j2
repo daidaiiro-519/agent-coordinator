@@ -1,51 +1,94 @@
-{# 文字の幅を見積もり（半角 6.8px ・ 全角 13px）、limit を超えるときだけ、枠に収まるよう縮める属性を返す #}
-{% macro fit(text, limit) -%}
-{%- set ns = namespace(w=0) %}{% for ch in text %}{% set ns.w = ns.w + (6.8 if ch < "\u0080" else 13) %}{% endfor -%}
-{%- if ns.w > limit %} textLength="{{ limit }}" lengthAdjust="spacingAndGlyphs"{% endif -%}
+{#- 図の寸法（px）。見た目の値はここと tokens.json だけに置き、差し替えるときはここを直す #}
+{%- set G = {
+  "width": 340, "radius": 6, "group_radius": 8, "pad": 14,
+  "label_y": 16, "box_top": 28, "line_first": 26, "line_step": 24, "line_bottom": 18, "box_min": 52, "step_gap": 40, "arrow_from": 4, "arrow_to": 34, "answer_extra": 6,
+  "radio_x": 20, "radio_r": 5, "radio_dot": 2.5, "option_x": 34, "tag_gap": 10,
+  "group_label_y": 26, "inner_top": 40, "inner_step": 68, "inner_h": 56, "inner_name_y": 22, "inner_note_y": 42, "group_bottom": 16,
+  "outer_gap": 70, "outer_w": 160, "outer_h": 66, "outer_x1": 180, "outer_pad": 12, "outer_name_y": 28, "outer_note_y": 50,
+  "inner_link_x": 300, "outer_link_x0": 80, "outer_link_x1": 260, "link_label_dx": 10, "bottom": 4,
+  "char_half": 7.3, "char_full": 14
+} -%}
+
+{# 文字の幅の見積もり #}
+{% macro width(text) -%}
+{%- set ns = namespace(w=0) %}{% for ch in text %}{% set ns.w = ns.w + (G.char_half if ch < "\u0080" else G.char_full) %}{% endfor %}{{ ns.w | round | int }}
 {%- endmacro %}
 
-{# 構成の図（箱を位置「列-段」の 2 列 ・ 3 段に置き、つながりを矢印で描く）を SVG にする。focus の位置の箱だけを強調し、ほかの変わった箱は説明の下に状態を添える #}
-{% macro diagram(d, key, rows, label, states, focus) -%}
-{#- states は箱の状態の列挙（変わらない ・ 変わった ・ 無い の順） #}
-{%- set W = 160 -%}{%- set H = 90 -%}{%- set GX = 184 -%}{%- set GY = 114 -%}
-{%- set height = 6 + rows * GY - (GY - H) + 6 -%}
-<svg viewBox="0 0 356 {{ height }}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{{ label }}">
-<defs><marker id="m-{{ key }}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path class="mk" d="M0,0 L8,4 L0,8 z"/></marker></defs>
-{%- for place, b in d.boxes | dictsort %}
-{%- set col, row = place.split("-") | map("int") | list %}{% set x = 6 + col * GX %}{% set y = 6 + row * GY %}
-{%- set absent = b.state == states[2] %}{% set marked = b.state == states[1] and place != focus %}
-{%- set cls = "bn" if absent else ("ba" if place == focus else "bx") %}
-<g data-state="{{ b.state }}"><rect class="{{ cls }}" x="{{ x }}" y="{{ y }}" width="{{ W }}" height="{{ H }}" rx="4"/><text class="{{ 'mu' if absent else 'tb' }}" x="{{ x + 10 }}" y="{{ y + 24 }}"{{ fit(b.name, W - 20) }}>{{ b.name }}</text>
-{%- for line in b.note or [] %}<text class="{{ 'mu' if absent else 'tx' }}" x="{{ x + 10 }}" y="{{ y + 46 + loop.index0 * 18 }}"{{ fit(line, W - 20) }}>{{ line }}</text>{% endfor %}
-{%- if marked %}<text class="mu" x="{{ x + 10 }}" y="{{ y + 82 }}">{{ b.state }}</text>{% endif %}</g>
+{# 見積もった幅が limit を超えるときだけ、枠に収まるよう縮める属性を返す #}
+{% macro fit(text, limit) -%}
+{%- if width(text) | int > limit %} textLength="{{ limit }}" lengthAdjust="spacingAndGlyphs"{% endif -%}
+{%- endmacro %}
+
+{% macro marker(id, cls) -%}
+<defs><marker id="{{ id }}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="{{ cls }}" d="M0 0L10 5L0 10z"/></marker></defs>
+{%- endmacro %}
+
+{# 振る舞いの流れ。段ごとに、誰（上の小さな文字）と、端末か枠の箱を上から積む。looks は見た目の列挙（端末 ・ 枠）、ases は文の出し方の列挙（文 ・ 見出し ・ 選択肢 ・ 推奨の選択肢 ・ 返す 1 行）、changed は状態「変わった」、rec は推奨の語、rows は前と後で同じ段の行の数の大きい方（左右の箱の高さをそろえる） #}
+{% macro flow(f, key, label, looks, ases, changed, rec, rows) -%}
+{%- set ns = namespace(top=0, parts=[]) %}
+{%- for s in f.steps %}
+{%- set n = [s.lines | length, rows[loop.index0] or 0] | max %}{% set H = [G.box_min, G.line_first + G.line_step * (n - 1) + G.line_bottom] | max %}
+{%- if not loop.first %}{% set ns.top = ns.top + G.step_gap %}{% endif %}
+{%- set ns.parts = ns.parts + [(s, ns.top, H)] %}{% set ns.top = ns.top + G.box_top + H %}
 {%- endfor %}
-{%- for from, a in d.boxes | dictsort %}{% for to in a.to or [] %}
-{%- set ac, ar = from.split("-") | map("int") | list %}{% set bc, br = to.split("-") | map("int") | list %}
-{%- set ax = 6 + ac * GX %}{% set ay = 6 + ar * GY %}{% set bx = 6 + bc * GX %}{% set by = 6 + br * GY %}
-{%- if ar == br %}
-{%- set path = "M%d,%d L%d,%d" | format(ax + W if ac < bc else ax, ay + H // 2, bx - 3 if ac < bc else bx + W + 3, by + H // 2) %}
-{%- elif ac == bc %}
-{%- set path = "M%d,%d L%d,%d" | format(ax + W // 2, ay + H if ar < br else ay, bx + W // 2, by - 3 if ar < br else by + H + 3) %}
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {{ G.width }} {{ ns.top + G.bottom }}" role="img" aria-label="{{ label }}">
+{{ marker("m-" ~ key, "mk") }}
+{%- for s, top, H in ns.parts %}
+{%- set y = top + G.box_top %}{% set term = s.look == looks[0] %}
+{%- if not loop.first and s.continues %}
+<path class="ln" d="M{{ G.width // 2 }} {{ top - G.step_gap + G.arrow_from }}V{{ top - G.step_gap + G.arrow_to }}" marker-end="url(#m-{{ key }})"/>{% endif %}
+<text class="mu" x="0" y="{{ top + G.label_y }}">{{ s.who }}</text>
+<rect class="{{ 'tm' if term else ('hi' if s.state == changed else 'bx') }}" x="0" y="{{ y }}" width="{{ G.width }}" height="{{ H }}" rx="{{ G.radius }}"/>
+{%- for l in s.lines %}
+{%- set ly = (y + H // 2 + 5) if s.lines | length == 1 else (y + G.line_first + G.line_step * loop.index0 + (G.answer_extra if l.as == ases[4] else 0)) %}
+{%- if term %}
+<text class="tmx mono sm" x="{{ G.pad }}" y="{{ ly }}">{{ l.text }}</text>
+{%- elif l.as == ases[2] or l.as == ases[3] %}
+<circle class="fd" cx="{{ G.radio_x }}" cy="{{ ly - 5 }}" r="{{ G.radio_r }}"/>{% if l.as == ases[3] %}<circle class="am" cx="{{ G.radio_x }}" cy="{{ ly - 5 }}" r="{{ G.radio_dot }}"/>{% endif %}<text class="tx" x="{{ G.option_x }}" y="{{ ly }}">{{ l.text }}</text>{% if l.as == ases[3] %}<text class="am sm" x="{{ G.option_x + width(l.text) | int + G.tag_gap }}" y="{{ ly }}">{{ rec }}</text>{% endif %}
 {%- else %}
-{#- 列をまたぐ斜めのつながりは、箱の無い列の間の溝を通す #}
-{%- set gx = 6 + W + (GX - W) // 2 %}
-{%- set path = "M%d,%d H%d V%d H%d" | format(ax + W if ac < bc else ax, ay + H // 2, gx, by + H // 2, bx - 3 if ac < bc else bx + W + 3) %}
+<text class="tx{{ ' b' if l.as == ases[1] else '' }}{{ ' mono b' if l.as == ases[4] else '' }}" x="{{ G.pad }}" y="{{ ly }}"{{ fit(l.text, G.width - 2 * G.pad) }}>{{ l.text }}</text>
 {%- endif %}
-<path class="ln" d="{{ path }}" marker-end="url(#m-{{ key }})"/>
-{%- endfor %}{% endfor %}
+{%- endfor %}
+{%- endfor %}
 </svg>
 {%- endmacro %}
 
-{# 利用者に見える流れ（段を上から順に並べ、矢印でつなぐ）を SVG にする。focus の番号の段だけを強調し、ほかの変わった段は誰の後に状態を添える #}
-{% macro flow(f, key, rows, label, states, focus) -%}
-{%- set W = 344 -%}{%- set H = 52 -%}{%- set GY = 76 -%}
-<svg viewBox="0 0 356 {{ 6 + rows * GY - (GY - H) + 6 }}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{{ label }}">
-<defs><marker id="m-{{ key }}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path class="mk" d="M0,0 L8,4 L0,8 z"/></marker></defs>
-{%- for s in f.steps %}
-{%- set y = 6 + loop.index0 * GY %}{% set absent = s.state == states[2] %}{% set marked = s.state == states[1] and loop.index0 != focus %}
-{%- set cls = "bn" if absent else ("ba" if loop.index0 == focus else "bx") %}
-<g data-state="{{ s.state }}"><rect class="{{ cls }}" x="6" y="{{ y }}" width="{{ W }}" height="{{ H }}" rx="4"/><text class="{{ 'mu' if absent else 'tb' }}" x="16" y="{{ y + 21 }}">{{ s.who }}{% if marked %}<tspan class="mu"> ・ {{ s.state }}</tspan>{% endif %}</text><text class="{{ 'mu' if absent else 'tx' }}" x="16" y="{{ y + 41 }}"{{ fit(s.does, W - 20) }}>{{ s.does }}</text></g>
-{%- if not loop.last %}<path class="ln" d="M178,{{ y + H }} L178,{{ y + GY - 3 }}" marker-end="url(#m-{{ key }})"/>{% endif %}
+{# 構成の図。囲み（i0〜i2 を上から積む）と、囲みの下の o0 ・ o1 を描き、つながりを矢印で結ぶ。states は状態の列挙（変わらない ・ 変わった ・ 無い） #}
+{% macro diagram(d, key, label, states) -%}
+{%- set inner = ["i0", "i1", "i2"] | select("in", d.boxes) | list %}{% set outer = ["o0", "o1"] | select("in", d.boxes) | list %}
+{%- set gh = G.inner_top + G.inner_step * (inner | length) - (G.inner_step - G.inner_h) + G.group_bottom %}
+{%- set oy = gh + G.outer_gap %}
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {{ G.width }} {{ (oy + G.outer_h if outer else gh) + G.bottom }}" role="img" aria-label="{{ label }}">
+{{ marker("m-" ~ key, "mk") }}{{ marker("h-" ~ key, "mkh") }}
+{%- if d.group %}
+<rect class="fd" x="0" y="0" width="{{ G.width }}" height="{{ gh }}" rx="{{ G.group_radius }}"/><text class="mu" x="{{ G.pad }}" y="{{ G.group_label_y }}">{{ d.group }}</text>{% endif %}
+{%- for k in inner %}{% set b = d.boxes[k] %}{% set y = G.inner_top + G.inner_step * loop.index0 %}{% set absent = b.state == states[2] %}{% set plain = absent or b.state == states[0] %}
+<rect class="{{ 'dash' if absent else ('hi' if b.state == states[1] else 'bx') }}" x="{{ G.pad }}" y="{{ y }}" width="{{ G.width - 2 * G.pad }}" height="{{ G.inner_h }}" rx="{{ G.radius }}"/>
+<text class="{{ 'mu' if absent else 'tx b' }}" x="{{ 2 * G.pad }}" y="{{ y + G.inner_name_y }}"{{ fit(b.name, G.width - 4 * G.pad) }}>{{ b.name }}</text>
+<text class="{{ 'mu' if plain else 'tx' }} sm" x="{{ 2 * G.pad }}" y="{{ y + G.inner_note_y }}">{{ "（" ~ b.state ~ "）" if absent else (b.note or "") }}</text>
+{%- endfor %}
+{%- for k in outer %}{% set b = d.boxes[k] %}{% set x = 0 if k == "o0" else G.outer_x1 %}{% set absent = b.state == states[2] %}{% set plain = absent or b.state == states[0] %}
+<rect class="{{ 'dash' if absent else ('hi' if b.state == states[1] else 'bx') }}" x="{{ x }}" y="{{ oy }}" width="{{ G.outer_w }}" height="{{ G.outer_h }}" rx="{{ G.radius }}"/>
+<text class="{{ 'mu' if plain else 'tx b' }}" x="{{ x + G.outer_pad }}" y="{{ oy + G.outer_name_y }}"{{ fit(b.name, G.outer_w - 2 * G.outer_pad) }}>{{ b.name }}</text>
+<text class="{{ 'mu' if plain else 'tx' }} sm" x="{{ x + G.outer_pad }}" y="{{ oy + G.outer_note_y }}">{{ "（" ~ b.state ~ "）" if absent else (b.note or "") }}</text>
+{%- endfor %}
+{%- set ib = G.inner_top + G.inner_step * (inner | length - 1) + G.inner_h %}
+{%- for l in d.links or [] %}
+{%- set hot = l.state == states[1] %}{% set cls = "lnh" if hot else "ln" %}{% set mk = ("h-" if hot else "m-") ~ key %}
+{%- set a = l["from"] %}{% set b = l.to %}
+{%- if a[0] == "o" and b[0] == "o" %}
+<path class="{{ cls }}" d="M{{ G.outer_w if a == 'o0' else G.outer_x1 }} {{ oy + G.outer_h // 2 }}H{{ G.outer_x1 - 2 if a == 'o0' else G.outer_w + 2 }}" marker-end="url(#{{ mk }})"/>
+{%- else %}
+{%- if a[0] == "i" and b[0] == "i" %}
+{%- set ya = G.inner_top + G.inner_step * inner.index(a) %}{% set yb = G.inner_top + G.inner_step * inner.index(b) %}{% set x = G.inner_link_x %}
+{%- set y1 = ya + G.inner_h if ya < yb else ya %}{% set y2 = yb - 2 if ya < yb else yb + G.inner_h + 2 %}
+{%- else %}
+{%- set o = a if a[0] == "o" else b %}{% set x = G.outer_link_x0 if o == "o0" else G.outer_link_x1 %}
+{%- set y1 = oy - 2 if a[0] == "o" else ib + 2 %}{% set y2 = ib + 4 if a[0] == "o" else oy - 4 %}
+{%- endif %}
+<path class="{{ cls }}" d="M{{ x }} {{ y1 }}V{{ y2 }}" marker-end="url(#{{ mk }})"/>
+{%- if l.label %}<text class="{{ 'am' if hot else 'mu' }} sm" x="{{ x + G.link_label_dx }}" y="{{ (y1 + y2) // 2 + 5 }}">{{ l.label }}</text>{% endif %}
+{%- endif %}
 {%- endfor %}
 </svg>
 {%- endmacro %}
