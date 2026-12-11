@@ -1431,6 +1431,35 @@
       "required": [
         "remaining"
       ]
+    },
+    "properties": {
+      "items": {
+        "description": "承認の画面の決めることは 1 つで、選択肢は A が「承認する」、B が「直す」に決まっている（返す 1 行 D1-A が承認、D1-B が直す）",
+        "maxItems": 1,
+        "items": {
+          "properties": {
+            "options": {
+              "maxItems": 2,
+              "prefixItems": [
+                {
+                  "properties": {
+                    "label": {
+                      "const": "承認する"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "label": {
+                      "const": "直す"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
     }
   },
   "else": {

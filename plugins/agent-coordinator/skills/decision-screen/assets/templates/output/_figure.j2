@@ -1,19 +1,30 @@
+{# 文字の幅を見積もり（半角 6.8px ・ 全角 13px）、limit を超えるときだけ、枠に収まるよう縮める属性を返す #}
+{% macro fit(text, limit) -%}
+{%- set ns = namespace(w=0) %}{% for ch in text %}{% set ns.w = ns.w + (6.8 if ch < "\u0080" else 13) %}{% endfor -%}
+{%- if ns.w > limit %} textLength="{{ limit }}" lengthAdjust="spacingAndGlyphs"{% endif -%}
+{%- endmacro %}
+
 {# 構成の図（箱を 2 列 ・ 3 段に置き、つながりを矢印で描く）を SVG にする #}
 {% macro diagram(d, key, rows, label, states) -%}
 {#- states は箱の状態の列挙（変わらない ・ 変わった ・ 無い の順） #}
 {%- set W = 168 -%}{%- set H = 72 -%}{%- set GX = 176 -%}{%- set GY = 96 -%}
 {%- set height = 6 + rows * GY - (GY - H) + 6 -%}
+{#- 箱の id と位置の重なり、つながりの元と先が無いことは、描けない図なので、存在しないテンプレートを読み込んで描くのを止める（render が理由を返し、HTML を書かない） #}
+{%- set ids = d.boxes | map(attribute="id") | list %}
+{%- if ids | unique | list | length != ids | length %}{% include "図の箱の id が重なっている（" ~ key ~ "）" %}{% endif %}
+{%- set ns = namespace(places=[]) %}{% for b in d.boxes %}{% set ns.places = ns.places + [b.col ~ "-" ~ b.row] %}{% endfor %}
+{%- if ns.places | unique | list | length != ns.places | length %}{% include "図の箱の位置が重なっている（" ~ key ~ "）" %}{% endif %}
+{%- for l in d.links or [] %}{% if l.from not in ids or l.to not in ids %}{% include "つながりの元か先の箱が無い（" ~ key ~ "：" ~ l.from ~ " → " ~ l.to ~ "）" %}{% endif %}{% endfor -%}
 <svg viewBox="0 0 356 {{ height }}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{{ label }}">
 <defs><marker id="m-{{ key }}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path class="mk" d="M0,0 L8,4 L0,8 z"/></marker></defs>
 {%- for b in d.boxes %}
 {%- set x = 6 + b.col * GX %}{% set y = 6 + b.row * GY %}
 {%- set cls = ["bx", "ba", "bn"][states.index(b.state)] %}{% set absent = b.state == states[2] %}
-<g data-state="{{ b.state }}"><rect class="{{ cls }}" x="{{ x }}" y="{{ y }}" width="{{ W }}" height="{{ H }}" rx="4"/><text class="{{ 'mu' if absent else 'tb' }}" x="{{ x + 10 }}" y="{{ y + 24 }}">{{ b.name }}</text>
-{%- for line in b.note or [] %}<text class="{{ 'mu' if absent else 'tx' }}" x="{{ x + 10 }}" y="{{ y + 46 + loop.index0 * 18 }}">{{ line }}</text>{% endfor %}</g>
+<g data-state="{{ b.state }}"><rect class="{{ cls }}" x="{{ x }}" y="{{ y }}" width="{{ W }}" height="{{ H }}" rx="4"/><text class="{{ 'mu' if absent else 'tb' }}" x="{{ x + 10 }}" y="{{ y + 24 }}"{{ fit(b.name, W - 20) }}>{{ b.name }}</text>
+{%- for line in b.note or [] %}<text class="{{ 'mu' if absent else 'tx' }}" x="{{ x + 10 }}" y="{{ y + 46 + loop.index0 * 18 }}"{{ fit(line, W - 20) }}>{{ line }}</text>{% endfor %}</g>
 {%- endfor %}
 {%- for l in d.links or [] %}
 {%- set a = d.boxes | selectattr("id", "equalto", l.from) | first %}{% set b = d.boxes | selectattr("id", "equalto", l.to) | first %}
-{%- if a and b and a is mapping and b is mapping %}
 {%- set ax = 6 + a.col * GX %}{% set ay = 6 + a.row * GY %}{% set bx = 6 + b.col * GX %}{% set by = 6 + b.row * GY %}
 {%- if a.row == b.row %}
 {%- set path = "M%d,%d L%d,%d" | format(ax + W if a.col < b.col else ax, ay + H // 2, bx - 3 if a.col < b.col else bx + W + 3, by + H // 2) %}
@@ -23,7 +34,6 @@
 {%- set path = "M%d,%d V%d H%d" | format(ax + W // 2, ay + H if a.row < b.row else ay, by + H // 2, bx - 3 if a.col < b.col else bx + W + 3) %}
 {%- endif %}
 <path class="ln" d="{{ path }}" marker-end="url(#m-{{ key }})"/>
-{%- endif %}
 {%- endfor %}
 </svg>
 {%- endmacro %}
@@ -35,7 +45,7 @@
 <defs><marker id="m-{{ key }}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path class="mk" d="M0,0 L8,4 L0,8 z"/></marker></defs>
 {%- for s in f.steps %}
 {%- set y = 6 + loop.index0 * GY %}{% set absent = s.state == states[2] %}
-<g data-state="{{ s.state }}"><rect class="{{ ['bx', 'ba', 'bn'][states.index(s.state)] }}" x="6" y="{{ y }}" width="{{ W }}" height="{{ H }}" rx="4"/><text class="{{ 'mu' if absent else 'tb' }}" x="16" y="{{ y + 21 }}">{{ s.who }}</text><text class="{{ 'mu' if absent else 'tx' }}" x="16" y="{{ y + 41 }}">{{ s.does }}</text></g>
+<g data-state="{{ s.state }}"><rect class="{{ ['bx', 'ba', 'bn'][states.index(s.state)] }}" x="6" y="{{ y }}" width="{{ W }}" height="{{ H }}" rx="4"/><text class="{{ 'mu' if absent else 'tb' }}" x="16" y="{{ y + 21 }}"{{ fit(s.who, W - 20) }}>{{ s.who }}</text><text class="{{ 'mu' if absent else 'tx' }}" x="16" y="{{ y + 41 }}"{{ fit(s.does, W - 20) }}>{{ s.does }}</text></g>
 {%- if not loop.last %}<path class="ln" d="M178,{{ y + H }} L178,{{ y + GY - 3 }}" marker-end="url(#m-{{ key }})"/>{% endif %}
 {%- endfor %}
 </svg>

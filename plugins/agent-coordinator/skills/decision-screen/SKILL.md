@@ -29,7 +29,7 @@ compatibility: "python3 と uv を使う。出力を確かめて描く scripts �
 | # | 誰が | すること | 使う物 |
 |---|---|---|---|
 | 1 | コーディネーター | 判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは、remaining の代わりに review を書く。欄は PR を見る 3 つの観点（何が変わったか ・ 信じてよいか ・ 人が決める場面か）から導いてあり、意味は各欄の description にある。振る舞いの前後は利用者に見える流れ（誰が何を渡し、何を見て、何をするか）で、構成の前後は部品とつながりで、前と後を同じ形に書き、変わった所は 1 つにする。コードの差分は code に要点の行だけを写す。決めることには「承認する」「直す」を置く | 出力 decision |
-| 2 | コーディネーター | この Skill のフォルダ（呼んだときに示される Base directory）に移って、`uv run scripts/cli.py render decision <JSON> --out <HTML>` で描く（JSON と HTML は絶対パスで渡す）。描く前に形が確かめられ、合わなければ HTML を書かずに違反の位置 ・ 理由 ・ 次にすることが返るので、JSON を直して呼び直す | 道具 render |
+| 2 | コーディネーター | `uv run <この Skill のフォルダ>/scripts/cli.py render decision <JSON> --out <HTML>` で描く（この Skill のフォルダは、呼んだときに示される Base directory。作業のフォルダは移らない）。描く前に形が確かめられ、合わなければ HTML を書かずに違反の位置 ・ 理由 ・ 次にすることが返るので、JSON を直して呼び直す | 道具 render |
 | 3 | コーディネーター | Artifact ツールで、描いた HTML のパスを file_path に渡して公開する（初めは icon も渡す）。Artifact は非公開で、ユーザーだけが開ける。URL をユーザーに伝える | ― |
 | 4 | ユーザー | 画面で選び、画面に出る 1 行（例 `D1-A D2-B`）を端末に返す | ― |
 

@@ -118,6 +118,30 @@ class DecisionScreen(unittest.TestCase):
         self.assertIn('<code id="line">D1-A</code>', page)
         self.assertIn(REVIEW["review"]["behavior"]["sample"], page)
 
+    def test_broken_diagram_is_not_drawn(self):
+        def unknown_end(d):
+            d["review"]["structure"]["after"]["links"][0]["to"] = "render-tool"
+        def same_id(d):
+            d["review"]["structure"]["after"]["boxes"][1]["id"] = "builder"
+        def same_place(d):
+            d["review"]["structure"]["after"]["boxes"][1].update(col=1, row=1)
+        for name, change, reason in (("つながりの先が無い", unknown_end, "つながりの元か先の箱が無い"), ("id の重なり", same_id, "図の箱の id が重なっている"), ("位置の重なり", same_place, "図の箱の位置が重なっている")):
+            with self.subTest(name):
+                doc = copy.deepcopy(REVIEW)
+                change(doc)
+                run, page = self.render(doc)
+                self.assertEqual(run.returncode, 1)
+                self.assertIsNone(page)
+                self.assertIn(reason, run.stderr)
+
+    def test_long_box_text_is_fitted_to_the_box(self):
+        doc = copy.deepcopy(REVIEW)
+        doc["review"]["structure"]["after"]["boxes"][0]["name"] = "決める画面のテンプレートとトークンの組"
+        run, page = self.render(doc)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn('textLength="148" lengthAdjust="spacingAndGlyphs">決める画面のテンプレートとトークンの組<', page)
+        self.assertNotIn('textLength="148" lengthAdjust="spacingAndGlyphs">Agents Skills Builder<', page)
+
     def test_review_without_scenes_says_none(self):
         doc = copy.deepcopy(REVIEW)
         doc["review"]["scenes"] = []
@@ -145,6 +169,8 @@ class DecisionScreen(unittest.TestCase):
             "人が決める場面の種類": (lambda d: d["review"]["scenes"][0].update(kind="大事"), "/review/scenes/0/kind", "is not one of"),
             "差分の記号": (lambda d: d["review"]["code"][0]["lines"][0].update(sign="*"), "/review/code/0/lines/0/sign", "is not one of"),
             "承認の画面に残っていること": (lambda d: d.update(remaining=["a"]), "", "remaining を消す"),
+            "承認の選択肢の順": (lambda d: d["items"][0]["options"].reverse() or [o.update(key=k) for o, k in zip(d["items"][0]["options"], "AB")], "/items/0/options/0/label", "'承認する' was expected"),
+            "承認の選択肢が 3 つ": (lambda d: d["items"][0]["options"].append({"key": "C", "label": "待つ", "visible": "v", "cost": "c"}), "/items/0/options", "too long"),
         }
         for name, (change, location, reason) in cases.items():
             with self.subTest(name):
@@ -188,10 +214,13 @@ class CopiedParts(unittest.TestCase):
         text = (ROOT / "plugins/agent-coordinator/skills/coordinator-local/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("## 決める画面", text)
         self.assertIn("Skill「agent-coordinator:decision-screen」", text)
-        self.assertIn("手順 5 のマージは、ユーザーが「承認する」を返すまで待ちます", text)
+        self.assertIn("ユーザーが `D1-A` を返したらマージし、`D1-B` なら直す点をスレッドに頼みます", text)
+        self.assertIn("（説明の「人の承認が要るか」が「要る」なら、さらに「決める画面」でユーザーが承認してから）", text)
 
-    def test_skill_runs_the_command_in_its_own_folder(self):
-        self.assertIn("この Skill のフォルダ（呼んだときに示される Base directory）に移って", (SKILL / "SKILL.md").read_text(encoding="utf-8"))
+    def test_skill_runs_the_command_without_moving(self):
+        text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("`uv run <この Skill のフォルダ>/scripts/cli.py render decision <JSON> --out <HTML>`", text)
+        self.assertIn("作業のフォルダは移らない", text)
 
 
 if __name__ == "__main__":

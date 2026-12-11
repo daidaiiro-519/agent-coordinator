@@ -38,7 +38,7 @@
     },
     {
       "actor": "コーディネーター",
-      "action": "この Skill のフォルダ（呼んだときに示される Base directory）に移って、`uv run scripts/cli.py render decision <JSON> --out <HTML>` で描く（JSON と HTML は絶対パスで渡す）。描く前に形が確かめられ、合わなければ HTML を書かずに違反の位置 ・ 理由 ・ 次にすることが返るので、JSON を直して呼び直す",
+      "action": "`uv run <この Skill のフォルダ>/scripts/cli.py render decision <JSON> --out <HTML>` で描く（この Skill のフォルダは、呼んだときに示される Base directory。作業のフォルダは移らない）。描く前に形が確かめられ、合わなければ HTML を書かずに違反の位置 ・ 理由 ・ 次にすることが返るので、JSON を直して呼び直す",
       "uses": [
         {
           "kind": "tool",

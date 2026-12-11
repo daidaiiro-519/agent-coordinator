@@ -151,13 +151,14 @@
     },
     "trust": {
       "tests": {
-        "value": "86 件 通過",
+        "value": "88 件 通過",
         "detail": "確かめていない：Skill の評価（起動）",
         "state": "要注意"
       },
       "review": {
-        "value": "指摘 2 件を直した",
-        "state": "良い"
+        "value": "指摘 7 件を直した",
+        "detail": "残す 1 件：Builder が書く MCP の 1 文",
+        "state": "要注意"
       },
       "scope": {
         "value": "承認が要る PR は承認まで待つ",
@@ -177,7 +178,7 @@
     "code": [
       {
         "path": "plugins/agent-coordinator/skills/decision-screen/schemas/output/decision.schema.json",
-        "added": 1441,
+        "added": 1470,
         "removed": 0,
         "lines": [
           {
@@ -201,7 +202,7 @@
       },
       {
         "path": "plugins/agent-coordinator/skills/decision-screen/assets/templates/output/_figure.j2",
-        "added": 42,
+        "added": 52,
         "removed": 0,
         "lines": [
           {
@@ -221,8 +222,8 @@
       },
       {
         "path": "plugins/agent-coordinator/skills/coordinator-local/SKILL.md",
-        "added": 6,
-        "removed": 2,
+        "added": 7,
+        "removed": 3,
         "lines": [
           {
             "sign": "-",
