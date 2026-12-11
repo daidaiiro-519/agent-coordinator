@@ -845,7 +845,7 @@
         },
         "previews": {
           "title": "添えた画面",
-          "description": "差分の id ごとに、HTML を描くファイルの差分に添える、描いた画面（後 ・ 前）。scripts/hunks.py --preview が書き入れる。手で書かない",
+          "description": "差分の id ごとに、HTML を描くファイルの差分に添える、描いた画面（後 ・ 前）。scripts/hunks.py --preview が、見せるだけの HTML に書き直して書き入れる。手で書かない（hunks.py --check が、書き直した形でない物を断る）",
           "type": "object",
           "propertyNames": {
             "pattern": "^h[0-9a-f]{6}(-[0-9]+)?$"
@@ -2018,7 +2018,8 @@
                   "text",
                   "code",
                   "fence",
-                  "blank"
+                  "blank",
+                  "raw"
                 ]
               },
               "level": {

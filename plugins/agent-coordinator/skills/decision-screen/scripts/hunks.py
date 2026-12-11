@@ -96,8 +96,8 @@ def parse(text):
             hid = base if seen[base] == 1 else f"{base}-{seen[base]}"
             hunk = {"id": hid, "path": f["path"], **h}
             if f["path"].endswith(".md"):
-                hunk["view"] = "markdown"
-                markdown(hunk["lines"])
+                if markdown(hunk["lines"]) is not False:
+                    hunk["view"] = "markdown"
             out.append(hunk)
     return out
 
@@ -156,7 +156,12 @@ def parts(text, start, end, mark):
 
 def markdown(lines):
     """Markdown の行に、描く形（block ・ level ・ cells）を書き入れる。消した行と足した行は、並んだ順に対にして変わった語に印を付ける。
-    対の無い行（足しただけ ・ 消しただけ）には語の印を付けない。"""
+    対の無い行（足しただけ ・ 消しただけ）には語の印を付けない。描くと消える記号（見出しの # ・ 箇条の印 ・ 表の区切り ・ コードの囲み ・ 空の行）だけが
+    変わった行は、書いたままの行（raw）で見せる。差分のひと続きがコードの囲みの途中から始まるかもしれない（最初の囲みの行に言語が無い）ときは、
+    描かずに False を返す（統一差分で見せる）。"""
+    first = next((x["text"].strip() for x in lines if x["text"].lstrip().startswith("```")), None)
+    if first == "```":
+        return False
     pair = {}
     i = 0
     while i < len(lines):
@@ -208,7 +213,49 @@ def markdown(lines):
             x.update(block="item", level=len(li.group(1)) // 2, cells=[parts(text, li.end(), len(text), mark)])
         else:
             x.update(block="text", cells=[parts(text, 0, len(text), mark)])
+    raw = []
+    for i, x in enumerate(lines):
+        if x["sign"] == " ":
+            continue
+        shown = [p["text"] for c in x["cells"] for p in c]
+        other = pair.get(i) is not None and next((y for j, y in enumerate(lines) if j != i and pair.get(j) is not None and j in partner(i, lines, pair)), None)
+        hidden = x["block"] in ("fence", "separator", "blank") or (other and [p["text"] for c in other["cells"] for p in c] == shown and other["text"] != x["text"])
+        if hidden:
+            raw.append(i)
+    for i in raw:  # 決めてから書き換える（対の片方を先に書き換えると、もう片方の比べる相手が変わる）
+        lines[i].update(block="raw", cells=[parts_raw(lines[i]["text"], pair.get(i))])
+        lines[i].pop("level", None)
     return lines
+
+
+def partner(i, lines, pair):
+    """対になった行の位置を返す（消した行の並びの k 番目と、足した行の並びの k 番目）。"""
+    a = i
+    while a > 0 and lines[a - 1]["sign"] == lines[i]["sign"]:
+        a -= 1
+    k = i - a
+    if lines[i]["sign"] == "-":
+        b = i
+        while b < len(lines) and lines[b]["sign"] == "-":
+            b += 1
+        return [b + k] if b + k < len(lines) and lines[b + k]["sign"] == "+" else []
+    b = a - 1
+    while b >= 0 and lines[b]["sign"] == "-":
+        b -= 1
+    return [b + 1 + k] if b + 1 + k < a else []
+
+
+def parts_raw(text, mark):
+    """書いたままの行を、変わった印だけで分けた部分の列にする（記号を除かない）。"""
+    out, k = [], 0
+    while k < len(text):
+        m = mark[k] if mark else False
+        j = k
+        while j < len(text) and (mark[j] if mark else False) == m:
+            j += 1
+        out.append({"text": text[k:j], **({"mark": True} if m else {})})
+        k = j
+    return out
 
 
 URL_ATTRS = {"href", "src", "action", "formaction", "xlink:href", "data", "poster", "background"}
@@ -224,7 +271,7 @@ class Shown(HTMLParser):
     文は < と > を逃がし、終わりのタグは自分が開いた要素を閉じるときだけ書く。style の中身と、html と body の class は別に集める。"""
 
     def __init__(self):
-        super().__init__(convert_charrefs=False)
+        super().__init__(convert_charrefs=True)
         self.style, self.body, self.classes, self.open = [], [], [], []
         self.drop = 0  # DROP の要素の中にいる深さ
         self.in_style = False
@@ -234,7 +281,7 @@ class Shown(HTMLParser):
         out = []
         for name, value in attrs:
             v = re.sub(r"[\x00-\x20]", "", value or "").lower()
-            if name.startswith("on") or name == "srcdoc" or (name in URL_ATTRS and v.startswith(("javascript:", "data:", "vbscript:"))):
+            if name.startswith("on") or name == "srcdoc" or (name == "style" and "url(" in v) or (name in URL_ATTRS and v.startswith(("javascript:", "data:", "vbscript:"))):
                 continue
             out.append(name if value is None else f'{name}="{escape(value, quote=True)}"')
         return "".join(" " + x for x in out)
@@ -273,15 +320,7 @@ class Shown(HTMLParser):
         if self.in_style:
             self.style.append(data)
         elif self.in_body and not self.drop:
-            self.body.append(data.replace("<", "&lt;").replace(">", "&gt;"))
-
-    def handle_entityref(self, name):
-        if self.in_body and not self.drop:
-            self.body.append(f"&{name};")
-
-    def handle_charref(self, name):
-        if self.in_body and not self.drop:
-            self.body.append(f"&#{name};")
+            self.body.append(escape(data, quote=False))
 
     def finish(self):
         self.close()
@@ -312,14 +351,33 @@ def selector(sel):
     return s
 
 
+HOST_PROPS = re.compile(r"^\s*(--[\w-]+|color-scheme)\s*:")
+
+
 def restyle(css):
-    """見た目の規則のうち、セレクタ（{ の前）だけを書き直す。@media などの中にも入る。"""
+    """見た目の規則のうち、セレクタ（{ の前）を書き直す。@media などの中にも入る。
+    入れ物（:host）には、見た目の値（--〜）と color-scheme だけを当て、ほかの宣言は中身を包む .page に移す（入れ物の位置や大きさを変えさせない）。
+    外の資源を読む @import と、外を指す url() は除く。"""
+    css = re.sub(r"@import[^;]*;", "", css)
+    css = re.sub(r"url\(\s*['\"]?\s*(?:[a-z][a-z0-9+.-]*:|//)[^)]*\)", "none", css, flags=re.I)
+
     def one(m):
-        prelude = m.group(1)
+        prelude, decls = m.group(1), m.group(2)
         if prelude.lstrip().startswith("@"):
             return m.group(0)
-        return ",".join(selector(x) for x in prelude.split(",")) + "{"
-    return re.sub(r"([^{};]+)\{", one, css)
+        sels = [selector(x) for x in prelude.split(",")]
+        host = [s for s in sels if re.fullmatch(r":host(\(.*\))?", s)]
+        rest = [s for s in sels if s not in host]
+        keep = [d for d in decls.split(";") if HOST_PROPS.match(d)]
+        move = [d for d in decls.split(";") if d.strip() and not HOST_PROPS.match(d)]
+        out = ",".join(rest) + "{" + decls + "}" if rest else ""
+        if host and keep:
+            out += ",".join(host) + "{" + ";".join(keep) + "}"
+        if host and move:
+            out += ",".join(".page" if s == ":host" else s + " .page" for s in host) + "{" + ";".join(move) + "}"
+        return out
+
+    return re.sub(r"([^{};]+)\{([^{}]*)\}", one, css)
 
 
 def page_parts(html):
@@ -358,7 +416,11 @@ def check(doc, path):
         for j, target in enumerate(t.get("for", [])):
             if target != "全体" and target not in ids:
                 found.append(violation(f"/review/trust/{i}/for/{j}", f"対象 {target} の変わった所が無い", path))
-    for hid in (r.get("previews") or {}):
+    for hid, shown in (r.get("previews") or {}).items():
+        for side, page in shown.items():
+            again = page_parts(f"<style>{page.get('style', '')}</style><body>{page.get('body', '')}</body>")
+            if again["style"] != page.get("style") or again["body"] != page.get("body"):
+                found.append(violation(f"/review/previews/{hid}/{side}", "添えた画面が、hunks.py --preview で書き直した形になっていない（手で書いた ・ 書き換えた）。python3 hunks.py --preview で添え直す", path))
         if hid not in hunks:
             found.append(violation(f"/review/previews/{hid}", f"画面を添えた差分 {hid} が review.hunks に無い（hunks.py を実行し直したら、--preview も実行し直す）", path))
     rest = [h for h in hunks if h not in used]

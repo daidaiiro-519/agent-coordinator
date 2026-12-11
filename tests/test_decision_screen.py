@@ -337,17 +337,35 @@ Binary files a/logo.png and b/logo.png differ
         self.assertEqual(more[3]["block"], "code")
         self.assertEqual(lines[3], {"sign": "+", "n": 3, "text": "- 新しい箇条", "block": "item", "level": 0, "cells": [[{"text": "新しい箇条"}]]})  # 対の無い行は、行の印だけ
 
+    def test_markdown_markup_only_changes_are_shown_as_written(self):
+        # 見出しの # ・ 箇条の番号 ・ 表の区切りだけが変わった行は、描くと見えなくなるので、書いたままの行で見せる
+        diff = "diff --git a/m.md b/m.md\n--- a/m.md\n+++ b/m.md\n@@ -1,3 +1,3 @@\n-## X\n-3. step\n-|---|\n+### X\n+4. step\n+|:--|\n"
+        lines = self.hunks(diff)[0][0]["lines"]
+        self.assertEqual([x["block"] for x in lines], ["raw"] * 6)
+        self.assertEqual(lines[4]["cells"][0], [{"text": "4", "mark": True}, {"text": ". step"}])
+        # コードの囲みの途中から始まるかもしれない差分は、統一差分で見せる
+        mid = self.hunks("diff --git a/n.md b/n.md\n--- a/n.md\n+++ b/n.md\n@@ -1,2 +1,3 @@\n # install\n ```\n+text\n")[0][0]
+        self.assertNotIn("view", mid)
+
+    def test_hand_written_preview_is_refused_by_check(self):
+        doc = copy.deepcopy(REVIEW)
+        hid = next(iter(doc["review"]["previews"]))
+        doc["review"]["previews"][hid]["after"]["body"] += "</div></template><script>go()</script>"
+        code, out = self.check_refs(doc)
+        self.assertEqual(code, 1)
+        self.assertTrue(any(v["location"] == f"/review/previews/{hid}/after" and "--preview で添え直す" in v["reason"] for v in out["violations"]), out)
+
     def test_preview_is_attached_to_a_hunk_and_scripts_are_dropped(self):
         with tempfile.TemporaryDirectory() as tmp:
             doc = write(tmp, REVIEW)
             screen = pathlib.Path(tmp) / "screen.html"
-            screen.write_text('<html><head><meta charset="utf-8"><link rel="icon" href="x"><style type="text/css">/* 地 */:root{--a:1}:root[data-theme="dark"]{--a:2}body{margin:0}tbody{b:1}</style></head><body class="b"><p onclick="go()">画面 online = 1</p><SCRIPT>alert(1)</SCRIPT><svg/onload=go()></svg><a href=" javascript:go(\'x\') ">l</a><iframe srcdoc="<script>go()</script>"></iframe></div></template><embed src="x"><svg><style/><set attributeName="href" to="javascript:go()"/><text>後</text></svg></body></html>', encoding="utf-8")
+            screen.write_text('<html><head><meta charset="utf-8"><link rel="icon" href="x"><style type="text/css">/* 地 */:root{--a:1}:root[data-theme="dark"]{--a:2}html{position:fixed}body{margin:0}tbody{b:1}@import url(https://x/t.css);.q{background:url(https://x/i.png)}</style></head><body class="b"><p onclick="go()">画面 online = 1 AT&amp;T ?a=1&b=2</p><SCRIPT>alert(1)</SCRIPT><svg/onload=go()></svg><a href=" javascript:go(\'x\') ">l</a><iframe srcdoc="<script>go()</script>"></iframe></div></template><embed src="x"><svg><style/><set attributeName="href" to="javascript:go()"/><text>後</text></svg></body></html>', encoding="utf-8")
             hid = REVIEW["review"]["hunks"][0]["id"]
             run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), hid, str(screen)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
             shown = json.loads(doc.read_text(encoding="utf-8"))["review"]["previews"][hid]["after"]
             # スクリプト ・ on〜 の属性 ・ javascript: の URL を除き、文はそのまま。テーマは入れ物の印（:host([data-theme=…])）で読む
-            self.assertEqual(shown, {"style": ':host{--a:1}:host([data-theme="dark"]){--a:2}.page{margin:0}tbody{b:1}', "body": "<p>画面 online = 1</p><svg></svg><a>l</a><svg><text>後</text></svg>", "class": "b"})
+            self.assertEqual(shown, {"style": ':host{--a:1}:host([data-theme="dark"]){--a:2}.page{position:fixed}.page{margin:0}tbody{b:1}.q{background:none}', "body": "<p>画面 online = 1 AT&amp;T ?a=1&amp;b=2</p><svg></svg><a>l</a><svg><text>後</text></svg>", "class": "b"})
             run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), "h000000", str(screen)], capture_output=True, text=True)
             self.assertNotEqual(run.returncode, 0)
             self.assertIn("一覧の id を渡して", run.stderr)

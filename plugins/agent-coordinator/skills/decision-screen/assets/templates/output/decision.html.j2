@@ -113,6 +113,9 @@ svg .mk{fill:var(--muted)}
 .ud .del .s,.ud .del .t{color:var(--muted)}
 .md{margin-top:{{ tokens.space.xsmall.css }};border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }};font-size:{{ tokens.font.small.css }};line-height:1.6}
 .md .b{display:grid;grid-template-columns:1.4em minmax(0,1fr);padding:2px 0}
+.md .raw span{font-family:{{ tokens.font.mono.css | safe }};white-space:pre-wrap}
+.md .hd.h1{font-size:{{ tokens.font.heading.css }}}
+.md .hd.h3{font-size:{{ tokens.font.small.css }}}
 .md .hd{font-weight:{{ tokens.font.strong.css }};font-size:{{ tokens.font.body.css }}}
 .md .it>span:not(.s)::before{content:"•";margin-right:.5em;margin-left:calc(var(--lv) * 1.2em)}
 .md pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-family:{{ tokens.font.mono.css | safe }}}
@@ -178,7 +181,8 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- if x.block == "row" %}{% if not ns.tab %}<div class="tw"><table>{% set ns.tab = true %}{% endif %}<tr class="{{ k }}"><td class="sc">{{ mk }}</td>{% for c in x.cells %}<td>{{ seg(c, x.sign) }}</td>{% endfor %}</tr>
 {%- else %}{% if ns.tab %}</table></div>{% set ns.tab = false %}{% endif %}
 {%- if x.block == "code" %}<div class="b {{ k }}">{{ mk }}<pre>{{ seg(x.cells[0], x.sign) }}</pre></div>
-{%- elif x.block == "heading" %}<div class="b {{ k }} hd">{{ mk }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>
+{%- elif x.block == "raw" %}<div class="b {{ k }} raw">{{ mk }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>
+{%- elif x.block == "heading" %}<div class="b {{ k }} hd h{{ [x.level, 3] | min }}">{{ mk }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>
 {%- elif x.block == "item" %}<div class="b {{ k }} it" style="--lv:{{ x.level }}">{{ mk }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>
 {%- else %}<div class="b {{ k }}">{{ mk }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>{% endif %}{% endif %}
 {%- endfor %}{% if ns.tab %}</table></div>{% endif %}</div>{% endmacro %}

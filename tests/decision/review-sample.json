@@ -638,8 +638,10 @@
       "sign": "+",
       "n": 63,
       "text": "",
-      "block": "blank",
-      "cells": []
+      "block": "raw",
+      "cells": [
+       []
+      ]
      },
      {
       "sign": "+",
@@ -659,8 +661,10 @@
       "sign": "+",
       "n": 65,
       "text": "",
-      "block": "blank",
-      "cells": []
+      "block": "raw",
+      "cells": [
+       []
+      ]
      },
      {
       "sign": "+",
