@@ -109,6 +109,10 @@
      "diffs": [
       {
        "hunk": "h6",
+       "rows": [
+        7,
+        11
+       ],
        "meaning": "ここで、決める場面では決める画面の Skill を呼ぶようにした"
       },
       {
@@ -127,6 +131,10 @@
      "diffs": [
       {
        "hunk": "h6",
+       "rows": [
+        1,
+        3
+       ],
        "meaning": "ここで、承認が要る PR は決める画面のマージを通すようにした"
       }
      ]
@@ -214,6 +222,10 @@
      "diffs": [
       {
        "hunk": "h6",
+       "rows": [
+        9,
+        11
+       ],
        "meaning": "ここで、Skill「agent-coordinator:decision-screen」を呼ぶようにした"
       }
      ]
@@ -247,6 +259,14 @@
       {
        "hunk": "h19",
        "meaning": "ここで、写した描く口と、そのハッシュを記録した"
+      },
+      {
+       "hunk": "h9",
+       "rows": [
+        1,
+        1
+       ],
+       "meaning": "ここで、描くときに uv で jsonschema と jinja2 を使うと定めた"
       }
      ]
     }
@@ -258,30 +278,6 @@
     "id": "h6",
     "path": "plugins/agent-coordinator/skills/coordinator-local/SKILL.md",
     "rows": [
-     {
-      "before": {
-       "n": 54,
-       "text": "| 2 | 目的を残す | `TaskCreate` で、題名を `<スレッドの名前>: <目的>` にしてタスクを作る。下の「スレッドの Agent」で Agent を選び、タスクの説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。スレッドの名前は、小文字の英数字をハイフンでつなぐ。この形でなければ、フックがタスクの作成を取り消す。計画で依存があるタスクには、`TaskUpdate` の `addBlockedBy` で先のタスクを足す |",
-       "changed": false
-      },
-      "after": {
-       "n": 54,
-       "text": "| 2 | 目的を残す | `TaskCreate` で、題名を `<スレッドの名前>: <目的>` にしてタスクを作る。下の「スレッドの Agent」で Agent を選び、タスクの説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。スレッドの名前は、小文字の英数字をハイフンでつなぐ。この形でなければ、フックがタスクの作成を取り消す。計画で依存があるタスクには、`TaskUpdate` の `addBlockedBy` で先のタスクを足す |",
-       "changed": false
-      }
-     },
-     {
-      "before": {
-       "n": 55,
-       "text": "| 3 | スレッドを立てる | 先のタスクが完了してから、`thread.py start` を実行し、続けてスレッドの名前あてに、メッセージ「開始」と `notify_when_idle: true` を送る（スレッドは、届いたメッセージの from を返信先にする。依頼文には from が無い） |",
-       "changed": false
-      },
-      "after": {
-       "n": 55,
-       "text": "| 3 | スレッドを立てる | 先のタスクが完了してから、`thread.py start` を実行し、続けてスレッドの名前あてに、メッセージ「開始」と `notify_when_idle: true` を送る（スレッドは、届いたメッセージの from を返信先にする。依頼文には from が無い） |",
-       "changed": false
-      }
-     },
      {
       "before": {
        "n": 56,
@@ -397,41 +393,19 @@
        "text": "coordinator-rules の「ユーザーに上げること」で聞くときと、スレッドの PR の説明の「人の承認が要るか」が「要る」のときは、Skill「agent-coordinator:decision-screen」を呼び、その手順で決める画面を描いて開き、返った 1 行で進めます（承認の画面でのマージも、その手順で行います）。",
        "changed": true
       }
-     },
+     }
+    ]
+   },
+   {
+    "id": "h9",
+    "path": "plugins/agent-coordinator/skills/decision-screen/SKILL.md",
+    "rows": [
      {
-      "before": {
-       "n": 63,
-       "text": "",
-       "changed": false
-      },
+      "before": null,
       "after": {
-       "n": 67,
-       "text": "",
-       "changed": false
-      }
-     },
-     {
-      "before": {
-       "n": 64,
-       "text": "## スレッドの Agent",
-       "changed": false
-      },
-      "after": {
-       "n": 68,
-       "text": "## スレッドの Agent",
-       "changed": false
-      }
-     },
-     {
-      "before": {
-       "n": 65,
-       "text": "",
-       "changed": false
-      },
-      "after": {
-       "n": 69,
-       "text": "",
-       "changed": false
+       "n": 4,
+       "text": "compatibility: \"python3 と uv を使う。出力を確かめて描く scripts は jsonschema（4.24 以上）と jinja2 を使い、uv run で動く\"",
+       "changed": true
       }
      }
     ]
@@ -782,7 +756,7 @@
       "before": null,
       "after": {
        "n": 31,
-       "text": "      \"action\": \"判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは、remaining の代わりに review を書く。節は、意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響で、変化が無い節は書かない。節ごとに、図と、その中身を言葉で書いた文の両方を書く。図ごとに、読み手が図だけで答えられる問いを 1 つ決めて見出しにする。振る舞いは実物を段にする：前はコーディネーターが端末に実際に書いた文の抜粋、後は決める画面（このページの事項を縮めて描く）。構成は部品を利用者の言葉で名付け（ファイル名 ・ Skill 名は内部の名前に）、位置（囲みの中の i0〜i2、外の o0 ・ o1）に置いてつなぎ、変わった点を文で書く。前と後を同じ形に書き、後で変わった物を「変わった」にする。影響は、良い影響 ・ 負担 ・ 取り消しの行ごとに根拠を付ける。確かめた事実（試験 ・ 自動レビュー ・ 戻し方の実測）は見える形で出し、実際の差分（code）だけが開く欄に出る。欄の意味は各欄の description にある。決めることは「承認する」（A）「直す」（B）の 1 つにする。PR の承認では、PR の説明と差分から書き、描く前に `gh pr view <URL> --json headRefOid` で先頭のコミットを控える\",",
+       "text": "      \"action\": \"判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは、remaining の代わりに review を書く。節は、意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響で、変化が無い節は書かない。節ごとに、図と、その中身を言葉で書いた文の両方を書く。図ごとに、読み手が図だけで答えられる問いを 1 つ決めて見出しにする。振る舞いは実物を段にする：前はコーディネーターが端末に実際に書いた文の抜粋、後は決める画面（このページの事項を縮めて描く）。構成は部品を利用者の言葉で名付け（ファイル名 ・ Skill 名は内部の名前に）、位置（囲みの中の i0〜i2、外の o0 ・ o1）に置いてつなぐ。図の下に、変わった所ごとの説明を書き、その差分を id で指して、何をするようにしたかを 1 行添える。前と後を同じ形に書き、後で変わった物を「変わった」にする。影響は、良い影響 ・ 負担 ・ 取り消しの行ごとに根拠を付ける。信じてよいか（trust）には、何を確かめたか ・ 結果 ・ どの変更に対する物かを行ごとに書く。欄の意味は各欄の description にある。決めることは「承認する」（A）「直す」（B）の 1 つにする。PR の承認では、PR の説明から書き、`gh pr diff <URL> | python3 <この Skill のフォルダ>/scripts/hunks.py <JSON>` で差分を review.hunks に書き入れ（差分は手で写さない）、出た一覧の id を変わった所に書く。どの変わった所にも結びつかない差分は「その他の変更」に出るので、other に理由を書く。描く前に `gh pr view <URL> --json headRefOid` で先頭のコミットを控える\",",
        "changed": true
       }
      }
