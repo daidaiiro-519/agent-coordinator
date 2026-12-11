@@ -239,8 +239,9 @@ class CopiedParts(unittest.TestCase):
         text = (ROOT / "plugins/agent-coordinator/skills/coordinator-local/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("## 決める画面", text)
         self.assertIn("Skill「agent-coordinator:decision-screen」", text)
-        self.assertIn("ユーザーが `D1-A` を返したら `gh pr merge <URL> --squash --delete-branch --match-head-commit <控えたコミット>` でマージし（先頭が動いていたら描き直す）、`D1-B` なら直す点を端末でユーザーに聞き、その言葉のままスレッドに頼みます", text)
+        self.assertIn("ユーザーが `D1-A` を返したら `gh pr merge <URL> --squash --delete-branch --match-head-commit <控えたコミット>` でマージし（先頭が動いていたら描き直す）、`D1-B` なら直す点を端末でユーザーに聞き、そのままスレッドに頼みます", text)
         self.assertIn("`gh pr view <URL> --json headRefOid` で控えます", text)
+        self.assertIn("決める画面は一度に 1 枚だけ開き、その 1 行を受けてから次を描きます", text)
         self.assertIn("（説明の「人の承認が要るか」が「要る」なら、「決める画面」のマージ）", text)
 
     def test_skill_runs_the_command_without_moving(self):
