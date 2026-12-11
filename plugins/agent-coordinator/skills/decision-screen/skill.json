@@ -1,0 +1,189 @@
+{
+  "name": "decision-screen",
+  "description": "コーディネーターが、ユーザーに上げる判断待ちの事項か、PR の承認を、決める画面に描いて Artifact で開くときに使う。coordinator-local に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。",
+  "compatibility": "python3 と uv を使う。出力を確かめて描く scripts は jsonschema（4.24 以上）と jinja2 を使い、uv run で動く",
+  "goal": "判断待ちの事項と PR の承認が、推奨 ・ 理由 ・ 出所 ・ 確かさつきで毎回同じ形の 1 枚の画面に並び、ユーザーは選ぶだけで決めて、選んだ結果を端末に 1 行で返せる。",
+  "roles": [
+    {
+      "who": "コーディネーター",
+      "responsibility": "判断待ちの事項を JSON で書き、決める画面に描いて、Artifact で開く",
+      "interest": "書くのは JSON だけで、必須の項目が欠けていれば描く前に分かる"
+    },
+    {
+      "who": "ユーザー",
+      "responsibility": "画面で選び、画面に出る 1 行を端末に返す",
+      "interest": "推奨と、その出所と確かさを見て、選ぶだけで決められる"
+    }
+  ],
+  "preconditions": [
+    {
+      "condition": "coordinator-rules の「ユーザーに上げること」で、ユーザーに聞く事項がある",
+      "guaranteed_by": "コーディネーター"
+    },
+    {
+      "condition": "uv が使える",
+      "guaranteed_by": "ユーザーの環境"
+    }
+  ],
+  "main_success_scenario": [
+    {
+      "actor": "コーディネーター",
+      "action": "判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは、remaining の代わりに review を書く。節は、意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響で、変化が無い節は書かない。節ごとに、図と、その中身を言葉で書いた文の両方を書く。図ごとに、読み手が図だけで答えられる問いを 1 つ決めて見出しにする。振る舞いは実物を段にする：前はコーディネーターが端末に実際に書いた文の抜粋、後は決める画面（このページの事項を縮めて描く）。構成は部品を利用者の言葉で名付け（ファイル名 ・ Skill 名は内部の名前に）、位置（囲みの中の i0〜i2、外の o0 ・ o1）に置いてつなぐ。図の下に、変わった所ごとの説明を書き、その差分を id で指す。前と後を同じ形に書き、後で変わった物を「変わった」にする。影響は、良い影響 ・ 負担 ・ 取り消しの行ごとに根拠を付ける。信じてよいか（trust）には、何を確かめたか ・ 結果 ・ どの変更に対する物かを行ごとに書く。欄の意味は各欄の description にある。決めることは「承認する」（A）「直す」（B）の 1 つにする。PR の承認では、PR の説明から書き、`gh pr diff <URL> | python3 <この Skill のフォルダ>/scripts/hunks.py <JSON>` で差分を review.hunks に書き入れ（差分は手で写さない）、出た一覧の id（と、長い差分なら見せる行の範囲）を変わった所に書く。どの変わった所にも結びつかない差分は「その他の変更」に出るので、other に理由を書く。Markdown の差分は描いた姿で出る。一覧の「範囲 r〜」の id ごとに、その範囲だけの理由 ・ 意図（利用者の要求の言葉で）・ 根拠（出所つき）を diffs の notes に書く。画面では範囲のハイライトを押すと開き、書かなかった範囲は「理由なし」と出る。描く前に `python3 <この Skill のフォルダ>/scripts/hunks.py --check <JSON>` で参照を確かめ、違反があれば直す。描く前に `gh pr view <URL> --json headRefOid` で先頭のコミットを控える",
+      "uses": [
+        {
+          "kind": "output",
+          "name": "decision"
+        }
+      ]
+    },
+    {
+      "actor": "コーディネーター",
+      "action": "`uv run --directory <この Skill のフォルダ> scripts/cli.py render decision <JSON> --out <HTML>` で描く。この Skill のフォルダは、呼んだときに示される Base directory で、--directory により、セッションの作業のフォルダを移らずに、この Skill のフォルダで動く。JSON と HTML は絶対パスで渡し、セッションの scratchpad に、事項の組ごとに同じ名前で書く（描き直しは同じ URL を更新する）。このプラグインは MCP のサーバーを登録していないので、描くのは CLI だけで行う。描く前に形が確かめられ、合わなければ HTML を書かずに違反の位置 ・ 理由 ・ 次にすることが返るので、JSON を直して呼び直す",
+      "uses": [
+        {
+          "kind": "tool",
+          "name": "render"
+        }
+      ]
+    },
+    {
+      "actor": "コーディネーター",
+      "action": "Artifact ツールで、描いた HTML のパスを file_path に渡して公開する（初めは icon も渡す）。Artifact は非公開で、ユーザーだけが開ける。URL をユーザーに伝える",
+      "uses": []
+    },
+    {
+      "actor": "ユーザー",
+      "action": "画面で選び、画面に出る 1 行（例 `D1-A D2-B`）を端末に返す",
+      "uses": []
+    },
+    {
+      "actor": "コーディネーター",
+      "action": "返った 1 行で進める。承認の画面で `D1-A` なら `gh pr merge <URL> --squash --delete-branch --match-head-commit <控えたコミット>` でマージする（先頭が動いて失敗したら描き直す）。`D1-B` なら直す点を端末でユーザーに聞き、そのままスレッドに頼む。返る 1 行はどの画面も D1 から始まるので、決める画面は一度に 1 枚だけ開き、その 1 行を受けてから次を描く",
+      "uses": []
+    }
+  ],
+  "extensions": [
+    {
+      "at": 2,
+      "condition": "uv が無い（`uv: command not found`）",
+      "handling": "描かずに、ユーザーに uv の入れ方（https://docs.astral.sh/uv/getting-started/installation/ 。macOS と Linux は `curl -LsSf https://astral.sh/uv/install.sh | sh`）を伝え、入れたら描き直すと返す。決める画面の代わりに、判断待ちの事項を端末に文で書いて聞く",
+      "ends": [
+        {
+          "to": "failure"
+        }
+      ]
+    },
+    {
+      "at": 2,
+      "condition": "uv が jsonschema か jinja2 を取ってこられない（ネットワークにつながらないなど）",
+      "handling": "uv のエラーをそのままユーザーに伝え、ネットワークにつないでから描き直すと返す。決める画面の代わりに、判断待ちの事項を端末に文で書いて聞く",
+      "ends": [
+        {
+          "to": "failure"
+        }
+      ]
+    },
+    {
+      "at": 2,
+      "condition": "形の違反が返った",
+      "handling": "返った位置 ・ 理由 ・ 次にすることに従って JSON を直す",
+      "ends": [
+        {
+          "to": 2
+        }
+      ]
+    }
+  ],
+  "quality_gates": [
+    {
+      "statement": "推奨のある事項には出所が 1 つ以上あり、確かさが「根拠なし」の事項には推奨が無い",
+      "protects": [
+        "ユーザー"
+      ],
+      "checked_by": "道具 render が描く前に確かめる形"
+    },
+    {
+      "statement": "画面は、推奨を選んだ状態で開き、選んだ結果を返す 1 行を出す",
+      "protects": [
+        "ユーザー"
+      ],
+      "checked_by": "テンプレート assets/templates/output/decision.html.j2"
+    }
+  ],
+  "guardrails": [
+    {
+      "statement": "判断待ちの事項は、要求の言葉で書き、コードの語を書かない",
+      "protects": [
+        "ユーザー"
+      ]
+    },
+    {
+      "statement": "HTML を手で書かず、JSON をテンプレートで描く",
+      "protects": [
+        "ユーザー",
+        "コーディネーター"
+      ]
+    }
+  ],
+  "outputs": [
+    "decision"
+  ],
+  "scripts": {
+    "cli": {
+      "command": "uv",
+      "args": [
+        "run",
+        "scripts/cli.py"
+      ]
+    },
+    "mcp": {
+      "command": "uv",
+      "args": [
+        "run",
+        "scripts/mcp.py"
+      ]
+    },
+    "tools": [
+      {
+        "name": "shape",
+        "description": "出力の JSON が、その出力のスキーマ（JSON Schema 2020-12）の形かを確かめる",
+        "input": {
+          "name": "出力の名前（skill.json の outputs にある。スキーマは schemas/output/<名前>.schema.json）",
+          "file": "確かめる JSON のファイルのパス"
+        },
+        "output": {
+          "ok": "違反が無ければ true。違反があれば CLI は終了コード 1",
+          "violations": "違反の一覧（location ・ reason ・ next_action。位置 ・ 理由 ・ 次にすること）"
+        },
+        "required": [
+          "name",
+          "file"
+        ]
+      },
+      {
+        "name": "render",
+        "description": "出力の JSON の形を確かめ、合えば、出力のテンプレートで描いて、out のファイルに書く。形に合わないときは、書かずに違反を返す",
+        "input": {
+          "name": "出力の名前（skill.json の outputs にある）",
+          "file": "描く JSON のファイルのパス",
+          "out": "書くファイルのパス（CLI は --out）",
+          "variant": "テンプレートの変種。省略できる（CLI は --variant）",
+          "format": "テンプレートの拡張子（md か html）。拡張子が複数あるときに選ぶ（無ければエラー）。省略できる（CLI は --format）"
+        },
+        "output": {
+          "ok": "形に合い、書けたら true。違反があれば false で、書かない。CLI は終了コード 1",
+          "violations": "ok が false のときの違反の一覧（shape と同じ。location ・ reason ・ next_action。位置 ・ 理由 ・ 次にすること）",
+          "name": "出力の名前（ok が true のとき）",
+          "variant": "使った変種（無ければ null）",
+          "template": "使ったテンプレートの場所（assets/templates/output/<名前>.<拡張子>.j2。変種があれば <名前>/<変種>.<拡張子>.j2）。HTML のテンプレートは assets/tokens.json のトークンを使える",
+          "path": "書いたファイル"
+        },
+        "required": [
+          "name",
+          "file",
+          "out"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{# 文書の値の名前でも説明でもない、固定のページの文言（ボタン ・ 閲覧者への案内）。値の名前は、スキーマの title から描く #}
+{% macro answer_lead() %}選んだ結果を、この 1 行でコーディネーターに返す{% endmacro %}
+{% macro copy() %}写す{% endmacro %}
+{% macro options_of(id) %}{{ id }} の選択肢{% endmacro %}
+{% macro no_source() %}なし{% endmacro %}
+{% macro copied() %}写しました。端末に貼ってください{% endmacro %}
+{% macro selected() %}選択しました。コピーして端末に貼ってください{% endmacro %}
+{% macro open_items() %}まだ選んでいない事項：{% endmacro %}
+{# 図の凡例。states は状態の列挙（変わらない ・ 変わった ・ 無い）の、図に出る物 #}
+{% macro legend(states) %}<span><i class="lg-hi"></i>◆ の付いた太い線の箱：{{ states[1] }}（図ごとに 1 か所）</span><span><i class="lg-bx lg-ink">字</i>細い線の箱 ・ 濃い文字：ほかに{{ states[1] }}物</span><span><i class="lg-bx lg-mu">字</i>細い線の箱 ・ 薄い文字：{{ states[0] }}</span>{% if states | length > 2 %}<span><i class="lg-dash"></i>破線の空の箱：{{ states[2] }}</span>{% endif %}{% endmacro %}
+{% macro hunk_count(path, hunks, rows) %}{{ path }}（{{ hunks }} か所 ・ {{ rows }} 行）{% endmacro %}
+{% macro missing_hunk(id) %}差分 {{ id }} の行が review.hunks にありません。scripts/hunks.py --check で確かめてください{% endmacro %}
+{% macro sample() %}見本{% endmacro %}
+{#- 長い説明を 1 文ずつの行にする #}
+{% macro sentences(text) %}{% set parts = text.split("。") %}{% for s in parts if s.strip() %}<span class="sen">{{ s }}{{ "。" if not loop.last or text.endswith("。") else "" }}</span>{% endfor %}{% endmacro %}
+{% macro circled(n) %}{{ "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"[n - 1] if n <= 20 else "(" ~ n ~ ")" }}{% endmacro %}
+{% macro note_label(num) %}変更 {{ num }} の理由を開く{% endmacro %}
+{% macro no_reason() %}理由なし（この範囲の理由が、承認の画面の JSON に書かれていない）{% endmacro %}

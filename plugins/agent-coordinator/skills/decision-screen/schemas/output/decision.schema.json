@@ -1,0 +1,2329 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "判断待ちの事項",
+  "description": "コーディネーターがユーザーに上げる、判断待ちの事項の一覧。決める画面に描き、ユーザーは選ぶだけで決め、選んだ結果を端末に 1 行で返す。PR の承認を求めるときは review を書き、承認の画面にする。承認の画面の欄は、PR を見る 3 つの観点（何が変わったか ・ 信じてよいか ・ 人が決める場面か）から導く。事項の id（D1、D2…）は、並べた順に画面が振る。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "items"
+  ],
+  "properties": {
+    "remaining": {
+      "title": "残っていること",
+      "description": "ユーザーが判断する前に、どこまで終わり、何が残っているかを知るための文。終わったことと、まだのことを書く。承認の画面（review があるとき）では書かない",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "x-semantics": {
+          "rules": [
+            {
+              "id": "remaining-in-requirement-words",
+              "rule": "要求の言葉（ユーザーが使った語と、ユーザーに見える振る舞い）で書く。ファイル名 ・ 関数名 ・ クラス名などのコードの語を書かない",
+              "principle": "ユーザーはコードを読まない。残っていることは、ユーザーが判断に使う文である",
+              "related_fields": [],
+              "good": [
+                {
+                  "value": "人の承認の流れと決める画面の案ができた。実装はしていない"
+                }
+              ],
+              "bad": [
+                {
+                  "value": "decision.py の Validator を書き終え、render_item が残っている"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "review": {
+      "$ref": "#/$defs/review"
+    },
+    "items": {
+      "title": "判断待ちの事項",
+      "description": "ユーザーに決めてほしいこと。1 件に 1 つの問いを書き、並べた順に D1、D2… の id が付く",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    }
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decide",
+        "options",
+        "reason",
+        "sources",
+        "confidence"
+      ],
+      "properties": {
+        "decide": {
+          "title": "決めること",
+          "description": "ユーザーが選ぶことで決まる、1 つの問い",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "decide-one-question",
+                "rule": "問いを 1 つだけ書く。2 つの問いを「と」「や」でつながない。要求の言葉で書く",
+                "principle": "1 件の事項は、選択肢の 1 つを選ぶだけで決まる",
+                "related_fields": [
+                  "/items/*/options"
+                ],
+                "good": [
+                  {
+                    "value": "人が PR を承認する場面"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "承認する場面と、承認の画面の作り方"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "options": {
+          "title": "選択肢",
+          "description": "選べる答え。key は A から順に振る",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/option",
+              "properties": {
+                "key": {
+                  "const": "A"
+                }
+              }
+            },
+            {
+              "$ref": "#/$defs/option",
+              "properties": {
+                "key": {
+                  "const": "B"
+                }
+              }
+            },
+            {
+              "$ref": "#/$defs/option",
+              "properties": {
+                "key": {
+                  "const": "C"
+                }
+              }
+            },
+            {
+              "$ref": "#/$defs/option",
+              "properties": {
+                "key": {
+                  "const": "D"
+                }
+              }
+            }
+          ],
+          "items": false
+        },
+        "pick": {
+          "title": "推奨",
+          "description": "作り手が推奨する選択肢の key。画面は、この選択肢を選んだ状態で開く。確かさが「根拠なし」のときは書かない",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "reason": {
+          "title": "理由",
+          "description": "推奨する理由。推奨が無いときは、推奨できない理由",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "reason-from-sources",
+                "rule": "sources に挙げた出所から言えることだけを書く。出所に無い見込みや好みを足さない",
+                "principle": "出所の無い理由は、作り手の言い分でしかない",
+                "related_fields": [
+                  "/items/*/sources"
+                ],
+                "good": [
+                  {
+                    "value": "毎回 AI が書くのは JSON だけで、必須の項目をスキーマで確かめられる（出所：CLAUDE.md「確かめる」）"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "たぶんこちらのほうが使いやすい（出所に無い見込み）"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "sources": {
+          "title": "出所",
+          "description": "理由の根拠になる物",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        },
+        "confidence": {
+          "title": "確かさ",
+          "description": "見立てが何に基づくか。実測は動かして測った、原典は文書の箇所で確かめた、推定は確かめていない、根拠なしは出所が無い",
+          "enum": [
+            "実測",
+            "原典",
+            "推定",
+            "根拠なし"
+          ]
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "confidence": {
+                "const": "根拠なし"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "description": "確かさが「根拠なし」の事項は推奨を持てない。pick を消す",
+              "required": [
+                "pick"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "pick"
+            ],
+            "properties": {
+              "sources": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "pick"
+            ],
+            "properties": {
+              "pick": {
+                "const": "C"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "options": {
+                "minItems": 3
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "pick"
+            ],
+            "properties": {
+              "pick": {
+                "const": "D"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "options": {
+                "minItems": 4
+              }
+            }
+          }
+        }
+      ]
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "label",
+        "visible",
+        "cost"
+      ],
+      "properties": {
+        "key": {
+          "title": "記号",
+          "description": "選択肢を返す 1 行で指す記号",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "label": {
+          "title": "選択肢の名前",
+          "description": "選択肢を一目で見分けるための短い名前",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "label-names-the-choice",
+                "rule": "何を選ぶのかを名詞句か短い文で書く。選択肢の良し悪しや推奨を書かない（推奨は pick で示す）",
+                "principle": "名前は選択肢を見分けるためにあり、評価は理由に書く",
+                "related_fields": [
+                  "/items/*/pick"
+                ],
+                "good": [
+                  {
+                    "value": "すべての PR を人が承認する"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "おすすめの案（一番良い）"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "visible": {
+          "title": "見える違い",
+          "description": "この選択肢を選んだとき、ユーザーに見える違い",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "visible-to-user",
+                "rule": "ユーザーが見る画面 ・ 受け取る物 ・ する操作の違いを書く。作り方の違いを書かない",
+                "principle": "ユーザーは振る舞いで選ぶ",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "PR ごとに画面が届く"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "振り分けのチェックを GitHub Actions に足す"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "cost": {
+          "title": "量",
+          "description": "この選択肢で増える物や手間の量",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "cost-counted",
+                "rule": "増える物や手間を、数か具体の物で書く。「少し」「多い」だけで済ませない。増えないなら「足す物なし」と書く",
+                "principle": "使うたびの量も、ユーザーが受け取る結果である",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "PR ごとに 1 回の判断"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "少し手間が増える"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "properties": {
+        "kind": {
+          "title": "出所の種類",
+          "description": "根拠の種類",
+          "enum": [
+            "利用者の言葉",
+            "承認済みの決定",
+            "実測",
+            "原典"
+          ]
+        },
+        "ref": {
+          "title": "箇所",
+          "description": "ユーザーが開いて確かめられる、出所の箇所",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "ref-locatable",
+                "rule": "ユーザーの言葉や決定は id か日付と文、実測は測った物、原典はファイルと節か行を書く",
+                "principle": "出所は、読み手が開いて確かめられる箇所である",
+                "related_fields": [
+                  "../kind"
+                ],
+                "good": [
+                  {
+                    "value": "usecase-driven-modeling/SKILL.md 36 ・ 59 行"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "前に話したこと"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "evidence": {
+      "title": "証拠",
+      "description": "承認を求めるときに見せる物。要求の差分（前と後）と、動いた出力",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "dependentRequired": {
+        "before": [
+          "after"
+        ],
+        "after": [
+          "before"
+        ]
+      },
+      "properties": {
+        "before": {
+          "title": "変える前の要求",
+          "description": "承認すると置き換わる、いまの要求の文",
+          "type": "string",
+          "minLength": 1,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "before-is-requirement",
+                "rule": "要求の文をそのまま書く。コードの差分を書かない",
+                "principle": "ユーザーが承認するのは要求と振る舞いである",
+                "related_fields": [
+                  "/items/*/evidence/after"
+                ],
+                "good": [
+                  {
+                    "value": "4 つの文書のどれも、利用者が承認している"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "- approve(doc) for doc in docs"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "after": {
+          "title": "変えた後の要求",
+          "description": "承認すると入る、新しい要求の文",
+          "type": "string",
+          "minLength": 1,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "after-is-requirement",
+                "rule": "要求の文をそのまま書き、before と同じ粒度にする。コードの差分を書かない",
+                "principle": "前と後を並べて、ユーザーが変わる所を見つけられる",
+                "related_fields": [
+                  "/items/*/evidence/before"
+                ],
+                "good": [
+                  {
+                    "value": "ユースケースと業務ルールを、利用者が承認している"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "+ approve(doc) for doc in docs[:2]"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "output": {
+          "title": "動いた出力",
+          "description": "実際に動かして得た出力。文字のまま描く",
+          "type": "string",
+          "minLength": 1,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "output-as-run",
+                "rule": "動かしたコマンドと、その出力をそのまま写す。要約や手で書いた期待の出力にしない",
+                "principle": "受け入れは、動いた振る舞いを見て決める",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "$ wc -m samples/terminal.txt\n  903 samples/terminal.txt"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "903 字くらいになるはず"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "review": {
+      "title": "PR の変更",
+      "description": "PR の承認を求めるときの中身。節は、意図 ・ 振る舞いの前後 ・ 構成の前後（図と、変わった所ごとの説明とその差分）・ 信じてよいか ・ 影響。差分は scripts/hunks.py で書き入れ、変わった所から id で指す",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "summary",
+        "intent",
+        "impact",
+        "trust"
+      ],
+      "properties": {
+        "title": {
+          "title": "題",
+          "description": "ページの見出し。どの PR かが分かる名前",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "review-title-names-pr",
+                "rule": "PR の番号か名前を入れる",
+                "principle": "題で、どの PR の承認かが分かる",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "PR #33 の変更"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "変更"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "summary": {
+          "title": "変更",
+          "description": "題の下に出す、この PR で何が変わるかの 1 文",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "summary-change",
+                "rule": "利用者に見える変化を、前と後が分かる 1 文で書く。ファイル名や件数を書かない",
+                "principle": "最初の 1 文で、何の承認かが分かる",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "判断と PR の承認を、端末の文から推奨つきの画面へ移す。"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "34 ファイルを変更した"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "intent": {
+          "title": "意図",
+          "description": "この変更が応える目的と、その出所",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "sources"
+          ],
+          "properties": {
+            "text": {
+              "title": "意図",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "x-semantics": {
+                "rules": [
+                  {
+                    "id": "intent-purpose",
+                    "rule": "変更の目的（利用者が何をできるようになるか）を 1 文で書く。変更の中身（summary）を繰り返さない",
+                    "principle": "意図は、承認する人が自分の目的と比べる文である",
+                    "related_fields": [
+                      "../../summary"
+                    ],
+                    "good": [
+                      {
+                        "value": "判断と PR の承認を、推奨と出所つきの画面で、選ぶだけで決める。"
+                      }
+                    ],
+                    "bad": [
+                      {
+                        "value": "画面を足した"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "sources": {
+              "title": "出所",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": {
+                "$ref": "#/$defs/source"
+              }
+            }
+          }
+        },
+        "behavior": {
+          "title": "振る舞いの前後",
+          "description": "同じ場面を、前と後で同じ形に並べる。振る舞いが変わらない PR では書かない",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "question",
+            "before",
+            "after",
+            "changes"
+          ],
+          "properties": {
+            "question": {
+              "title": "図の問い",
+              "description": "この図を見た読み手が答えられる問い。図の見出しになる。図は、この問いに図だけで答えられる形に書く",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30,
+              "x-semantics": {
+                "rules": [
+                  {
+                    "id": "figure-question",
+                    "rule": "読み手が図を見て答える問いを 1 つ、要求の言葉で書く。図の中身（段 ・ 箱 ・ つながり）は、その問いの答えになるように選ぶ",
+                    "principle": "図は、読み手の問いに答える形にする。問いが無いと、慣れた形に流れて伝えたいことと合わなくなる",
+                    "related_fields": [],
+                    "good": [
+                      {
+                        "value": "利用者に見える流れは、どう変わるか"
+                      }
+                    ],
+                    "bad": [
+                      {
+                        "value": "振る舞いの図"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "before": {
+              "$ref": "#/$defs/flow",
+              "title": "前"
+            },
+            "after": {
+              "$ref": "#/$defs/flow",
+              "title": "後"
+            },
+            "changes": {
+              "title": "変わった所",
+              "description": "変わった所ごとの説明と、その差分",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "items": {
+                "$ref": "#/$defs/change"
+              }
+            }
+          }
+        },
+        "structure": {
+          "title": "構成の前後",
+          "description": "部品とつながりを、前と後で同じ位置に並べる。構成が変わらない PR では書かない",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "question",
+            "before",
+            "after",
+            "changes"
+          ],
+          "properties": {
+            "question": {
+              "title": "図の問い",
+              "description": "この図を見た読み手が答えられる問い。図の見出しになる。図は、この問いに図だけで答えられる形に書く",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30,
+              "x-semantics": {
+                "rules": [
+                  {
+                    "id": "figure-question",
+                    "rule": "読み手が図を見て答える問いを 1 つ、要求の言葉で書く。図の中身（段 ・ 箱 ・ つながり）は、その問いの答えになるように選ぶ",
+                    "principle": "図は、読み手の問いに答える形にする。問いが無いと、慣れた形に流れて伝えたいことと合わなくなる",
+                    "related_fields": [],
+                    "good": [
+                      {
+                        "value": "何が増え、何につながったか"
+                      }
+                    ],
+                    "bad": [
+                      {
+                        "value": "構成"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "before": {
+              "$ref": "#/$defs/diagram",
+              "title": "前"
+            },
+            "after": {
+              "$ref": "#/$defs/diagram",
+              "title": "後"
+            },
+            "note": {
+              "title": "注記",
+              "description": "図に描かない変化の 1 文",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "x-semantics": {
+                "rules": [
+                  {
+                    "id": "structure-note",
+                    "rule": "図に描かなかった部品の変化を短く書く",
+                    "principle": "図は要点だけを描く",
+                    "related_fields": [],
+                    "good": [
+                      {
+                        "value": "ほかの Skill は版だけ変わる。"
+                      }
+                    ],
+                    "bad": [
+                      {
+                        "value": "いろいろ変えた"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "changes": {
+              "title": "変わった所",
+              "description": "変わった所ごとの説明と、その差分",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "items": {
+                "$ref": "#/$defs/change"
+              }
+            }
+          }
+        },
+        "impact": {
+          "title": "影響",
+          "description": "良い影響 ・ 負担 ・ 取り消せるかの行。取り消しの行は 1 つだけ必ず置く",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/impact"
+          },
+          "contains": {
+            "properties": {
+              "kind": {
+                "const": "取り消し"
+              }
+            }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        "trust": {
+          "title": "信じてよいか",
+          "description": "変更を確かめた事実。行ごとに、何を確かめたか ・ 結果 ・ どの変更に対する物か",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/check"
+          }
+        },
+        "hunks": {
+          "title": "差分",
+          "description": "scripts/hunks.py が書き入れる、PR の差分のひと続きの一覧",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/hunk"
+          }
+        },
+        "other": {
+          "title": "その他の変更",
+          "description": "どの変更の差分にも結びつかない差分が残るときの、その理由の 1 行。残らなければ書かない",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "other-reason",
+                "rule": "結びつかない差分が、なぜ変更の説明に出てこないかを書く",
+                "principle": "読み手が、見ていない差分があると分かるようにする",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "版の番号と、試験と、説明の文だけの変更"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "その他"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "as"
+      ],
+      "properties": {
+        "text": {
+          "title": "文",
+          "description": "画面や端末に出る文の 1 行",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "line-as-seen",
+                "rule": "端末の段には、コーディネーターが実際に書いた文の抜粋を写す。言い換えや要約にしない。長い行は … で切る",
+                "principle": "実物を見せる。抽象の箱だけにしない",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "| D3 | 決める画面の作り方 | JSON を…"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "推奨：A 表のとおり（作った例）"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "as": {
+          "title": "出し方",
+          "description": "文の出し方。見出し ・ 選択肢 ・ 推奨の選択肢 ・ 返す 1 行 ・ 文。端末の箱では、どれも端末の文字で出す",
+          "enum": [
+            "文",
+            "見出し",
+            "選択肢",
+            "推奨の選択肢",
+            "返す 1 行"
+          ]
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "who",
+        "look"
+      ],
+      "properties": {
+        "who": {
+          "title": "誰",
+          "description": "この段で見る人か、見せる物",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "step-who-actor",
+                "rule": "利用者 ・ コーディネーター ・ 承認が要る PR など、その場面の人か物を書く",
+                "principle": "振る舞いは、誰が何を見るかで描く",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "利用者"
+                  },
+                  {
+                    "value": "承認が要る PR"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "decision.html.j2"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "look": {
+          "title": "見た目",
+          "description": "端末（端末に出る文の実際の抜粋）・ 枠（人がすること）・ 決める画面（このページの事項を、決める画面の見た目で縮めて描く。中身は書かない）",
+          "enum": [
+            "端末",
+            "枠",
+            "決める画面"
+          ]
+        },
+        "lines": {
+          "title": "中身",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
+        "state": {
+          "title": "状態",
+          "description": "後の図で、前から変わった段は「変わった」にし、amber で示す。前の図では書かない",
+          "enum": [
+            "変わらない",
+            "変わった"
+          ]
+        },
+        "continues": {
+          "title": "前の段から続く",
+          "description": "true なら、前の段から矢印でつなぐ。別の場面なら書かない",
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "look": {
+                "const": "決める画面"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "description": "決める画面の段は、このページの事項から描くので、中身（lines）を書かない",
+              "required": [
+                "lines"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "lines"
+            ]
+          }
+        }
+      ]
+    },
+    "flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "steps"
+      ],
+      "properties": {
+        "text": {
+          "title": "説明",
+          "description": "図の段を、言葉で説明した文。誰が何を見て、何をするか",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "flow-text-explains",
+                "rule": "図と同じ場面を、誰が何を見て何をするかの順に、要求の言葉で書く。ファイル名や件数を書かない",
+                "principle": "図は文を補う。文だけでも同じことが読める",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "コーディネーターは端末に推奨と理由を文で出し、利用者は読んで文で答える。承認が要る PR も、検査が通ればマージされる。"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "図のとおり"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "steps": {
+          "title": "段",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "steps-same-scene",
+                "rule": "前と後で同じ場面を、同じ段の数と同じ誰で書く",
+                "principle": "同じ形を左右に並べると、変わった所だけが目に入る",
+                "related_fields": [
+                  "/review/behavior/before/steps",
+                  "/review/behavior/after/steps"
+                ],
+                "good": [
+                  {
+                    "value": "前も後も コーディネーター → 利用者 → 承認が要る PR"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "前は 2 段、後は別の場面の 4 段"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "box": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "state"
+      ],
+      "properties": {
+        "name": {
+          "title": "名前",
+          "description": "利用者の言葉で書いた、部品の役割か見える物。内部の名前は internal に書く。全角 20 字 ・ 半角 40 字まで",
+          "type": "string",
+          "minLength": 1,
+          "not": {
+            "description": "箱の名前が箱の幅を超える。全角を含むなら 20 字まで、半角だけなら 40 字までにする",
+            "anyOf": [
+              {
+                "minLength": 41
+              },
+              {
+                "minLength": 21,
+                "pattern": "[^\\x20-\\x7e]"
+              }
+            ]
+          },
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "box-name-user-words",
+                "rule": "部品を、利用者から見た役割か、見える物の言葉で書く。ファイル名 ・ Skill 名は internal に置く",
+                "principle": "箱の名前は、読み手が知っている言葉で読めるようにする",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "決める画面を描く部品"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "decision-screen"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "note": {
+          "title": "説明",
+          "description": "箱で何をするか、何が変わったかの短い文。無い箱では書かない",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "box-note-role",
+                "rule": "この部品が何をするかを、要求の言葉で書く",
+                "principle": "説明は、箱の役目を読む手がかりである",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "画面の Skill を呼ぶ"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "+12 行"
+                  }
+                ]
+              }
+            ]
+          },
+          "not": {
+            "description": "箱の説明が箱の幅を超える。全角を含むなら 20 字まで、半角だけなら 40 字までにする",
+            "anyOf": [
+              {
+                "minLength": 41
+              },
+              {
+                "minLength": 21,
+                "pattern": "[^\\x20-\\x7e]"
+              }
+            ]
+          }
+        },
+        "internal": {
+          "title": "内部の名前",
+          "description": "ファイル名 ・ Skill 名 ・ 道具の名前。図では括弧の補足として出す",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 34
+        },
+        "state": {
+          "title": "状態",
+          "description": "前の図から見て変わらないか、変わったか、無いか。変わった箱は amber、無い箱は破線で描く",
+          "enum": [
+            "変わらない",
+            "変わった",
+            "無い"
+          ]
+        }
+      }
+    },
+    "diagram": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "boxes"
+      ],
+      "properties": {
+        "group": {
+          "title": "囲み",
+          "description": "i0〜i2 の箱を囲む物の名前（プラグインと版など）",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 22,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "group-real-thing",
+                "rule": "箱を含む実物の名前と版を書く",
+                "principle": "囲みは、どこまでが含まれるかを示す",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "プラグイン 0.15.0"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "いろいろ"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "boxes": {
+          "title": "箱",
+          "description": "位置を鍵にした箱。i0〜i2 は囲みの中に、o0 ・ o1 は囲みの下に、上から積む",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "i0",
+              "i1",
+              "i2",
+              "o0",
+              "o1"
+            ]
+          },
+          "properties": {
+            "i0": {
+              "$ref": "#/$defs/box"
+            },
+            "i1": {
+              "$ref": "#/$defs/box"
+            },
+            "i2": {
+              "$ref": "#/$defs/box"
+            },
+            "o0": {
+              "$ref": "#/$defs/box"
+            },
+            "o1": {
+              "$ref": "#/$defs/box"
+            }
+          },
+          "required": [
+            "i0"
+          ],
+          "dependentRequired": {
+            "i2": [
+              "i1"
+            ]
+          },
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "boxes-same-place",
+                "rule": "前と後で、同じ物の箱は同じ位置に置く。前に無い物は、前の図に状態「無い」で置く",
+                "principle": "同じ形を左右に並べると、変わった所だけが目に入る",
+                "related_fields": [
+                  "/review/structure/before/boxes",
+                  "/review/structure/after/boxes"
+                ],
+                "good": [
+                  {
+                    "value": "前の i1 を「（無い）」で置き、後の i1 に decision-screen を置く"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "前と後で同じ物を別の位置に置く"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "links": {
+          "title": "つながり",
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to",
+              "state"
+            ],
+            "properties": {
+              "from": {
+                "title": "元",
+                "enum": [
+                  "i0",
+                  "i1",
+                  "i2",
+                  "o0",
+                  "o1"
+                ]
+              },
+              "to": {
+                "title": "先",
+                "enum": [
+                  "i0",
+                  "i1",
+                  "i2",
+                  "o0",
+                  "o1"
+                ]
+              },
+              "label": {
+                "title": "つながりの名前",
+                "description": "何を渡すか、どう使うか",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 6,
+                "x-semantics": {
+                  "rules": [
+                    {
+                      "id": "link-label-verb",
+                      "rule": "つながりで起きることを動詞で書く",
+                      "principle": "つながりは、誰が誰に何をするかである",
+                      "related_fields": [],
+                      "good": [
+                        {
+                          "value": "写す"
+                        },
+                        {
+                          "value": "使う"
+                        }
+                      ],
+                      "bad": [
+                        {
+                          "value": "関係"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "state": {
+                "title": "状態",
+                "description": "前から変わったつながりは「変わった」にし、amber で描く",
+                "enum": [
+                  "変わらない",
+                  "変わった"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "not": {
+                  "description": "自分の箱へのつながりは描けない（i0）。from と to を別の箱にする",
+                  "properties": {
+                    "from": {
+                      "const": "i0"
+                    },
+                    "to": {
+                      "const": "i0"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "description": "自分の箱へのつながりは描けない（i1）。from と to を別の箱にする",
+                  "properties": {
+                    "from": {
+                      "const": "i1"
+                    },
+                    "to": {
+                      "const": "i1"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "description": "自分の箱へのつながりは描けない（i2）。from と to を別の箱にする",
+                  "properties": {
+                    "from": {
+                      "const": "i2"
+                    },
+                    "to": {
+                      "const": "i2"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "description": "自分の箱へのつながりは描けない（o0）。from と to を別の箱にする",
+                  "properties": {
+                    "from": {
+                      "const": "o0"
+                    },
+                    "to": {
+                      "const": "o0"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "description": "自分の箱へのつながりは描けない（o1）。from と to を別の箱にする",
+                  "properties": {
+                    "from": {
+                      "const": "o1"
+                    },
+                    "to": {
+                      "const": "o1"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "description": "囲みの外の箱どうしのつながりは、箱の間が狭く名前を描けない。label を消す",
+                  "required": [
+                    "label"
+                  ],
+                  "properties": {
+                    "from": {
+                      "enum": [
+                        "o0",
+                        "o1"
+                      ]
+                    },
+                    "to": {
+                      "enum": [
+                        "o0",
+                        "o1"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "allOf": [
+        {
+          "not": {
+            "description": "つながりの端の位置 i0 に箱が無い。i0 に箱を置くか、そのつながりを消す",
+            "properties": {
+              "boxes": {
+                "not": {
+                  "required": [
+                    "i0"
+                  ]
+                }
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i0"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "to": {
+                          "const": "i0"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "つながりの端の位置 i1 に箱が無い。i1 に箱を置くか、そのつながりを消す",
+            "properties": {
+              "boxes": {
+                "not": {
+                  "required": [
+                    "i1"
+                  ]
+                }
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i1"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "to": {
+                          "const": "i1"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "つながりの端の位置 i2 に箱が無い。i2 に箱を置くか、そのつながりを消す",
+            "properties": {
+              "boxes": {
+                "not": {
+                  "required": [
+                    "i2"
+                  ]
+                }
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i2"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "to": {
+                          "const": "i2"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "つながりの端の位置 o0 に箱が無い。o0 に箱を置くか、そのつながりを消す",
+            "properties": {
+              "boxes": {
+                "not": {
+                  "required": [
+                    "o0"
+                  ]
+                }
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "o0"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "to": {
+                          "const": "o0"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "つながりの端の位置 o1 に箱が無い。o1 に箱を置くか、そのつながりを消す",
+            "properties": {
+              "boxes": {
+                "not": {
+                  "required": [
+                    "o1"
+                  ]
+                }
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "o1"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "to": {
+                          "const": "o1"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "i0 と i2 のつながりは、間の i1 の箱を横切る。i1 を通すか、つながりを消す",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "i1"
+                ]
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i0"
+                        },
+                        "to": {
+                          "const": "i2"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i2"
+                        },
+                        "to": {
+                          "const": "i0"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "囲みの外の o0 は、囲みの一番下の箱とだけつなげる（i0 の下に i1 がある）",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "i1"
+                ]
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "o0"
+                        },
+                        "to": {
+                          "const": "i0"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i0"
+                        },
+                        "to": {
+                          "const": "o0"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "囲みの外の o0 は、囲みの一番下の箱とだけつなげる（i1 の下に i2 がある）",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "i2"
+                ]
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "o0"
+                        },
+                        "to": {
+                          "const": "i1"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i1"
+                        },
+                        "to": {
+                          "const": "o0"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "囲みの外の o1 は、囲みの一番下の箱とだけつなげる（i0 の下に i1 がある）",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "i1"
+                ]
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "o1"
+                        },
+                        "to": {
+                          "const": "i0"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i0"
+                        },
+                        "to": {
+                          "const": "o1"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        },
+        {
+          "not": {
+            "description": "囲みの外の o1 は、囲みの一番下の箱とだけつなげる（i1 の下に i2 がある）",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "i2"
+                ]
+              },
+              "links": {
+                "contains": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "o1"
+                        },
+                        "to": {
+                          "const": "i1"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "from": {
+                          "const": "i1"
+                        },
+                        "to": {
+                          "const": "o1"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "links"
+            ]
+          }
+        }
+      ]
+    },
+    "impact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "who",
+        "kind",
+        "text",
+        "basis"
+      ],
+      "properties": {
+        "who": {
+          "title": "誰に",
+          "description": "影響を受ける人か場所。取り消しの行では「取り消し」",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "impact-who",
+                "rule": "利用者 ・ コーディネーター ・ 配布先の環境など、影響を受ける側を書く",
+                "principle": "影響は、誰に何が起きるかである",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "配布先の環境"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "コード"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "kind": {
+          "title": "種類",
+          "description": "良い影響 ・ 負担 ・ 取り消し。負担は画面で印を付ける",
+          "enum": [
+            "良い影響",
+            "負担",
+            "取り消し"
+          ]
+        },
+        "text": {
+          "title": "中身",
+          "description": "起きることを 1 文で。実測なら（実測）、確かめていなければ（未確認）を添える",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "impact-text",
+                "rule": "起きることを要求の言葉で 1 文に書き、確かめたかを添える。ファイル名や件数を書かない",
+                "principle": "影響は、通してよいかを決める事実である",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "uv が要る。無ければ文で聞く形に戻る（未確認）"
+                  },
+                  {
+                    "value": "revert で main と差分 0 行（実測）"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "89 件 OK"
+                  },
+                  {
+                    "value": "たぶん大丈夫"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "basis": {
+          "$ref": "#/$defs/source",
+          "title": "根拠",
+          "description": "この行の根拠（実測なら測った物、原典なら箇所）"
+        }
+      }
+    },
+    "hunk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "lines"
+      ],
+      "description": "PR の差分のひと続き（統一差分）。scripts/hunks.py が gh pr diff の出力から書き入れる。手で書かない",
+      "properties": {
+        "id": {
+          "title": "差分の id",
+          "type": "string",
+          "pattern": "^h[0-9a-f]{6}(-[0-9]+)?$"
+        },
+        "path": {
+          "title": "ファイル",
+          "type": "string",
+          "minLength": 1
+        },
+        "note": {
+          "title": "注記",
+          "description": "行の差分が無いファイル（バイナリ ・ 名前の変更 ・ 権限の変更など）のときの注記",
+          "type": "string",
+          "minLength": 1
+        },
+        "lines": {
+          "title": "行",
+          "description": "統一差分の行。sign は − を「-」、＋を「+」、変わらない行を空白で表す。n は、消した行は前の、ほかは後のファイルの行番号",
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sign",
+              "n",
+              "text"
+            ],
+            "properties": {
+              "sign": {
+                "enum": [
+                  "-",
+                  "+",
+                  " "
+                ]
+              },
+              "n": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "text": {
+                "type": "string"
+              },
+              "block": {
+                "enum": [
+                  "heading",
+                  "row",
+                  "separator",
+                  "item",
+                  "text",
+                  "code",
+                  "fence",
+                  "blank",
+                  "raw"
+                ]
+              },
+              "level": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "cells": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "text"
+                    ],
+                    "properties": {
+                      "text": {
+                        "type": "string"
+                      },
+                      "code": {
+                        "const": true
+                      },
+                      "bold": {
+                        "const": true
+                      },
+                      "mark": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              },
+              "range": {
+                "type": "string",
+                "pattern": "^r[0-9a-f]{6}(-[0-9]+)?$",
+                "description": "変わった行のひと続き（範囲）の id。変わらない行には無い"
+              }
+            }
+          }
+        },
+        "view": {
+          "title": "描き方",
+          "description": "markdown なら、行を描いた姿（見出し ・ 表 ・ 箇条）で見せ、変わった語に印を付ける。無ければ統一差分",
+          "enum": [
+            "markdown"
+          ]
+        }
+      }
+    },
+    "diffref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hunk"
+      ],
+      "properties": {
+        "hunk": {
+          "title": "差分",
+          "description": "review.hunks の id",
+          "type": "string",
+          "pattern": "^h[0-9a-f]{6}(-[0-9]+)?$"
+        },
+        "lines": {
+          "title": "行の範囲",
+          "description": "差分の中で見せる行の範囲（hunks.py の一覧の行の数の中で、1 から数えた最初と最後）。長い差分で、変更に当たる所と前後の 2〜3 行だけを見せる。書かなければ全部。範囲は hunks.py --check が確かめる",
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "notes": {
+          "title": "範囲ごとの理由",
+          "description": "見せる行の中の範囲（hunks.py の一覧の「範囲 r〜」）ごとに、その変更の理由 ・ 意図 ・ 根拠。画面では、範囲のハイライトを押すと開く。書かなかった範囲は「理由なし」と出る",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/note"
+          }
+        }
+      }
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "title": "変更の id",
+          "description": "振る舞いの変更は B1〜、構成の変更は S1〜。信じてよいかの行から指す",
+          "type": "string",
+          "pattern": "^[BS][0-9]$"
+        },
+        "text": {
+          "title": "変更",
+          "description": "何が、何から何へ変わったかを、利用者の言葉で書いた文",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "change-from-to",
+                "rule": "変わった物を利用者の言葉で示し、前と後でどう変わったかを書く。内部の名前は括弧に",
+                "principle": "変更の説明が先、差分はその根拠である",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "決める場面の手順（coordinator-local）：端末に文で聞く代わりに、決める画面を描く部品を呼ぶ。"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "いくつかのファイルを直した"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "diffs": {
+          "title": "差分",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/diffref"
+          }
+        },
+        "no_diff": {
+          "title": "差分なし",
+          "description": "この変更に結びつく差分が無い理由",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "diffs"
+          ],
+          "not": {
+            "required": [
+              "no_diff"
+            ]
+          }
+        },
+        {
+          "required": [
+            "no_diff"
+          ],
+          "not": {
+            "required": [
+              "diffs"
+            ]
+          }
+        }
+      ]
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "what",
+        "result",
+        "for"
+      ],
+      "properties": {
+        "what": {
+          "title": "確かめた物",
+          "description": "何を確かめたか（試験なら、何の合否か）",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "check-what",
+                "rule": "試験 ・ レビュー ・ 戻し方などで、何が正しいことを確かめたかを書く。件数だけにしない",
+                "principle": "読み手は、どの振る舞いが確かめられたかで信じるかを決める",
+                "related_fields": [],
+                "good": [
+                  {
+                    "value": "承認の画面の JSON の欄が欠けたら、描かずに違反を返すこと（試験 23 ケース）"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "94 件"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "result": {
+          "title": "結果",
+          "description": "結果と、確かめた方法（コマンド ・ 回数）",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "for": {
+          "title": "対象",
+          "description": "どの変更に対する物か（変更の id か「全体」）",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^([BS][0-9]|全体)$"
+          }
+        }
+      }
+    },
+    "note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "range",
+        "reason",
+        "intent",
+        "sources"
+      ],
+      "properties": {
+        "range": {
+          "title": "範囲",
+          "description": "hunks.py の一覧の「範囲 r〜」の id。画面では、見せる範囲の順に ①②… と番号を振って示す",
+          "type": "string",
+          "pattern": "^r[0-9a-f]{6}(-[0-9]+)?$"
+        },
+        "reason": {
+          "title": "理由",
+          "description": "この範囲を、なぜこう変えたか",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "note-reason-own",
+                "rule": "この範囲の変更だけの理由を書く。変更全体の説明や、ほかの範囲の理由を写さない",
+                "principle": "押した所の理由が、押した所を説明している",
+                "related_fields": [
+                  "../range",
+                  "../intent"
+                ],
+                "good": [
+                  {
+                    "value": "承認が要る PR を、検査が通っただけでマージしないため"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "決める画面を入れたため（変更全体の説明）"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "intent": {
+          "title": "意図",
+          "description": "この範囲で、利用者にとって何ができるようになるか",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "note-intent-user-words",
+                "rule": "利用者の要求の言葉で書く。中の部品の名前や作り方の言葉で書かない",
+                "principle": "意図は、利用者が得る物で読む",
+                "related_fields": [
+                  "../reason"
+                ],
+                "good": [
+                  {
+                    "value": "利用者が D1-A を返すまで、PR はマージされない"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "merge 前に is_approved を見る"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "sources": {
+          "title": "根拠",
+          "description": "理由の出所。種類と、開いて確かめられる箇所",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        }
+      }
+    }
+  },
+  "if": {
+    "required": [
+      "review"
+    ]
+  },
+  "then": {
+    "not": {
+      "description": "承認の画面では、残っていることを書かない（観点の答えが、その役をする）。remaining を消す",
+      "required": [
+        "remaining"
+      ]
+    },
+    "properties": {
+      "items": {
+        "description": "承認の画面の決めることは 1 つで、選択肢は A が「承認する」、B が「直す」に決まっている（返す 1 行 D1-A が承認、D1-B が直す）",
+        "maxItems": 1,
+        "items": {
+          "properties": {
+            "options": {
+              "maxItems": 2,
+              "prefixItems": [
+                {
+                  "properties": {
+                    "label": {
+                      "const": "承認する"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "label": {
+                      "const": "直す"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "else": {
+    "required": [
+      "remaining"
+    ]
+  }
+}

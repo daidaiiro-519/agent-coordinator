@@ -115,12 +115,13 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `.claude-plugin/marketplace.json` | マーケットプレイスの定義 |
 | `plugins/agent-coordinator/.claude-plugin/plugin.json` | プラグインの定義 |
 | `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターの決まり。役割、言葉の意味（プロジェクトの要点・計画・優先順の基準）、判断、依頼文に書くこと、スレッドからの上げの受け方。場所に依らない |
-| `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい CLAUDE.local.md に書く手順、スレッドのコマンド（`thread.py`）で立てる・再開する・一覧にする・片づける手順、止まった知らせを受けてプルリクエストか報告のファイルを読む手順、自動レビューが通ったプルリクエストをマージする手順、背景に移った後に知らせを張り直す手順 |
+| `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい CLAUDE.local.md に書く手順、スレッドのコマンド（`thread.py`）で立てる・再開する・一覧にする・片づける手順、止まった知らせを受けてプルリクエストか報告のファイルを読む手順、自動レビューが通ったプルリクエストをマージする手順、背景に移った後に知らせを張り直す手順、ユーザーに上げるときに決める画面の skill（`decision-screen`）を呼ぶこと |
 | `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、プロジェクトの指示に書く手順、スレッドの結果をプルリクエストで受け取る手順 |
 | `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。上げる場合、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト）、結果の書き方 |
 | `plugins/agent-coordinator/skills/repo-setup/SKILL.md` | リポジトリに agent-coordinator を入れる手順。「既存のリポジトリに入れる」の手順 1〜4 を行い、変えたファイル、コミットが要るもの、タスク一覧の名前、起動し直すとコーディネーターになることを返信に書き、PR の自動レビューも入れるかを聞く |
 | `plugins/agent-coordinator/skills/review-setup/SKILL.md` | PR の自動レビューを入れる手順。ワークフローを置いて PR にし、利用者がすること（GitHub App の確認、secret を置く、PR のマージ）と知らせることを返信に書く |
 | `plugins/agent-coordinator/skills/review-setup/claude-review.yml` | 入れるワークフロー。`.github/workflows/claude-review.yml` と中身が同じ |
+| `plugins/agent-coordinator/skills/decision-screen/` | 決める画面。判断待ちの事項の JSON を、スキーマ（`schemas/output/decision.schema.json`）で確かめてからテンプレート（`assets/templates/output/decision.html.j2`、構成の図は `_figure.j2`）とトークン（`assets/tokens.json`）で描く skill。推奨を選んだ状態で開き、選んだ結果を端末に返す 1 行を出す。PR の承認では、意図・振る舞いの前後・構成の前後（図と、変わった所ごとの説明とその差分）・信じてよいか・影響を描く。差分は `scripts/hunks.py` が `gh pr diff` から書き入れ、Markdown は描いた姿に変わった語の印を付けて見せ、変わった範囲を押すと、その理由 ・ 意図 ・ 根拠が開く。`SKILL.md` は `skill.json` から Agents Skills Builder の render で描く。`scripts/` の描く口は Builder の install で写した物で、写した物の一覧とハッシュは `scripts/skill_outputs.installed.json` にある。描くには uv が要る（uv が jsonschema と jinja2 を入れる） |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。skill `coordinator-rules` と `coordinator-local` を呼ぶ1文だけを持つ |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。skill `thread-rules` を呼ぶ1文だけを持つ |
 | `plugins/agent-coordinator/hooks/hooks.json` | `TaskCreated`、`SessionStart`、`UserPromptSubmit` にフックを結びつける |
@@ -130,7 +131,8 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |
 | `tests/test_inject_rules.py` | `inject_rules.py` の単体テスト |
 | `tests/test_thread.py` | `thread.py` の単体テスト |
-| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `review-setup` と `repo-setup` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、`review-setup` のワークフローが `.github/workflows/claude-review.yml` と同じ中身であること、agent 定義の本文が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあることのテスト |
+| `tests/test_decision_screen.py`・`tests/decision/sample.json`・`tests/decision/review-sample.json` | 決める画面の試験（見本が描けて推奨を選んだ状態で開くこと、文字がエスケープされること、根拠なしの事項は推奨を持てないこと、違反の 12 ケースが描かれずに落ちること、PR の承認の見本が描けることと、その違反が落ちること、写した部品が Builder の記録と同じこと）と、その見本。uv が無ければ描く試験を飛ばす |
+| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `review-setup` と `repo-setup` と `decision-screen` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、`review-setup` のワークフローが `.github/workflows/claude-review.yml` と同じ中身であること、agent 定義の本文が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあることのテスト |
 | `tests/judgments/` | 28の判断のシナリオ。`agent` が実行するエージェント（`none` はエージェントなし）、`prompt.md` が場面、`grader.md` が判定の基準 |
 | `tests/run_judgments.sh` | 各シナリオ（名前を渡せば、そのシナリオだけ）を対応するエージェントとして `RUNS` 回（既定 3 回）ずつ実行し、返信をファイルに書く。`agent` が `none` のシナリオは、Skill の呼び出しが分かるように `run<番号>.jsonl` に書く |
 | `handover/agent-coordinator-handover.zip` | 引き継ぎ書（`HANDOVER.md`）。この環境（プラグイン、入れたリポジトリ、PR の自動レビュー、テスト、進め方）を同じ形で作り直す手順と、その理由 |
@@ -146,3 +148,18 @@ tests/run_judgments.sh
 ```
 
 `run_judgments.sh` が書いた返信を、各 `grader.md` の基準で読んで判定します。
+
+`tests/test_decision_screen.py` の描く試験は、uv で jsonschema と jinja2 を入れて動きます。uv が無ければ飛ばします。
+
+## 決める画面の部品の写し方
+
+`skills/decision-screen/scripts/` の描く口（`cli.py`・`mcp.py`・`skill_outputs/`・`json_schema_library/`）は、Agents Skills Builder（`daidaiiro-dev` の `agents-skills-builder/plugin/skills/agents-skills-builder/`）の install で写した物です。手で直しません。写した物と、そのハッシュは `scripts/skill_outputs.installed.json` にあります。Builder の部品が変わったら、Builder のフォルダで次を実行して写し直し、試験を通します。
+
+```
+uv run scripts/cli.py install --dry-run <decision-screen のフォルダ>   # 写した物がいまの Builder と同じか
+uv run scripts/cli.py install <decision-screen のフォルダ>             # 写し直す
+uv run scripts/cli.py render skill <decision-screen のフォルダ>/skill.json --out <decision-screen のフォルダ>/SKILL.md
+uv run scripts/cli.py check <decision-screen のフォルダ> --root <このリポジトリ>
+```
+
+`SKILL.md` は手で書かず、`skill.json` を直して上の `render skill` で描き直します。
