@@ -6,7 +6,7 @@
   clipped：文字が枠で切れる（overflow が hidden の要素で、中身が枠を超える。読み上げだけに残す要素は除く）
   text：文字（パス ・ URL ・ 長い語）が折り返されず、入っている要素の枠の外へ出る
   overlap：同じ親の中で、文字の要素どうしが重なる
-  svg_text：SVG の文字が、それを囲む箱（rect）の外へはみ出す、または図の外へ出る
+  svg_text：SVG の文字が、それを囲む箱（rect）の外へはみ出す、図の外へ出る、または描いた大きさが 13px より小さい
 崩れが 1 件でもあれば終了コード 1。
 """
 
@@ -69,6 +69,11 @@ PROBE = r"""
   for (const svg of document.querySelectorAll("svg")) {
     const vb = svg.viewBox.baseVal;
     const rects = [...svg.querySelectorAll("rect")].map((r) => r.getBBox());
+    const scale = svg.getBoundingClientRect().width / vb.width;
+    for (const t of svg.querySelectorAll("text")) {
+      const size = parseFloat(getComputedStyle(t).fontSize) * scale;
+      if (size < 12.9) { found.svg_text.push({text: text(t), where: "小さい", px: Math.round(size * 10) / 10}); break; }
+    }
     for (const t of svg.querySelectorAll("text")) {
       const b = t.getBBox();
       if (b.x < vb.x - 1 || b.y < vb.y - 1 || b.x + b.width > vb.x + vb.width + 1 || b.y + b.height > vb.y + vb.height + 1) { found.svg_text.push({text: text(t), where: "図の外"}); continue; }

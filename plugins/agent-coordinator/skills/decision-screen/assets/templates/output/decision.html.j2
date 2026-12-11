@@ -32,7 +32,7 @@ section.r h2{margin-bottom:{{ tokens.space.medium.css }}}
 .chips{display:flex;flex-wrap:wrap;gap:{{ tokens.space.small.css }};margin-top:{{ tokens.space.small.css }}}
 .chips span{font-size:{{ tokens.font.small.css }};color:var(--muted);background:var(--bg);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.xsmall.css }} {{ tokens.space.small.css }}}
 .pair{display:grid;grid-template-columns:minmax(0,1fr);gap:{{ tokens.space.section.css }}}
-@media (min-width: {{ tokens.size.page.css }}){.pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:{{ tokens.size['pair-gap'].css }}}}
+@media (min-width: {{ tokens.size.pair.css }}){.pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:{{ tokens.size['pair-gap'].css }}}}
 .pair h3{font-size:{{ tokens.font.body.css }};margin:0 0 {{ tokens.space.small.css }};color:var(--muted)}
 .pair .af h3{color:var(--accent)}
 h3.q{font-size:{{ tokens.font.heading.css }};margin:0 0 {{ tokens.space.small.css }}}
@@ -46,7 +46,8 @@ h3.q{font-size:{{ tokens.font.heading.css }};margin:0 0 {{ tokens.space.small.cs
 .card+.card{margin-top:{{ tokens.space.small.css }}}
 .card>p+*,.card>h3+p{margin-top:{{ tokens.space.small.css }}}
 .stack-gap{margin-top:{{ tokens.space.medium.css }}}
-@media (max-width: {{ tokens.size.narrow.css }}){.card .fig{margin-left:calc(-1 * {{ tokens.space.card.css }} + {{ tokens.space.xsmall.css }});margin-right:calc(-1 * {{ tokens.space.card.css }} + {{ tokens.space.xsmall.css }})}}
+@media (max-width: {{ tokens.size.narrow.css }}){@media (max-width: {{ tokens.size['figure-scroll'].css }}){.card .fig{overflow-x:auto}.card .fig svg{min-width:{{ tokens.size.figure.css }}}}
+.card .fig{margin-left:calc(-1 * {{ tokens.space.card.css }} + {{ tokens.space.xsmall.css }});margin-right:calc(-1 * {{ tokens.space.card.css }} + {{ tokens.space.xsmall.css }})}}
 .card .fig{margin-top:{{ tokens.space.medium.css }}}
 .card h3{font-size:{{ tokens.font.body.css }};margin:0 0 {{ tokens.space.small.css }}}
 .card ul{margin:0;padding-left:1.2em}
@@ -55,7 +56,7 @@ h3.q{font-size:{{ tokens.font.heading.css }};margin:0 0 {{ tokens.space.small.cs
 .kind{font-size:{{ tokens.font.small.css }};font-weight:{{ tokens.font.strong.css }};color:var(--muted)}
 .kind.warn{color:var(--warn)}
 .imp-h{display:flex;gap:{{ tokens.space.small.css }};align-items:baseline;flex-wrap:wrap;margin-bottom:{{ tokens.space.xsmall.css }}}
-.pair svg{display:block;width:100%;height:auto}
+.pair svg{display:block;width:100%;max-width:{{ tokens.size['figure-max'].css }};height:auto}
 .note{color:var(--muted);font-size:{{ tokens.font.small.css }};margin-top:{{ tokens.space.small.css }}}
 .imp{margin:0;padding:0;list-style:none}
 .imp li{display:grid;grid-template-columns:minmax(0,1fr);gap:{{ tokens.space.xsmall.css }};padding:{{ tokens.space.small.css }} 0;border-top:{{ tokens.size.rule.css }} solid var(--line)}
