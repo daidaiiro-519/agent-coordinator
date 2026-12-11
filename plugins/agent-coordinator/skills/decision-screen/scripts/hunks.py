@@ -211,74 +211,121 @@ def markdown(lines):
     return lines
 
 
-URL_ATTRS = {"href", "src", "action", "formaction", "xlink:href", "data"}
+URL_ATTRS = {"href", "src", "action", "formaction", "xlink:href", "data", "poster", "background"}
+DROP = {"script", "style", "iframe", "frame", "frameset", "object", "embed", "template", "noscript", "title", "textarea", "base", "meta", "link"}
+VOID = {"area", "br", "col", "hr", "img", "input", "source", "track", "wbr"}
 
 
 class Shown(HTMLParser):
-    """HTML を読み直して書き出す。スクリプト ・ イベントで動く属性（on〜）・ javascript: の URL を除き、style と body の中身と、html と body の class を集める。"""
+    """描いた画面の HTML を読み直して、見せるだけの HTML に書き直す。
+    スクリプトや別の文書を持てる要素（DROP）は中身ごと除き、on〜 の属性 ・ srcdoc ・ javascript: と data: の URL を除き、
+    文は < と > を逃がし、終わりのタグは自分が開いた要素を閉じるときだけ書く。style の中身と、html と body の class は別に集める。"""
 
     def __init__(self):
         super().__init__(convert_charrefs=False)
-        self.style, self.body, self.classes = [], [], []
-        self.where = None  # "style" ・ "script" ・ "body"
+        self.style, self.body, self.classes, self.open = [], [], [], []
+        self.drop = 0  # DROP の要素の中にいる深さ
+        self.in_style = False
         self.in_body = False
 
     def attrs(self, attrs):
         out = []
         for name, value in attrs:
             v = re.sub(r"[\x00-\x20]", "", value or "").lower()
-            if name.startswith("on") or (name in URL_ATTRS and v.startswith("javascript:")):
+            if name.startswith("on") or name == "srcdoc" or (name in URL_ATTRS and v.startswith(("javascript:", "data:", "vbscript:"))):
                 continue
             out.append(name if value is None else f'{name}="{escape(value, quote=True)}"')
         return "".join(" " + x for x in out)
 
-    def handle_starttag(self, tag, attrs, end=False):
+    def handle_starttag(self, tag, attrs, closed=False):
         if tag in ("html", "body"):
             self.classes += (dict(attrs).get("class") or "").split()
             self.in_body = self.in_body or tag == "body"
             return
-        if tag in ("script", "style"):
-            self.where = tag
+        if tag in DROP:
+            self.in_style = tag == "style" and not self.drop
+            self.drop += 0 if closed or tag in ("base", "meta", "link") else 1  # 終わりのタグの無い要素は、深さに数えない
             return
-        if self.in_body and not self.where:
-            self.body.append(f"<{tag}{self.attrs(attrs)}{' /' if end else ''}>")
+        if self.in_body and not self.drop:
+            self.body.append(f"<{tag}{self.attrs(attrs)}{' /' if closed else ''}>")
+            if not closed and tag not in VOID:
+                self.open.append(tag)
 
     def handle_startendtag(self, tag, attrs):
-        self.handle_starttag(tag, attrs, end=True)
+        self.handle_starttag(tag, attrs, closed=True)
 
     def handle_endtag(self, tag):
-        if tag in ("script", "style"):
-            self.where = None
+        if tag in DROP:
+            self.drop = max(0, self.drop - 1)
+            self.in_style = False
         elif tag == "body":
             self.in_body = False
-        elif self.in_body and not self.where and tag != "html":
-            self.body.append(f"</{tag}>")
+        elif self.in_body and not self.drop and tag in self.open:
+            while self.open:
+                last = self.open.pop()
+                self.body.append(f"</{last}>")
+                if last == tag:
+                    break
 
     def handle_data(self, data):
-        if self.where == "style":
+        if self.in_style:
             self.style.append(data)
-        elif self.in_body and not self.where:
-            self.body.append(data)
+        elif self.in_body and not self.drop:
+            self.body.append(data.replace("<", "&lt;").replace(">", "&gt;"))
 
     def handle_entityref(self, name):
-        self.handle_data(f"&{name};")
+        if self.in_body and not self.drop:
+            self.body.append(f"&{name};")
 
     def handle_charref(self, name):
-        self.handle_data(f"&#{name};")
+        if self.in_body and not self.drop:
+            self.body.append(f"&#{name};")
+
+    def finish(self):
+        self.close()
+        self.body += [f"</{tag}>" for tag in reversed(self.open)]
+        return "".join(self.body)
+
+
+ROOT = re.compile(r"^(?::root|html)((?:\.[\w-]+|\[[^\]]*\]|:not\([^)]*\))*)(?:\s*>?\s*body((?:\.[\w-]+|\[[^\]]*\])*))?(?![\w-])")
+BODY = re.compile(r"^body((?:\.[\w-]+|\[[^\]]*\])*)(?![\w-])")
+
+
+def selector(sel):
+    """セレクタ 1 つの先頭の :root ・ html ・ body を、入れ物に当て直す。
+    テーマの印（[data-theme] と :not(...)）は入れ物の印（:host(...)）で読み、class は .page に写した class で読む。"""
+    s = sel.strip()
+    m = ROOT.match(s)
+    if m:
+        head, body = m.group(1) or "", m.group(2)
+        theme = "".join(re.findall(r"\[data-theme[^\]]*\]|:not\(\[data-theme[^)]*\)", head))
+        rest = re.sub(r"\[data-theme[^\]]*\]|:not\(\[data-theme[^)]*\)", "", head)
+        if body is None and not rest:
+            return f":host({theme})" + s[m.end():] if theme else ":host" + s[m.end():]
+        page = ".page" + rest + (body or "")
+        return (f":host({theme}) " if theme else "") + page + s[m.end():]
+    m = BODY.match(s)
+    if m:
+        return ".page" + (m.group(1) or "") + s[m.end():]
+    return s
+
+
+def restyle(css):
+    """見た目の規則のうち、セレクタ（{ の前）だけを書き直す。@media などの中にも入る。"""
+    def one(m):
+        prelude = m.group(1)
+        if prelude.lstrip().startswith("@"):
+            return m.group(0)
+        return ",".join(selector(x) for x in prelude.split(",")) + "{"
+    return re.sub(r"([^{};]+)\{", one, css)
 
 
 def page_parts(html):
-    """描いた画面の HTML から、分離した入れ物（shadow root）に入れる見た目（style）と中身（body）と、html と body の class を取り出す。
-    :root の見た目は入れ物（:host）に当て直す。テーマ（data-theme）は、承認の画面が入れ物に写す印を見る。html と body の見た目は、中身を包む .page に当て直す。"""
+    """描いた画面の HTML から、分離した入れ物（shadow root）に入れる見た目（style）と中身（body）と、html と body の class を取り出す。"""
     p = Shown()
     p.feed(html if re.search(r"<body\b", html, re.I) else f"<body>{html}</body>")
-    p.close()
-    style = "\n".join(p.style)
-    style = re.sub(r":root((?:\[[^\]]*\]|:not\([^)]*\))+)", r":host(\1)", style)
-    style = style.replace(":root", ":host")
-    style = re.sub(r"\bhtml(\s+|\s*>\s*)body\b", ".page", style)
-    style = re.sub(r"(^|[\s,{}>~+])(?:html|body)(?![\w-])", r"\1.page", style)
-    return {"style": style, "body": "".join(p.body), **({"class": " ".join(p.classes)} if p.classes else {})}
+    body = p.finish()
+    return {"style": restyle("\n".join(p.style)), "body": body, **({"class": " ".join(p.classes)} if p.classes else {})}
 
 
 def violation(location, reason, path):

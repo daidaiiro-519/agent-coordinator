@@ -341,7 +341,7 @@ Binary files a/logo.png and b/logo.png differ
         with tempfile.TemporaryDirectory() as tmp:
             doc = write(tmp, REVIEW)
             screen = pathlib.Path(tmp) / "screen.html"
-            screen.write_text('<html><head><style type="text/css">:root{--a:1}:root[data-theme="dark"]{--a:2}body{margin:0}tbody{b:1}</style></head><body class="b"><p onclick="go()">画面 online = 1</p><SCRIPT>alert(1)</SCRIPT><svg/onload=go()></svg><a href=" javascript:go(\'x\') ">l</a></body></html>', encoding="utf-8")
+            screen.write_text('<html><head><meta charset="utf-8"><link rel="icon" href="x"><style type="text/css">:root{--a:1}:root[data-theme="dark"]{--a:2}body{margin:0}tbody{b:1}</style></head><body class="b"><p onclick="go()">画面 online = 1</p><SCRIPT>alert(1)</SCRIPT><svg/onload=go()></svg><a href=" javascript:go(\'x\') ">l</a><iframe srcdoc="<script>go()</script>"></iframe></div></template></body></html>', encoding="utf-8")
             hid = REVIEW["review"]["hunks"][0]["id"]
             run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), hid, str(screen)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
