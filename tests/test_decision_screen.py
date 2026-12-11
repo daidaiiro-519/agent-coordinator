@@ -315,6 +315,11 @@ Binary files a/logo.png and b/logo.png differ
         # 同じひと続きの中で、上に変わった行が増えても、前からある範囲の id は変わらない
         moved, _ = self.hunks(diff.replace(" a\n--- 古い注記", "-z\n+y\n a\n--- 古い注記").replace("@@ -1,4 +1,4 @@", "@@ -1,5 +1,5 @@"))
         self.assertEqual(moved[0]["lines"][3]["range"], hunks[0]["lines"][1]["range"])
+        # 同じ行で始まる範囲が 2 つあっても、上に同じ形の変更が増えて id が入れ替わらない
+        twin = "diff --git a/w.md b/w.md\n--- a/w.md\n+++ b/w.md\n@@ -1,3 +1,7 @@\n a\n+\n+P\n b\n+\n+Q\n c\n"
+        more = twin.replace("@@ -1,3 +1,7 @@\n a\n", "@@ -1,3 +1,9 @@\n+\n+O\n a\n")
+        old, new = self.hunks(twin)[0][0]["lines"], self.hunks(more)[0][0]["lines"]
+        self.assertEqual([old[1]["range"], old[4]["range"]], [new[4]["range"], new[7]["range"]])
 
     def test_markdown_lines_are_drawn_with_changed_words_marked(self):
         diff = """diff --git a/s.md b/s.md

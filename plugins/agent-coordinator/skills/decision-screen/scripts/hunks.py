@@ -94,15 +94,26 @@ def parse(text):
             seen[base] = seen.get(base, 0) + 1
             hid = base if seen[base] == 1 else f"{base}-{seen[base]}"
             hunk = {"id": hid, "path": f["path"], **h}
-            prev, rid, taken = " ", None, {}
-            for x in hunk["lines"]:  # 変わった行のひと続きごとに、範囲の id を付ける（ファイルと最初の変わった行から作るので、コミットが増えても同じ所は同じ id）
-                if x["sign"] != " ":
-                    if prev == " ":
-                        base = "r" + hashlib.sha1(f'{f["path"]}\n{x["text"]}'.encode("utf-8")).hexdigest()[:6]
-                        taken[base] = taken.get(base, 0) + 1
-                        rid = base if taken[base] == 1 else f"{base}-{taken[base]}"
-                    x["range"] = rid
-                prev = x["sign"]
+            # 変わった行のひと続きごとに、範囲の id を付ける。ファイル ・ 前の行 ・ ひと続きの全部の行から作るので、
+            # コミットが増えて上に別の変更ができても、同じ所は同じ id になる
+            runs, cur = [], None
+            for i, x in enumerate(hunk["lines"]):
+                if x["sign"] == " ":
+                    cur = None
+                    continue
+                if cur is None:
+                    cur = [i]
+                    runs.append(cur)
+                else:
+                    cur.append(i)
+            taken = {}
+            for run in runs:
+                before = hunk["lines"][run[0] - 1]["text"] if run[0] > 0 else ""
+                body = "\n".join(hunk["lines"][i]["sign"] + hunk["lines"][i]["text"] for i in run)
+                base = "r" + hashlib.sha1(f'{f["path"]}\n{before}\n{body}'.encode("utf-8")).hexdigest()[:6]
+                taken[base] = taken.get(base, 0) + 1
+                for i in run:
+                    hunk["lines"][i]["range"] = base if taken[base] == 1 else f"{base}-{taken[base]}"
             if f["path"].endswith(".md"):
                 if markdown(hunk["lines"]) is not False:
                     hunk["view"] = "markdown"
