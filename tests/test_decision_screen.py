@@ -116,19 +116,17 @@ class DecisionScreen(unittest.TestCase):
         self.assertEqual(page.count('class="dash"'), 2)  # 前に無い decision-screen と uv
         self.assertEqual(page.count('data-from="structure-after-'), 3)  # つながりは、強調せず、元と先の箱を結ぶ矢印で描く
         self.assertNotIn('class="lnh"', page)
-        self.assertNotIn('<button', page.split('<main')[1].split('<section class="r"><h2>')[2])  # 縮めた決める画面は、ボタンの無い見本の絵
+        self.assertNotIn('<button', page.split('class="pair"')[1].split('<div class="card stack-gap">')[0])  # 縮めた決める画面は、ボタンの無い見本の絵
         self.assertIn('<span class="kind warn">負担</span>', page)
-        # 変わった所ごとに、説明の直下にその差分（前 | 後）と意味の 1 行
+        # 変わった所ごとに、説明の直下にその差分と、範囲ごとの理由
         b1 = page.index('<span class="cid">B1</span>')
-        self.assertLess(b1, page.index("◆ ここで、決める場面では決める画面の Skill を呼ぶようにした"))
-        self.assertLess(page.index("◆ ここで、決める場面では決める画面の Skill を呼ぶようにした"), page.index('<span class="cid">B2</span>'))
-        self.assertIn('<div class="l add"><span class="n">', page)  # 1 列の統一差分。足した行は ＋ と地で示す
-        self.assertIn('<div class="b del"><span class="s">−</span>', page)  # Markdown は描いた姿で、消した行は − と地
-        self.assertIn('<tr class="add"><td class="sc"><span class="s">+</span>', page)  # 表の行のまま見せる
+        self.assertLess(b1, page.index("コーディネーターが書くファイルに決める画面を足さないと"))
+        self.assertLess(page.index("コーディネーターが書くファイルに決める画面を足さないと"), page.index('<span class="cid">B2</span>'))
+        self.assertIn('<div class="l add" data-rb="', page)  # 1 列の統一差分。足した行は ＋ と地で示し、押すと範囲の理由が開く
+        self.assertIn('<div class="b del" data-rb="', page)  # Markdown は描いた姿で、消した行は − と地
+        self.assertIn('<tr class="add" data-rb="', page)  # 表の行のまま見せる
         self.assertIn("<ins>", page)  # 対になった行の、変わった語に下線
-        self.assertIn('<div class="pv-box"><template shadowrootmode="open">', page)
-        self.assertIn('<div class="page" inert>', page)  # 入れ物は送れて、中の画面は操作できない  # HTML を描くテンプレートは、描いた画面を分離した入れ物に
-        self.assertIn("変更：後の画面", page)
+        self.assertNotIn("shadowrootmode", page)  # ページの中に別の画面を添えない
         self.assertNotIn('class="hunk', page)
         self.assertIn('<div class="tr-for">対象：B2</div>', page)
         self.assertLess(page.index("<h2>構成の前後</h2>"), page.index("<h2>信じてよいか</h2>"))
@@ -143,8 +141,7 @@ class DecisionScreen(unittest.TestCase):
         self.assertIn(">D1 PR #33 を通すか</text>", page)  # 後の段に、このページの事項を縮めて描く
         self.assertIn(">（decision-screen）</text>", page)
         self.assertIn('<span class="d">', page)
-        own = re.sub(r"<template shadowrootmode.*?</template>", "", page, flags=re.S)  # 添えた画面（決める画面）の中身を除いた、承認の画面だけ
-        self.assertNotIn('class="remaining"', own)
+        self.assertNotIn('class="remaining"', page)
         self.assertIn('<code id="line">D1-A</code>', page)
 
     def test_sections_without_change_are_not_drawn(self):
@@ -214,7 +211,7 @@ class DecisionScreen(unittest.TestCase):
             "変わった所に差分も理由も無い": (lambda d: d["review"]["behavior"]["changes"][0].pop("diffs"), "/review/behavior/changes/0", "is not valid under any of the given schemas"),
             "差分と差分なしの両方": (lambda d: d["review"]["behavior"]["changes"][0].update(no_diff="版だけ"), "/review/behavior/changes/0", "is not valid under any of the given schemas"),
             "差分の id の書き方": (lambda d: d["review"]["behavior"]["changes"][0]["diffs"][0].update(hunk="h3"), "/review/behavior/changes/0/diffs/0/hunk", "does not match"),
-            "差分の意味が無い": (lambda d: d["review"]["behavior"]["changes"][0]["diffs"][0].pop("meaning"), "/review/behavior/changes/0/diffs/0", "'meaning' is a required property"),
+            "範囲の理由に根拠が無い": (lambda d: d["review"]["behavior"]["changes"][0]["diffs"][0]["notes"][0].update(sources=[]), "/review/behavior/changes/0/diffs/0/notes/0/sources", "should be non-empty"),
             "振る舞いの変わった所が無い": (lambda d: d["review"]["behavior"].pop("changes"), "/review/behavior", "'changes' is a required property"),
             "承認の画面に残っていること": (lambda d: d.update(remaining=["a"]), "", "remaining を消す"),
             "承認の選択肢の順": (lambda d: d["items"][0]["options"].reverse() or [o.update(key=k) for o, k in zip(d["items"][0]["options"], "AB")], "/items/0/options/0/label", "'承認する' was expected"),
@@ -302,9 +299,9 @@ Binary files a/logo.png and b/logo.png differ
 """
         hunks, out = self.hunks(diff)
         self.assertEqual([h["path"] for h in hunks], ["x.sql", "old.md", "logo.png"])
-        self.assertEqual(hunks[0]["lines"][1:3], [{"sign": "-", "n": 2, "text": "-- 古い注記"}, {"sign": "+", "n": 2, "text": "++ 新しい注記"}])
+        self.assertEqual(hunks[0]["lines"][1:3], [{"sign": "-", "n": 2, "text": "-- 古い注記", "range": 1}, {"sign": "+", "n": 2, "text": "++ 新しい注記", "range": 1}])
         self.assertEqual(hunks[0]["lines"][4], {"sign": " ", "n": 4, "text": "d"})
-        self.assertEqual(hunks[1]["lines"], [{"sign": "-", "n": 1, "text": "gone", "block": "text", "cells": [[{"text": "gone"}]]}])
+        self.assertEqual(hunks[1]["lines"], [{"sign": "-", "n": 1, "text": "gone", "range": 1, "block": "text", "cells": [[{"text": "gone"}]]}])
         self.assertEqual(hunks[1]["view"], "markdown")
         self.assertNotIn("view", hunks[0])
         self.assertEqual(hunks[2]["lines"], [])
@@ -335,7 +332,7 @@ Binary files a/logo.png and b/logo.png differ
         self.assertEqual(len(more[0]["cells"]), 2)
         self.assertEqual(more[0]["cells"][1][1], {"text": "x | y", "code": True})
         self.assertEqual(more[3]["block"], "code")
-        self.assertEqual(lines[3], {"sign": "+", "n": 3, "text": "- 新しい箇条", "block": "item", "level": 0, "cells": [[{"text": "新しい箇条"}]]})  # 対の無い行は、行の印だけ
+        self.assertEqual(lines[3], {"sign": "+", "n": 3, "text": "- 新しい箇条", "range": 1, "block": "item", "level": 0, "cells": [[{"text": "新しい箇条"}]]})  # 対の無い行は、行の印だけ
 
     def test_markdown_markup_only_changes_are_shown_as_written(self):
         # 見出しの # ・ 箇条の番号 ・ 表の区切りだけが変わった行は、描くと見えなくなるので、書いたままの行で見せる
@@ -350,28 +347,28 @@ Binary files a/logo.png and b/logo.png differ
         mid = self.hunks("diff --git a/n.md b/n.md\n--- a/n.md\n+++ b/n.md\n@@ -1,2 +1,3 @@\n # install\n ```\n+text\n")[0][0]
         self.assertNotIn("view", mid)
 
-    def test_hand_written_preview_is_refused_by_check(self):
+    def test_each_changed_range_opens_its_reason(self):
+        run, page = self.render(REVIEW)
+        # 範囲の最初の行の印は、符号と番号の付いたボタン。押すと、範囲の直下の入れ物に理由 ・ 意図 ・ 根拠が開く
+        self.assertIn('<button type="button" class="rb" aria-expanded="false" aria-controls="n-B1-1-', page)
+        self.assertIn('aria-label="変更 ① の理由を開く">−①</button>', page)
+        self.assertIn('<div class="np" id="n-B1-1-', page)
+        self.assertIn("<dt>理由</dt><dd>コーディネーターが書くファイルに決める画面を足さないと", page)
+        self.assertIn("<dt>根拠</dt><dd><span class=\"src\">承認済みの決定：D3 決める画面を描いて開く</span>", page)
+        # JS が動かないときに読む、番号つきの一覧
+        self.assertIn('<ol class="notes"><li><span class="num">①</span><dl class="nt">', page)
+        # 理由を書かなかった範囲は、その所に「理由なし」
         doc = copy.deepcopy(REVIEW)
-        hid = next(iter(doc["review"]["previews"]))
-        doc["review"]["previews"][hid]["after"]["body"] += "</div></template><script>go()</script>"
+        doc["review"]["behavior"]["changes"][1]["diffs"][0].pop("notes")
+        run, page = self.render(doc)
+        self.assertIn('<p class="nt none">理由なし', page)
+
+    def test_note_for_a_range_that_is_not_shown_is_refused_by_check(self):
+        doc = copy.deepcopy(REVIEW)
+        doc["review"]["behavior"]["changes"][0]["diffs"][0]["notes"][0]["range"] = 99
         code, out = self.check_refs(doc)
         self.assertEqual(code, 1)
-        self.assertTrue(any(v["location"] == f"/review/previews/{hid}/after" and "--preview で添え直す" in v["reason"] for v in out["violations"]), out)
-
-    def test_preview_is_attached_to_a_hunk_and_scripts_are_dropped(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            doc = write(tmp, REVIEW)
-            screen = pathlib.Path(tmp) / "screen.html"
-            screen.write_text('<html><head><meta charset="utf-8"><link rel="icon" href="x"><style type="text/css">/* 地 */:root{--a:1}:root[data-theme="dark"]{--a:2}html{position:fixed}body{margin:0}tbody{b:1}@import url(https://x/t.css);.q{background:url(https://x/i.png)}</style></head><body class="b"><p onclick="go()">画面 online = 1 AT&amp;T ?a=1&b=2</p><SCRIPT>alert(1)</SCRIPT><svg/onload=go()></svg><img src="https://t/p.gif"><a href=" javascript:go(\'x\') ">l</a><iframe srcdoc="<script>go()</script>"></iframe></div></template><embed src="x"><svg><style/><set attributeName="href" to="javascript:go()"/><text>後</text></svg></body></html>', encoding="utf-8")
-            hid = REVIEW["review"]["hunks"][0]["id"]
-            run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), hid, str(screen)], capture_output=True, text=True)
-            self.assertEqual(run.returncode, 0, run.stderr)
-            shown = json.loads(doc.read_text(encoding="utf-8"))["review"]["previews"][hid]["after"]
-            # スクリプト ・ on〜 の属性 ・ javascript: の URL を除き、文はそのまま。テーマは入れ物の印（:host([data-theme=…])）で読む
-            self.assertEqual(shown, {"style": ':host{--a:1}:host([data-theme="dark"]){--a:2}.page{position:fixed}.page{margin:0}tbody{b:1}.q{background:none}', "body": "<p>画面 online = 1 AT&amp;T ?a=1&amp;b=2</p><svg></svg><img><a>l</a><svg><text>後</text></svg>", "class": "b"})
-            run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), "h000000", str(screen)], capture_output=True, text=True)
-            self.assertNotEqual(run.returncode, 0)
-            self.assertIn("一覧の id を渡して", run.stderr)
+        self.assertTrue(any(v["location"] == "/review/behavior/changes/0/diffs/0/notes/0/range" and "見せる行の中に無い" in v["reason"] for v in out["violations"]), out)
 
     def test_hunks_check_returns_broken_references_as_violations(self):
         code, result = self.check_refs(REVIEW)

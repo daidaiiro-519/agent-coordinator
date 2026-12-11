@@ -842,61 +842,6 @@
               }
             ]
           }
-        },
-        "previews": {
-          "title": "添えた画面",
-          "description": "差分の id ごとに、HTML を描くファイルの差分に添える、描いた画面（後 ・ 前）。scripts/hunks.py --preview が、見せるだけの HTML に書き直して書き入れる。手で書かない（hunks.py --check が、書き直した形でない物を断る）",
-          "type": "object",
-          "propertyNames": {
-            "pattern": "^h[0-9a-f]{6}(-[0-9]+)?$"
-          },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "after"
-            ],
-            "properties": {
-              "after": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "style",
-                  "body"
-                ],
-                "properties": {
-                  "style": {
-                    "type": "string"
-                  },
-                  "body": {
-                    "type": "string"
-                  },
-                  "class": {
-                    "type": "string"
-                  }
-                }
-              },
-              "before": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "style",
-                  "body"
-                ],
-                "properties": {
-                  "style": {
-                    "type": "string"
-                  },
-                  "body": {
-                    "type": "string"
-                  },
-                  "class": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
         }
       }
     },
@@ -2052,6 +1997,11 @@
                     }
                   }
                 }
+              },
+              "range": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "変わった行のひと続き（範囲）の、差分の中で 1 から数えた番号。変わらない行には無い"
               }
             }
           }
@@ -2069,8 +2019,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "hunk",
-        "meaning"
+        "hunk"
       ],
       "properties": {
         "hunk": {
@@ -2078,35 +2027,6 @@
           "description": "review.hunks の id",
           "type": "string",
           "pattern": "^h[0-9a-f]{6}(-[0-9]+)?$"
-        },
-        "meaning": {
-          "title": "意味",
-          "description": "この差分の変わった行で、何をするようにしたかの 1 行",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 60,
-          "x-semantics": {
-            "rules": [
-              {
-                "id": "diff-meaning",
-                "rule": "変わった行が、変更の説明のどこを実現するかを「ここで、〜するようにした」の形で書く",
-                "principle": "差分は、対象の変更に照らして読む",
-                "related_fields": [
-                  "../../../text"
-                ],
-                "good": [
-                  {
-                    "value": "ここで、決める場面では decision-screen を呼ぶようにした"
-                  }
-                ],
-                "bad": [
-                  {
-                    "value": "coordinator-local を直した"
-                  }
-                ]
-              }
-            ]
-          }
         },
         "lines": {
           "title": "行の範囲",
@@ -2124,6 +2044,14 @@
           ],
           "minItems": 2,
           "maxItems": 2
+        },
+        "notes": {
+          "title": "範囲ごとの理由",
+          "description": "見せる行の中の範囲（hunks.py の一覧の「範囲 N」）ごとに、その変更の理由 ・ 意図 ・ 根拠。画面では、範囲のハイライトを押すと開く。書かなかった範囲は「理由なし」と出る",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/note"
+          }
         }
       }
     },
@@ -2259,6 +2187,93 @@
           "items": {
             "type": "string",
             "pattern": "^([BS][0-9]|全体)$"
+          }
+        }
+      }
+    },
+    "note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "range",
+        "reason",
+        "intent",
+        "sources"
+      ],
+      "properties": {
+        "range": {
+          "title": "範囲",
+          "description": "hunks.py の一覧の「範囲 N」の N",
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "title": "理由",
+          "description": "この範囲を、なぜこう変えたか",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "note-reason-own",
+                "rule": "この範囲の変更だけの理由を書く。変更全体の説明や、ほかの範囲の理由を写さない",
+                "principle": "押した所の理由が、押した所を説明している",
+                "related_fields": [
+                  "../range",
+                  "../intent"
+                ],
+                "good": [
+                  {
+                    "value": "承認が要る PR を、検査が通っただけでマージしないため"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "決める画面を入れたため（変更全体の説明）"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "intent": {
+          "title": "意図",
+          "description": "この範囲で、利用者にとって何ができるようになるか",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-semantics": {
+            "rules": [
+              {
+                "id": "note-intent-user-words",
+                "rule": "利用者の要求の言葉で書く。中の部品の名前や作り方の言葉で書かない",
+                "principle": "意図は、利用者が得る物で読む",
+                "related_fields": [
+                  "../reason"
+                ],
+                "good": [
+                  {
+                    "value": "利用者が D1-A を返すまで、PR はマージされない"
+                  }
+                ],
+                "bad": [
+                  {
+                    "value": "merge 前に is_approved を見る"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "sources": {
+          "title": "根拠",
+          "description": "理由の出所。種類と、開いて確かめられる箇所",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/source"
           }
         }
       }

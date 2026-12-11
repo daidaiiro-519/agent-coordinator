@@ -13,4 +13,6 @@
 {% macro sample() %}見本{% endmacro %}
 {#- 長い説明を 1 文ずつの行にする #}
 {% macro sentences(text) %}{% set parts = text.split("。") %}{% for s in parts if s.strip() %}<span class="sen">{{ s }}{{ "。" if not loop.last or text.endswith("。") else "" }}</span>{% endfor %}{% endmacro %}
-{% macro preview_title(side) %}{{ "変更：後の画面（描いた姿）" if side == "after" else "前の画面（描いた姿）" }}{% endmacro %}
+{% macro circled(n) %}{{ "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"[n - 1] if n <= 20 else "(" ~ n ~ ")" }}{% endmacro %}
+{% macro note_label(num) %}変更 {{ num }} の理由を開く{% endmacro %}
+{% macro no_reason() %}理由なし（この範囲の理由が、承認の画面の JSON に書かれていない）{% endmacro %}

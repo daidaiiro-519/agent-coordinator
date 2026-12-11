@@ -5,8 +5,8 @@
   変わった所（changes）の diffs には、この id と、見せる行の範囲（一覧の行の数の中で、1 から数える）を書く。
   id は、ファイルと最初の変わった行から作るので、PR にコミットが増えて実行し直しても、同じ所は同じ id になる。
   Markdown のファイル（.md）は、行ごとに描く形（見出し ・ 表の行 ・ 箇条 ・ 段落 ・ コード）と、消した行と足した行の対で変わった語の印を書き入れる。
-画面を添える：python3 hunks.py --preview <承認の画面の JSON> <差分の id> <後の画面の HTML> [<前の画面の HTML>]
-  HTML を描くファイル（テンプレートなど）の差分に、描いた画面を添える。承認の画面は、それを差分の代わりに、分離した入れ物の中に描く。
+  変わった行のひと続き（消した行と足した行が続く所）に、差分の中で 1 から数えた範囲の番号（range）を付ける。
+  変わった所（changes）の diffs の notes に、範囲の番号ごとの理由 ・ 意図 ・ 根拠を書く。
 確かめる：python3 hunks.py --check <承認の画面の JSON>
   差分の id と行の範囲 ・ 信じてよいかの対象 ・ 変わった所の id の重なり ・ その他の変更の理由を確かめ、
   shape と同じ形（ok ・ violations）で返す。違反があれば終了コード 1。描く前に実行する。
@@ -19,8 +19,6 @@ import re
 import sys
 
 import difflib
-from html import escape
-from html.parser import HTMLParser
 
 TOKEN = re.compile(r"[A-Za-z0-9_]+|\s+|.", re.S)
 INLINE = re.compile(r"`[^`]+`|\*\*[^*]+\*\*")
@@ -96,6 +94,12 @@ def parse(text):
             seen[base] = seen.get(base, 0) + 1
             hid = base if seen[base] == 1 else f"{base}-{seen[base]}"
             hunk = {"id": hid, "path": f["path"], **h}
+            k, prev = 0, " "
+            for x in hunk["lines"]:  # 変わった行のひと続きごとに、範囲の番号を付ける
+                if x["sign"] != " ":
+                    k += prev == " "
+                    x["range"] = k
+                prev = x["sign"]
             if f["path"].endswith(".md"):
                 if markdown(hunk["lines"]) is not False:
                     hunk["view"] = "markdown"
@@ -244,142 +248,6 @@ def parts_raw(text, mark):
     return out
 
 
-URL_ATTRS = {"href", "src", "action", "formaction", "xlink:href", "data", "poster", "background"}
-DROP = {"script", "style", "iframe", "frame", "frameset", "object", "embed", "template", "noscript", "title", "textarea", "base", "meta", "link",
-        "plaintext", "xmp", "noembed", "noframes", "set", "animate"}
-LOAD_ATTRS = {"src", "srcset", "poster", "background", "data", "action", "formaction"}  # 開いたときに外を読む属性。見せるだけの画面では除く
-VOID_DROP = {"base", "meta", "link", "embed", "frame"}  # 終わりのタグの無い要素。深さに数えない
-VOID = {"area", "br", "col", "hr", "img", "input", "source", "track", "wbr"}
-
-
-class Shown(HTMLParser):
-    """描いた画面の HTML を読み直して、見せるだけの HTML に書き直す。
-    スクリプトや別の文書を持てる要素（DROP）は中身ごと除き、on〜 の属性 ・ srcdoc ・ javascript: と data: の URL を除き、
-    文は < と > を逃がし、終わりのタグは自分が開いた要素を閉じるときだけ書く。style の中身と、html と body の class は別に集める。"""
-
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.style, self.body, self.classes, self.open = [], [], [], []
-        self.drop = 0  # DROP の要素の中にいる深さ
-        self.in_style = False
-        self.in_body = False
-
-    def attrs(self, tag, attrs):
-        out = []
-        for name, value in attrs:
-            v = re.sub(r"[\x00-\x20]", "", value or "").lower()
-            loads = name in LOAD_ATTRS or (name in ("href", "xlink:href") and tag != "a" and not v.startswith("#"))
-            if name.startswith("on") or name == "srcdoc" or loads or ("url(" in v and "url(#" not in v) or "image-set(" in v or "\\" in v and name == "style" or (name in URL_ATTRS and v.startswith(("javascript:", "data:", "vbscript:"))):
-                continue
-            out.append(name if value is None else f'{name}="{escape(value, quote=True)}"')
-        return "".join(" " + x for x in out)
-
-    def handle_starttag(self, tag, attrs, closed=False):
-        if tag in ("html", "body"):
-            self.classes += (dict(attrs).get("class") or "").split()
-            self.in_body = self.in_body or tag == "body"
-            return
-        if tag in DROP:
-            self.in_style = tag == "style" and not closed and not self.drop
-            if self.in_style:
-                self.style.append("")  # style の要素ごとに分けて集める
-            self.drop += 0 if closed or tag in VOID_DROP else 1
-            return
-        if self.in_body and not self.drop:
-            self.body.append(f"<{tag}{self.attrs(tag, attrs)}{' /' if closed else ''}>")
-            if not closed and tag not in VOID:
-                self.open.append(tag)
-
-    def handle_startendtag(self, tag, attrs):
-        self.handle_starttag(tag, attrs, closed=True)
-
-    def handle_endtag(self, tag):
-        if tag in DROP:
-            self.drop = max(0, self.drop - 1)
-            self.in_style = False
-        elif tag == "body":
-            self.in_body = False
-        elif self.in_body and not self.drop and tag in self.open:
-            while self.open:
-                last = self.open.pop()
-                self.body.append(f"</{last}>")
-                if last == tag:
-                    break
-
-    def handle_data(self, data):
-        if self.in_style:
-            self.style[-1] += data
-        elif self.in_body and not self.drop:
-            self.body.append(escape(data, quote=False))
-
-    def finish(self):
-        self.close()
-        self.body += [f"</{tag}>" for tag in reversed(self.open)]
-        return "".join(self.body)
-
-
-ROOT = re.compile(r"^(?::root|html)((?:\.[\w-]+|\[[^\]]*\]|:not\([^)]*\))*)(?:\s*>?\s*body((?:\.[\w-]+|\[[^\]]*\])*))?(?![\w-])")
-BODY = re.compile(r"^body((?:\.[\w-]+|\[[^\]]*\])*)(?![\w-])")
-
-
-def selector(sel):
-    """セレクタ 1 つの先頭の :root ・ html ・ body を、入れ物に当て直す。
-    テーマの印（[data-theme] と :not(...)）は入れ物の印（:host(...)）で読み、class は .page に写した class で読む。"""
-    s = sel.strip()
-    m = ROOT.match(s)
-    if m:
-        head, body = m.group(1) or "", m.group(2)
-        theme = "".join(re.findall(r"\[data-theme[^\]]*\]|:not\(\[data-theme[^)]*\)", head))
-        rest = re.sub(r"\[data-theme[^\]]*\]|:not\(\[data-theme[^)]*\)", "", head)
-        if body is None and not rest:
-            return f":host({theme})" + s[m.end():] if theme else ":host" + s[m.end():]
-        page = ".page" + rest + (body or "")
-        return (f":host({theme}) " if theme else "") + page + s[m.end():]
-    m = BODY.match(s)
-    if m:
-        return ".page" + (m.group(1) or "") + s[m.end():]
-    return s
-
-
-HOST_PROPS = re.compile(r"^\s*(--[\w-]+|color-scheme)\s*:")
-
-
-def restyle(css):
-    """見た目の規則のうち、セレクタ（{ の前）を書き直す。@media などの中にも入る。
-    入れ物（:host）には、見た目の値（--〜）と color-scheme だけを当て、ほかの宣言は中身を包む .page に移す（入れ物の位置や大きさを変えさせない）。
-    外の資源を読む @import ・ url() ・ image-set() は、逃がした文字（\72 など）を戻してから除く。"""
-    css = re.sub(r"\\([0-9a-fA-F]{1,6})\s?", lambda m: chr(int(m.group(1), 16)) if int(m.group(1), 16) < 0x110000 else "", css)
-    css = re.sub(r"@import[^;{}]*(;|$)", "", css, flags=re.I)
-    css = re.sub(r"(?:url|image-set)\((?:[^()]|\([^()]*\))*\)", "none", css, flags=re.I)
-
-    def one(m):
-        prelude, decls = m.group(1), m.group(2)
-        if prelude.lstrip().startswith("@"):
-            return m.group(0)
-        sels = [selector(x) for x in prelude.split(",")]
-        host = [s for s in sels if re.fullmatch(r":host(\((?:[^()]|\([^()]*(?:\([^()]*\))?[^()]*\))*\))?", s)]
-        rest = [s for s in sels if s not in host]
-        keep = [d for d in decls.split(";") if HOST_PROPS.match(d)]
-        move = [d for d in decls.split(";") if d.strip() and not HOST_PROPS.match(d)]
-        out = ",".join(rest) + "{" + decls + "}" if rest else ""
-        if host and keep:
-            out += ",".join(host) + "{" + ";".join(keep) + "}"
-        if host and move:
-            out += ",".join(".page" if s == ":host" else s + " .page" for s in host) + "{" + ";".join(move) + "}"
-        return out
-
-    return re.sub(r"([^{};]+)\{([^{}]*)\}", one, css)
-
-
-def page_parts(html):
-    """描いた画面の HTML から、分離した入れ物（shadow root）に入れる見た目（style）と中身（body）と、html と body の class を取り出す。"""
-    p = Shown()
-    p.feed(html if re.search(r"<body\b", html, re.I) else f"<body>{html}</body>")
-    body = p.finish()
-    css = "\n".join(restyle(re.sub(r"/\*.*?\*/", "", s, flags=re.S)) for s in p.style).replace("</", "<\\/")  # 注釈を除き、style ごとに書き直し、style を閉じる並びを崩す
-    return {"style": css, "body": body, **({"class": " ".join(p.classes)} if p.classes else {})}
-
-
 def violation(location, reason, path):
     return {"location": location, "reason": reason, "next_action": f"{path} の {location} を直し、python3 hunks.py --check {path} をもう一度実行する"}
 
@@ -403,17 +271,20 @@ def check(doc, path):
                 span = d.get("lines")
                 if span and not (1 <= span[0] <= span[1] <= len(h["lines"])):
                     found.append(violation(f"{at}/diffs/{j}/lines", f"行の範囲 {span} が、差分 {h['id']} の行（1〜{len(h['lines'])}）に収まっていない", path))
+                    continue
+                shown = h["lines"][span[0] - 1:span[1]] if span else h["lines"]
+                ranges = {x["range"] for x in shown if "range" in x}
+                seen = set()
+                for k, note in enumerate(d.get("notes", [])):
+                    if note.get("range") not in ranges:
+                        found.append(violation(f"{at}/diffs/{j}/notes/{k}/range", f"範囲 {note.get('range')} が、見せる行の中に無い（見せる行にある範囲：{sorted(ranges) or 'なし'}）", path))
+                    if note.get("range") in seen:
+                        found.append(violation(f"{at}/diffs/{j}/notes/{k}/range", f"範囲 {note.get('range')} の理由が 2 つある（1 つにまとめる）", path))
+                    seen.add(note.get("range"))
     for i, t in enumerate(r.get("trust", [])):
         for j, target in enumerate(t.get("for", [])):
             if target != "全体" and target not in ids:
                 found.append(violation(f"/review/trust/{i}/for/{j}", f"対象 {target} の変わった所が無い", path))
-    for hid, shown in (r.get("previews") or {}).items():
-        for side, page in shown.items():
-            again = page_parts(f"<style>{page.get('style', '')}</style><body>{page.get('body', '')}</body>")
-            if again["style"] != page.get("style") or again["body"] != page.get("body"):
-                found.append(violation(f"/review/previews/{hid}/{side}", "添えた画面が、hunks.py --preview で書き直した形になっていない（手で書いた ・ 書き換えた）。python3 hunks.py --preview で添え直す", path))
-        if hid not in hunks:
-            found.append(violation(f"/review/previews/{hid}", f"画面を添えた差分 {hid} が review.hunks に無い（hunks.py を実行し直したら、--preview も実行し直す）", path))
     rest = [h for h in hunks if h not in used]
     if rest and not r.get("other"):
         found.append(violation("/review", f"どの変わった所にも結びつかない差分（{len(rest)} 件）があるのに、その他の変更の理由（other）が無い", path))
@@ -431,23 +302,8 @@ def main():
             found = check(json.load(f), args[1])
         print(json.dumps({"ok": not found, "violations": found}, ensure_ascii=False, indent=2))
         sys.exit(1 if found else 0)
-    if len(args) in (4, 5) and args[0] == "--preview":
-        with open(args[1], encoding="utf-8") as f:
-            doc = json.load(f)
-        if args[2] not in {h["id"] for h in doc.get("review", {}).get("hunks", [])}:
-            sys.exit(f"差分 {args[2]} が review.hunks にありません。先に gh pr diff <URL> | python3 hunks.py {args[1]} を実行し、一覧の id を渡してください")
-        shown = {}
-        for side, file in zip(("after", "before"), args[3:]):
-            with open(file, encoding="utf-8") as f:
-                shown[side] = page_parts(f.read())
-        doc["review"].setdefault("previews", {})[args[2]] = shown
-        with open(args[1], "w", encoding="utf-8") as f:
-            json.dump(doc, f, ensure_ascii=False, indent=2)
-            f.write("\n")
-        print(f"{args[2]} に画面を添えた（{' ・ '.join(shown)}）")
-        return
     if len(args) != 1 or sys.stdin.isatty():
-        sys.exit("使い方：gh pr diff <URL> | python3 hunks.py <承認の画面の JSON>。画面を添えるなら python3 hunks.py --preview <承認の画面の JSON> <差分の id> <後の画面の HTML> [<前の画面の HTML>]。確かめるだけなら python3 hunks.py --check <承認の画面の JSON>")
+        sys.exit("使い方：gh pr diff <URL> | python3 hunks.py <承認の画面の JSON>。確かめるだけなら python3 hunks.py --check <承認の画面の JSON>")
     path = args[0]
     with open(path, encoding="utf-8") as f:
         doc = json.load(f)
@@ -458,13 +314,16 @@ def main():
         sys.exit("差分を読めませんでした。gh pr diff <URL> の出力を渡しているか確かめてください")
     hunks = parse(text)
     doc["review"]["hunks"] = hunks
-    doc["review"].pop("previews", None)  # 差分を取り直したら、画面も添え直す
     with open(path, "w", encoding="utf-8") as f:
         json.dump(doc, f, ensure_ascii=False, indent=2)
         f.write("\n")
     for h in hunks:
         first = next((x for x in h["lines"] if x["sign"] != " "), None) or {"n": 0, "text": h.get("note", "")}
         print(f'{h["id"]}\t{h["path"]}:{first["n"]}\t{len(h["lines"])} 行\t{first["text"].strip()[:60]}')
+        for k in sorted({x["range"] for x in h["lines"] if "range" in x}):
+            rows = [i + 1 for i, x in enumerate(h["lines"]) if x.get("range") == k]
+            text = next(x["text"] for x in h["lines"] if x.get("range") == k and x["sign"] == "+") if any(x.get("range") == k and x["sign"] == "+" for x in h["lines"]) else next(x["text"] for x in h["lines"] if x.get("range") == k)
+            print(f'  範囲 {k}\t行 {rows[0]}〜{rows[-1]}\t{text.strip()[:60]}')
 
 
 if __name__ == "__main__":

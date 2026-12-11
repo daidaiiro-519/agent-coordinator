@@ -98,10 +98,9 @@ svg .mk{fill:var(--muted)}
 .chg-h{display:flex;gap:{{ tokens.space.small.css }};align-items:baseline}
 .cid{flex:none;font-family:{{ tokens.font.mono.css | safe }};font-weight:{{ tokens.font.strong.css }};color:var(--accent)}
 .dref{margin-top:{{ tokens.space.small.css }};border-top:{{ tokens.size.rule.css }} solid var(--line);padding-top:{{ tokens.space.small.css }}}
-.dref .meaning{font-size:{{ tokens.font.small.css }};font-weight:{{ tokens.font.strong.css }}}
 .dref .path,.nodiff{font-size:{{ tokens.font.small.css }};color:var(--muted)}
 .ud{margin-top:{{ tokens.space.xsmall.css }};font-family:{{ tokens.font.mono.css | safe }};font-size:{{ tokens.font.small.css }};line-height:1.5;border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }};overflow:hidden}
-.ud .l{display:grid;grid-template-columns:3.2em 1.4em minmax(0,1fr)}
+.ud .l{display:grid;grid-template-columns:3.2em {{ tokens.size.tap.css }} minmax(0,1fr);align-items:start}
 .ud .l{padding:0 {{ tokens.space.small.css }}}
 .ud .l>*{padding:0 {{ tokens.space.xsmall.css }}}
 .ud .n{color:var(--muted);text-align:right}
@@ -112,7 +111,7 @@ svg .mk{fill:var(--muted)}
 .ud .del{background:var(--del-soft)}
 .ud .del .s,.ud .del .t{color:var(--muted)}
 .md{margin-top:{{ tokens.space.xsmall.css }};border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }};font-size:{{ tokens.font.small.css }};line-height:1.6}
-.md .b{display:grid;grid-template-columns:1.4em minmax(0,1fr);padding:2px 0}
+.md .b{display:grid;grid-template-columns:{{ tokens.size.tap.css }} minmax(0,1fr);align-items:start;padding:2px 0}
 .md .raw span{font-family:{{ tokens.font.mono.css | safe }};white-space:pre-wrap}
 .md .hd.h1{font-size:{{ tokens.font.heading.css }}}
 .md .hd.h3{font-size:{{ tokens.font.small.css }}}
@@ -128,10 +127,22 @@ svg .mk{fill:var(--muted)}
 .md .tw{overflow-x:auto}
 .md table{border-collapse:collapse;width:100%}
 .md td{border-bottom:{{ tokens.size.rule.css }} solid var(--line);padding:{{ tokens.space.xsmall.css }};vertical-align:top}
-.md td.sc{width:1.4em;padding-left:0}
-.pv{margin-top:{{ tokens.space.xsmall.css }}}
-.pv-h{font-size:{{ tokens.font.small.css }};font-weight:{{ tokens.font.strong.css }};color:var(--accent);margin-bottom:{{ tokens.space.xsmall.css }}}
-.pv-box{border:2px solid var(--accent-line);border-radius:{{ tokens.size.radius.css }};max-height:{{ tokens.size.preview.css }};overflow:auto;contain:paint}
+.md td.sc{width:{{ tokens.size.tap.css }};padding-left:0}
+.rb{min-width:{{ tokens.size.tap.css }};min-height:{{ tokens.size.tap.css }};margin:0;padding:0 {{ tokens.space.xsmall.css }};font:inherit;font-weight:{{ tokens.font.strong.css }};color:var(--ink);background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--accent-line);border-radius:{{ tokens.size.radius.css }};cursor:pointer}
+.rb[aria-expanded="true"]{background:var(--accent-line);color:var(--surface)}
+.rb:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.del .rb{border-color:var(--line)}
+[data-rb]{cursor:pointer}
+.np>.nt,.np td>.nt{margin:{{ tokens.space.xsmall.css }} 0;padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }};background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--accent-line);border-radius:{{ tokens.size.radius.css }};font-family:{{ tokens.font.family.css | safe }};font-size:{{ tokens.font.small.css }};line-height:1.6;white-space:normal}
+.nt{margin:0}
+.nt dt{font-weight:{{ tokens.font.strong.css }};color:var(--muted)}
+.nt dd{margin:0 0 {{ tokens.space.xsmall.css }}}
+.nt .src{display:block}
+.nt.none{color:var(--muted)}
+.notes{margin:{{ tokens.space.small.css }} 0 0;padding:0;list-style:none;font-size:{{ tokens.font.small.css }}}
+.notes>li{display:grid;grid-template-columns:2em minmax(0,1fr);margin-top:{{ tokens.space.xsmall.css }}}
+.notes .num{font-weight:{{ tokens.font.strong.css }}}
+.js .notes{display:none}
 .ud .note{padding:{{ tokens.space.xsmall.css }} {{ tokens.space.small.css }}}
 .trust{display:grid;grid-template-columns:minmax(0,1fr);gap:{{ tokens.space.small.css }}}
 .trust>div{border-top:{{ tokens.size.rule.css }} solid var(--line);padding-top:{{ tokens.space.small.css }}}
@@ -162,7 +173,7 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 .answer .h,.answer .note{grid-column:1/-1;font-size:{{ tokens.font.small.css }};color:var(--muted)}
 .answer .note{min-height:1em}
 .answer code{font-size:{{ tokens.font.heading.css }};font-weight:{{ tokens.font.strong.css }}}
-.answer button{font:inherit;font-size:{{ tokens.font.small.css }};color:var(--ink);background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.xsmall.css }} {{ tokens.space.medium.css }};cursor:pointer}
+.answer button{min-height:{{ tokens.size.tap.css }};min-width:{{ tokens.size.tap.css }};font:inherit;font-size:{{ tokens.font.small.css }};color:var(--ink);background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.xsmall.css }} {{ tokens.space.medium.css }};cursor:pointer}
 @media (max-width: {{ tokens.size.narrow.css }}){.ev{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
@@ -171,31 +182,37 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- if r %}
 {%- set states = schema['$defs']['box'].properties.state.enum %}
 {%- set step_schema = schema['$defs']['step'].properties %}{% set line_schema = schema['$defs']['line'].properties %}{% set impact_schema = schema['$defs']['impact'].properties %}
+{%- set note_schema = schema['$defs']['note'].properties %}
 {%- set check_schema = schema['$defs']['check'].properties %}{% set change_schema = schema['$defs']['change'].properties %}
 {%- set hmap = {} %}{% for h in r.hunks or [] %}{% set _ = hmap.update({h.id: h}) %}{% endfor %}
-{%- macro hunk(h) %}<div class="ud">{% for x in h.lines %}<div class="l {{ 'add' if x.sign == '+' else ('del' if x.sign == '-' else 'ctx') }}"><span class="n">{{ x.n }}</span><span class="s">{{ '−' if x.sign == '-' else ('+' if x.sign == '+' else '') }}</span><span class="t">{{ x.text }}</span></div>{% endfor %}</div>{% endmacro %}
+{#- 変わった行のひと続き（範囲）の印。範囲の最初の行は、符号と番号の付いたボタン（押すと理由を開く）、ほかの行は符号だけ #}
+{%- macro mk(x, rs, pid, line) %}{% set sg = '−' if x.sign == '-' else ('+' if x.sign == '+' else '') %}{% if x.range and line.first %}<button type="button" class="rb" aria-expanded="false" aria-controls="{{ pid }}-{{ x.range }}" aria-label="{{ p.note_label(p.circled(rs.index(x.range) + 1)) }}">{{ sg }}{{ p.circled(rs.index(x.range) + 1) }}</button>{% else %}<span class="s">{{ sg }}</span>{% endif %}{% endmacro %}
+{#- 範囲の理由 ・ 意図 ・ 根拠。無ければ「理由なし」 #}
+{%- macro note(n) %}{% if n %}<dl class="nt"><dt>{{ note_schema.reason.title }}</dt><dd>{{ n.reason }}</dd><dt>{{ note_schema.intent.title }}</dt><dd>{{ n.intent }}</dd><dt>{{ note_schema.sources.title }}</dt><dd>{% for s in n.sources %}<span class="src">{{ s.kind }}：{{ s.ref }}</span>{% endfor %}</dd></dl>{% else %}<p class="nt none">{{ p.no_reason() }}</p>{% endif %}{% endmacro %}
+{#- 範囲の最初と最後の行か（隣の行と範囲が違うか） #}
+{%- macro edge(x, prev, next) %}{{ 'f' if x.range and (not prev or prev.range != x.range) else '' }}{{ 'l' if x.range and (not next or next.range != x.range) else '' }}{% endmacro %}
+{%- macro hunk(h, d, pid, nm) %}{% set rs = h.lines | selectattr("range", "defined") | map(attribute="range") | unique | list %}<div class="ud">{% for x in h.lines %}{% set e = edge(x, loop.previtem, loop.nextitem) %}<div class="l {{ 'add' if x.sign == '+' else ('del' if x.sign == '-' else 'ctx') }}"{% if x.range %} data-rb="{{ pid }}-{{ x.range }}"{% endif %}><span class="n">{{ x.n }}</span>{{ mk(x, rs, pid, {"first": "f" in e}) }}<span class="t">{{ x.text }}</span></div>{% if "l" in e %}<div class="np" id="{{ pid }}-{{ x.range }}" hidden>{{ note(nm.get(x.range)) }}</div>{% endif %}{% endfor %}</div>{{ notes(rs, nm) }}{% endmacro %}
+{#- JS が動かないときに読む、番号つきの理由の一覧（JS が動けば隠し、押して開く形にする） #}
+{%- macro notes(rs, nm) %}{% if rs %}<ol class="notes">{% for k in rs %}<li><span class="num">{{ p.circled(loop.index) }}</span>{{ note(nm.get(k)) }}</li>{% endfor %}</ol>{% endif %}{% endmacro %}
 {%- macro seg(cell, sign) %}{% for x in cell %}{% set inner %}{% if x.code %}<code>{{ x.text }}</code>{% elif x.bold %}<b>{{ x.text }}</b>{% else %}{{ x.text }}{% endif %}{% endset %}{% if x.mark and sign == '+' %}<ins>{{ inner }}</ins>{% elif x.mark and sign == '-' %}<del>{{ inner }}</del>{% else %}{{ inner }}{% endif %}{% endfor %}{% endmacro %}
-{#- Markdown の差分を、描いた姿（見出し ・ 表 ・ 箇条）で見せる。足した行は ＋ と地と下線、消した行は − と取り消し線 #}
-{%- macro md(h) %}<div class="md">{% set ns = namespace(tab=false) %}
-{%- for x in h.lines if x.block not in ("separator", "fence", "blank") %}{% set k = 'add' if x.sign == '+' else ('del' if x.sign == '-' else 'ctx') %}{% set mk %}<span class="s">{{ '−' if x.sign == '-' else ('+' if x.sign == '+' else '') }}</span>{% endset %}
-{%- if x.block == "row" %}{% if not ns.tab %}<div class="tw"><table>{% set ns.tab = true %}{% endif %}<tr class="{{ k }}"><td class="sc">{{ mk }}</td>{% for c in x.cells %}<td>{{ seg(c, x.sign) }}</td>{% endfor %}</tr>
+{#- Markdown の差分を、描いた姿（見出し ・ 表 ・ 箇条）で見せる。足した行は ＋ と地と下線、消した行は − と取り消し線。範囲の最初の行の印は、押すと理由を開くボタン #}
+{%- macro md(h, d, pid, nm) %}{% set vis = h.lines | rejectattr("block", "in", ["separator", "fence", "blank"]) | list %}{% set rs = vis | selectattr("range", "defined") | map(attribute="range") | unique | list %}<div class="md">{% set ns = namespace(tab=false) %}
+{%- for x in vis %}{% set k = 'add' if x.sign == '+' else ('del' if x.sign == '-' else 'ctx') %}{% set e = edge(x, loop.previtem, loop.nextitem) %}{% set m = mk(x, rs, pid, {"first": "f" in e}) %}{% set rb %}{% if x.range %} data-rb="{{ pid }}-{{ x.range }}"{% endif %}{% endset %}
+{%- if x.block == "row" %}{% if not ns.tab %}<div class="tw"><table>{% set ns.tab = true %}{% endif %}<tr class="{{ k }}"{{ rb }}><td class="sc">{{ m }}</td>{% for c in x.cells %}<td>{{ seg(c, x.sign) }}</td>{% endfor %}</tr>{% if "l" in e %}<tr class="np" id="{{ pid }}-{{ x.range }}" hidden><td colspan="99">{{ note(nm.get(x.range)) }}</td></tr>{% endif %}
 {%- else %}{% if ns.tab %}</table></div>{% set ns.tab = false %}{% endif %}
-{%- if x.block == "code" %}<div class="b {{ k }}">{{ mk }}<pre>{{ seg(x.cells[0], x.sign) }}</pre></div>
-{%- elif x.block == "raw" %}<div class="b {{ k }} raw">{{ mk }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>
-{%- elif x.block == "heading" %}<div class="b {{ k }} hd h{{ [x.level, 3] | min }}">{{ mk }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>
-{%- elif x.block == "item" %}<div class="b {{ k }} it" style="--lv:{{ x.level }}">{{ mk }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>
-{%- else %}<div class="b {{ k }}">{{ mk }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>{% endif %}{% endif %}
-{%- endfor %}{% if ns.tab %}</table></div>{% endif %}</div>{% endmacro %}
-{#- HTML を描くファイルの差分に添えた画面を、分離した入れ物（shadow root）の中に描く。中のスクリプトは動かさない #}
-{%- macro shown(pv) %}{% for side in ["before", "after"] if pv[side] %}<div class="pv"><div class="pv-h">{{ p.preview_title(side) }}</div><div class="pv-box"><template shadowrootmode="open"><style>{{ pv[side].style | safe }}.page{min-width:{{ tokens.size['preview-min'].css }}}</style><div class="page{% if pv[side].class %} {{ pv[side].class }}{% endif %}" inert>{{ pv[side].body | safe }}</div></template></div></div>{% endfor %}{% endmacro %}
+{%- if x.block == "code" %}<div class="b {{ k }}"{{ rb }}>{{ m }}<pre>{{ seg(x.cells[0], x.sign) }}</pre></div>
+{%- elif x.block == "raw" %}<div class="b {{ k }} raw"{{ rb }}>{{ m }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>
+{%- elif x.block == "heading" %}<div class="b {{ k }} hd h{{ [x.level, 3] | min }}"{{ rb }}>{{ m }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>
+{%- elif x.block == "item" %}<div class="b {{ k }} it" style="--lv:{{ x.level }}"{{ rb }}>{{ m }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>
+{%- else %}<div class="b {{ k }}"{{ rb }}>{{ m }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>{% endif %}{% if "l" in e %}<div class="np" id="{{ pid }}-{{ x.range }}" hidden>{{ note(nm.get(x.range)) }}</div>{% endif %}{% endif %}
+{%- endfor %}{% if ns.tab %}</table></div>{% endif %}</div>{{ notes(rs, nm) }}{% endmacro %}
 {%- macro change(c) %}
 <div class="chg"><div class="chg-h"><span class="cid">{{ c.id }}</span><span>{{ c.text }}</span></div>
 {%- if c.no_diff %}<p class="nodiff">{{ change_schema.no_diff.title }}：{{ c.no_diff }}</p>{% endif %}
-{%- for d in c.diffs or [] %}{% set h0 = hmap[d.hunk] %}{% set h = ({"path": h0.path, "lines": h0.lines[d.lines[0] - 1:d.lines[1]]} if h0 and d.lines else h0) %}
-<div class="dref"><div class="meaning">◆ {{ d.meaning }}</div>
+{%- for d in c.diffs or [] %}{% set h0 = hmap[d.hunk] %}{% set h = ({"path": h0.path, "lines": h0.lines[d.lines[0] - 1:d.lines[1]]} if h0 and d.lines else h0) %}{% set pid = "n-" ~ c.id ~ "-" ~ loop.index %}{% set nm = {} %}{% for n in d.notes or [] %}{% set _ = nm.update({n.range: n}) %}{% endfor %}
+<div class="dref">
 {%- if not h or not h.lines %}<p class="nodiff">{{ p.missing_hunk(d.hunk) }}</p>
-{%- elif (r.previews or {})[d.hunk] %}<div class="path">{{ h.path }}</div>{{ shown(r.previews[d.hunk]) }}<details><summary class="path">{{ p.hunk_count(h.path, 1, h.lines | length) }}</summary>{{ hunk(h) }}</details>
-{%- else %}{% set body = md(h) if h0.view == "markdown" else hunk(h) %}{% if h.lines | length > 24 %}<details><summary class="path">{{ p.hunk_count(h.path, 1, h.lines | length) }}</summary>{{ body }}</details>{% else %}<div class="path">{{ h.path }}</div>{{ body }}{% endif %}{% endif %}</div>
+{%- else %}{% set body = md(h, d, pid, nm) if h0.view == "markdown" else hunk(h, d, pid, nm) %}{% if h.lines | length > 24 %}<details><summary class="path">{{ p.hunk_count(h.path, 1, h.lines | length) }}</summary>{{ body }}</details>{% else %}<div class="path">{{ h.path }}</div>{{ body }}{% endif %}{% endif %}</div>
 {%- endfor %}</div>
 {%- endmacro %}
 <h1>{{ r.title }}</h1>
@@ -292,10 +309,15 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 </div>
 <script>
 (function(){
-  // 添えた画面の入れ物に、このページのテーマ（data-theme）を写す。入れ物の中の見た目は :host([data-theme=…]) で読む
-  var boxes=document.querySelectorAll(".pv-box");
-  function theme(){var v=document.documentElement.getAttribute("data-theme");Array.prototype.forEach.call(boxes,function(b){if(v){b.setAttribute("data-theme",v);}else{b.removeAttribute("data-theme");}});}
-  if(boxes.length){theme();new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});}
+  // 範囲のボタンを押すと、その範囲の理由を開く。もう一度押すと閉じる。範囲の行を押しても同じ。JS が動くときは、下の番号つきの一覧を隠す
+  document.documentElement.classList.add("js");
+  function toggle(b){var on=b.getAttribute("aria-expanded")!=="true";b.setAttribute("aria-expanded",on?"true":"false");document.getElementById(b.getAttribute("aria-controls")).hidden=!on;}
+  document.addEventListener("click",function(e){
+    var b=e.target.closest(".rb");
+    if(b){toggle(b);return;}
+    var row=e.target.closest("[data-rb]");
+    if(row&&!(window.getSelection&&String(window.getSelection()))){var first=document.querySelector('.rb[aria-controls="'+row.getAttribute("data-rb")+'"]');if(first){toggle(first);}}
+  });
 })();
 (function(){
   var line=document.getElementById("line"),note=document.getElementById("note");

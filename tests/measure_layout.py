@@ -11,6 +11,8 @@
   link：図のつながり（data-links）に矢印が無い、矢印の始点か終点が元か先の箱の辺から 1px より離れる、または矢印が文字の上を通る
   measure：折り返す本文の 1 行が、画面の幅で入る字数（25 字か、画面の余白と入れ物の内側の余白を除いた幅に入る字数の少ない方）の 9 割に届かない
   gap：文が、画面の端から 16px、囲む枠の内側から 12px より近い
+  tap：押せる物（button）の押せる領域が、幅か高さで 44px に届かない
+  差分の範囲のボタンは全部押して、理由の入れ物を開いてから測る
   分離した入れ物（shadow root）の中も測り、その中では入れ物の .page を画面として扱う
 崩れが 1 件でもあれば終了コード 1。
 """
@@ -24,7 +26,7 @@ WIDTHS = [320, 390, 768, 1024, 1280, 1440, 1920]
 
 PROBE = r"""
 () => {
-  const found = {overflow: [], clipped: [], text: [], overlap: [], svg_text: [], emphasis: [], link: [], measure: [], gap: []};
+  const found = {overflow: [], clipped: [], text: [], overlap: [], svg_text: [], emphasis: [], link: [], measure: [], gap: [], tap: []};
   // 分離した入れ物（shadow root）の中も、同じに測る。中の物は、入れ物の中の .page を画面として扱う
   const roots = [document.body];
   for (const e of document.querySelectorAll("*")) if (e.shadowRoot) roots.push(e.shadowRoot);
@@ -33,6 +35,10 @@ PROBE = r"""
   const hidden = (e) => { const s = getComputedStyle(e); return s.clipPath !== "none" || s.clip !== "auto" || (e.offsetWidth <= 1 && e.offsetHeight <= 1); };
   const name = (e) => e.tagName.toLowerCase() + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).join(".") : "");
   const text = (e) => (e.textContent || "").trim().slice(0, 40);
+  for (const b of all("button")) {
+    const r = b.getBoundingClientRect();
+    if (r.width && (r.width < 43.5 || r.height < 43.5)) found.tap.push({el: name(b), text: text(b), w: Math.round(r.width), h: Math.round(r.height)});
+  }
   const html = document.documentElement;
   if (html.scrollWidth > html.clientWidth) found.overflow.push({el: "html", by: html.scrollWidth - html.clientWidth});
   for (const e of all("*")) {
@@ -169,6 +175,7 @@ def main():
                 page = browser.new_page(viewport={"width": width, "height": 900}, color_scheme=scheme)
                 page.goto("file://" + page_path)
                 page.evaluate("document.querySelectorAll('details').forEach((d) => d.open = true)")
+                page.evaluate("document.querySelectorAll('.rb').forEach((b) => b.click())")  # 理由の入れ物を全部開いてから測る
                 found = page.evaluate(PROBE)
                 page.close()
                 count = sum(len(v) for v in found.values())
