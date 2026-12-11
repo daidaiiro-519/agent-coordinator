@@ -42,7 +42,7 @@ coordinator-rules の「要点の手順」を、次の置き場所で行いま�
 
 ## 背景に移った後
 
-会話を背景に移すか開き直すと、前に張った `notify_when_idle` は届きません。フックがそう伝えたら、`thread.py list` を実行し、`working` のスレッドにメッセージなしの `notify_when_idle: true` を張り直し、ほかのスレッドは手順 5 を行います。
+会話を背景に移すか開き直すと、前に張った `notify_when_idle` は届きません。フックがそう伝えたら、`thread.py list` を実行し、`working` のスレッドに、メッセージ「返信先の更新：このメッセージの from を返信先にしてください」と `notify_when_idle: true` を送り直し（開き直すと、前の from には届かないため）、ほかのスレッドは手順 5 を行います。
 
 ## 作業の依頼
 
@@ -52,7 +52,7 @@ coordinator-rules の「要点の手順」を、次の置き場所で行いま�
 |---|---|---|
 | 1 | 探す | `TaskList` で未完了のタスクを見て、`thread.py list` でスレッドを見る。同じ目的のスレッドがあれば、そのスレッドで手順 4 へ進む |
 | 2 | 目的を残す | `TaskCreate` で、題名を `<スレッドの名前>: <目的>` にしてタスクを作る。下の「スレッドの Agent」で Agent を選び、タスクの説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。スレッドの名前は、小文字の英数字をハイフンでつなぐ。この形でなければ、フックがタスクの作成を取り消す。計画で依存があるタスクには、`TaskUpdate` の `addBlockedBy` で先のタスクを足す |
-| 3 | スレッドを立てる | 先のタスクが完了してから、`thread.py start` を実行し、続けてスレッドの名前あてに、メッセージなしの `notify_when_idle: true` を送る |
+| 3 | スレッドを立てる | 先のタスクが完了してから、`thread.py start` を実行し、続けてスレッドの名前あてに、メッセージ「開始」と `notify_when_idle: true` を送る（スレッドは、届いたメッセージの from を返信先にする。依頼文には from が無い） |
 | 4 | 頼む・待つ | スレッドが生きている（`ListAgents` に出る）ときは、`SendMessage` をスレッドの名前あてに `notify_when_idle: true` で送る。止まっているときは `thread.py resume` を実行し、続けて手順 3 と同じく `notify_when_idle` を張る |
 | 5 | 確かめて取り込む | 止まった知らせか返信が来たら、`thread.py list` でそのスレッドを見る。`working` なら（背景のコマンドを待っている）、`notify_when_idle` を張り直して待つ。ほかの状態なら、PR があれば `gh pr view <URL>` の説明文を、無ければ報告のファイルを読み、完了条件を満たすか確かめる。上げならスレッドに答える。満たさなければ、足りない点をスレッドに頼む。満たし、自動レビューの指摘が無いか直してあり、`gh pr checks <URL>` が通っていれば、`gh pr merge <URL> --squash --delete-branch` でマージし、起動したリポジトリで `git pull --ff-only` をしてから、URL を添えてユーザーに答え、手順 6 へ進む。自動レビューが無いときは、URL を添えてユーザーにマージを頼む。マージか pull が失敗したら、直さずに理由をユーザーに伝える |
 | 6 | 片づける | マージした後と、手順 1 で PR が MERGED か CLOSED のスレッドは、`thread.py end <名前>` を実行し、タスクの status を completed にする。`end` が worktree を消さなかったら、スレッドに push を頼む |
