@@ -126,7 +126,8 @@ class DecisionScreen(unittest.TestCase):
         self.assertIn('<div class="b del"><span class="s">−</span>', page)  # Markdown は描いた姿で、消した行は − と地
         self.assertIn('<tr class="add"><td class="sc"><span class="s">+</span>', page)  # 表の行のまま見せる
         self.assertIn("<ins>", page)  # 対になった行の、変わった語に下線
-        self.assertIn('<div class="pv-box" inert><template shadowrootmode="open">', page)  # HTML を描くテンプレートは、描いた画面を分離した入れ物に
+        self.assertIn('<div class="pv-box"><template shadowrootmode="open">', page)
+        self.assertIn('<div class="page" inert>', page)  # 入れ物は送れて、中の画面は操作できない  # HTML を描くテンプレートは、描いた画面を分離した入れ物に
         self.assertIn("変更：後の画面", page)
         self.assertNotIn('class="hunk', page)
         self.assertIn('<div class="tr-for">対象：B2</div>', page)
@@ -329,18 +330,23 @@ Binary files a/logo.png and b/logo.png differ
         self.assertEqual(lines[2]["block"], "row")
         self.assertEqual(lines[2]["cells"][2], [{"text": " "}, {"text": "thread.py list", "code": True}, {"text": " で見"}, {"text": "て、確かめ", "mark": True}, {"text": "る "}])
         self.assertEqual(lines[1]["cells"][2][-1], {"text": " で見る "})  # 消した側には、変わった語が無い（足しただけ）
+        # 逃がした縦線は区切りにしない。コードの囲みは、前と後で別に数える
+        more = self.hunks("diff --git a/t.md b/t.md\n--- a/t.md\n+++ b/t.md\n@@ -1,4 +1,4 @@\n | a | `x \\| y` |\n-```js\n+```python\n code\n ```\n")[0][0]["lines"]
+        self.assertEqual(len(more[0]["cells"]), 2)
+        self.assertEqual(more[0]["cells"][1][1], {"text": "x | y", "code": True})
+        self.assertEqual(more[3]["block"], "code")
         self.assertEqual(lines[3], {"sign": "+", "n": 3, "text": "- 新しい箇条", "block": "item", "level": 0, "cells": [[{"text": "新しい箇条"}]]})  # 対の無い行は、行の印だけ
 
     def test_preview_is_attached_to_a_hunk_and_scripts_are_dropped(self):
         with tempfile.TemporaryDirectory() as tmp:
             doc = write(tmp, REVIEW)
             screen = pathlib.Path(tmp) / "screen.html"
-            screen.write_text("<html><head><style>:root{--a:1}body{margin:0}</style></head><body><p>画面</p><script>alert(1)</script></body></html>", encoding="utf-8")
+            screen.write_text('<html><head><style type="text/css">:root{--a:1}:root[data-theme="dark"]{--a:2}body{margin:0}tbody{b:1}</style></head><body><p onclick="go()">画面</p><SCRIPT>alert(1)</SCRIPT></body></html>', encoding="utf-8")
             hid = REVIEW["review"]["hunks"][0]["id"]
             run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), hid, str(screen)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
             shown = json.loads(doc.read_text(encoding="utf-8"))["review"]["previews"][hid]["after"]
-            self.assertEqual(shown, {"style": ":host{--a:1}.page{margin:0}", "body": "<p>画面</p>"})
+            self.assertEqual(shown, {"style": ':host{--a:1}:host-context(html[data-theme="dark"]){--a:2}.page{margin:0}tbody{b:1}', "body": "<p>画面</p>"})
             run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), "h000000", str(screen)], capture_output=True, text=True)
             self.assertNotEqual(run.returncode, 0)
             self.assertIn("一覧の id を渡して", run.stderr)

@@ -147,6 +147,8 @@ def parts(text, start, end, mark):
             add(m.start() + 2, m.end() - 2, "bold")
         k = m.end()
     add(k, end, None)
+    for x in out:
+        x["text"] = x["text"].replace("\\|", "|")  # 表の中で逃がした縦線は、縦線として見せる
     return [x for x in out if x["text"]]
 
 
@@ -168,15 +170,19 @@ def markdown(lines):
             i = k
         else:
             i += 1
-    fence = False
+    # コードの囲み（```）の内か外かを、前（− と変わらない行）と後（＋ と変わらない行）で別に数える。
+    # 差分のひと続きは囲みの外から始まるとみなす（囲みの途中から始まると、囲みの内と外が逆に見える）
+    fence = {"-": False, "+": False}
     for i, x in enumerate(lines):
+        sides = ("-", "+") if x["sign"] == " " else (x["sign"],)
         text = x["text"]
         mark = pair.get(i)  # 対の無い行は、行の印（＋ ・ − と地）だけで示す
         if text.lstrip().startswith("```"):
-            fence = not fence
+            for side in sides:
+                fence[side] = not fence[side]
             x.update(block="fence", cells=[])
             continue
-        if fence:
+        if fence[sides[-1]]:
             x.update(block="code", cells=[[{"text": text}]])
             continue
         stripped = text.strip()
@@ -189,7 +195,7 @@ def markdown(lines):
             s = text.index("|") + 1
             e = text.rindex("|") if text.rstrip().endswith("|") and text.rindex("|") >= s else len(text)
             cells, k = [], s
-            for m in re.finditer(r"\|", text[s:e] + "|"):
+            for m in re.finditer(r"(?<!\\)\|", text[s:e] + "|"):
                 end = s + m.start()
                 cells.append(parts(text, k, end, mark))
                 k = end + 1
@@ -205,10 +211,18 @@ def markdown(lines):
 
 def page_parts(html):
     """描いた画面の HTML から、分離した入れ物に入れる見た目（style）と中身（body）を取り出す。:root と body の見た目は、入れ物に当て直す。"""
-    style = "\n".join(re.findall(r"<style>(.*?)</style>", html, re.S))
-    body = re.search(r"<body[^>]*>(.*)</body>", html, re.S)
-    body = re.sub(r"<script.*?</script>", "", body.group(1) if body else html, flags=re.S)
-    style = style.replace(":root", ":host").replace("body{", ".page{")
+    style = "\n".join(re.findall(r"<style\b[^>]*>(.*?)</style\s*>", html, re.S | re.I))
+    body = re.search(r"<body\b[^>]*>(.*)</body\s*>", html, re.S | re.I)
+    body = body.group(1) if body else html
+    # スクリプトと、イベントで動く属性（onclick など）と javascript: のリンクを除く。添えた画面は見せるだけ
+    body = re.sub(r"<script\b.*?</script\s*>", "", body, flags=re.S | re.I)
+    body = re.sub(r"\s+on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", body, flags=re.I)
+    body = re.sub(r"(href|src)\s*=\s*([\"']?)\s*javascript:[^\"'>\s]*\2", r'\1=""', body, flags=re.I)
+    # :root の見た目は入れ物（:host）に当て直す。テーマの切り替え（data-theme）は、外のページの html の印を見る
+    style = re.sub(r":root:not\(\[data-theme=[^\]]*\]\)", ":host", style)
+    style = re.sub(r":root(\[[^\]]*\])", r":host-context(html\1)", style)
+    style = style.replace(":root", ":host")
+    style = re.sub(r"(^|[\s,{}>~+])(?:html|body)(?=\s*[{,:.\[>~+]|\s)", r"\1.page", style)
     return {"style": style, "body": body}
 
 

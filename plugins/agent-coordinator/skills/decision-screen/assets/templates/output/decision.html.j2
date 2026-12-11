@@ -114,7 +114,7 @@ svg .mk{fill:var(--muted)}
 .md{margin-top:{{ tokens.space.xsmall.css }};border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }};padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }};font-size:{{ tokens.font.small.css }};line-height:1.6}
 .md .b{display:grid;grid-template-columns:1.4em minmax(0,1fr);padding:2px 0}
 .md .hd{font-weight:{{ tokens.font.strong.css }};font-size:{{ tokens.font.body.css }}}
-.md .it span::before{content:"•";margin-right:.5em;margin-left:calc(var(--lv) * 1.2em)}
+.md .it>span:not(.s)::before{content:"•";margin-right:.5em;margin-left:calc(var(--lv) * 1.2em)}
 .md pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-family:{{ tokens.font.mono.css | safe }}}
 .md .s{font-weight:{{ tokens.font.strong.css }}}
 .md .add{background:var(--accent-soft)}
@@ -183,7 +183,7 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- else %}<div class="b {{ k }}">{{ mk }}<span>{{ seg(x.cells[0], x.sign) }}</span></div>{% endif %}{% endif %}
 {%- endfor %}{% if ns.tab %}</table></div>{% endif %}</div>{% endmacro %}
 {#- HTML を描くファイルの差分に添えた画面を、分離した入れ物（shadow root）の中に描く。中のスクリプトは動かさない #}
-{%- macro shown(pv) %}{% for side in ["before", "after"] if pv[side] %}<div class="pv"><div class="pv-h">{{ p.preview_title(side) }}</div><div class="pv-box" inert><template shadowrootmode="open"><style>{{ pv[side].style | safe }}.page{min-width:{{ tokens.size['preview-min'].css }}}</style><div class="page">{{ pv[side].body | safe }}</div></template></div></div>{% endfor %}{% endmacro %}
+{%- macro shown(pv) %}{% for side in ["before", "after"] if pv[side] %}<div class="pv"><div class="pv-h">{{ p.preview_title(side) }}</div><div class="pv-box"><template shadowrootmode="open"><style>{{ pv[side].style | safe }}.page{min-width:{{ tokens.size['preview-min'].css }}}</style><div class="page" inert>{{ pv[side].body | safe }}</div></template></div></div>{% endfor %}{% endmacro %}
 {%- macro change(c) %}
 <div class="chg"><div class="chg-h"><span class="cid">{{ c.id }}</span><span>{{ c.text }}</span></div>
 {%- if c.no_diff %}<p class="nodiff">{{ change_schema.no_diff.title }}：{{ c.no_diff }}</p>{% endif %}
