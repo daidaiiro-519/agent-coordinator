@@ -26,7 +26,9 @@
 {%- elif ac == bc %}
 {%- set path = "M%d,%d L%d,%d" | format(ax + W // 2, ay + H if ar < br else ay, bx + W // 2, by - 3 if ar < br else by + H + 3) %}
 {%- else %}
-{%- set path = "M%d,%d V%d H%d" | format(ax + W // 2, ay + H if ar < br else ay, by + H // 2, bx - 3 if ac < bc else bx + W + 3) %}
+{#- 列をまたぐ斜めのつながりは、箱の無い列の間の溝を通す #}
+{%- set gx = 6 + W + (GX - W) // 2 %}
+{%- set path = "M%d,%d H%d V%d H%d" | format(ax + W if ac < bc else ax, ay + H // 2, gx, by + H // 2, bx - 3 if ac < bc else bx + W + 3) %}
 {%- endif %}
 <path class="ln" d="{{ path }}" marker-end="url(#m-{{ key }})"/>
 {%- endfor %}{% endfor %}

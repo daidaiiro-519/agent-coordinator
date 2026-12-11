@@ -156,6 +156,7 @@ class DecisionScreen(unittest.TestCase):
             "強調する箱が変わっていない": (lambda d: d["review"]["structure"].update(focus="1-1"), "/review/structure/after/boxes/1-1/state", "'変わった' was expected"),
             "箱の位置が図の外": (lambda d: after(d).update({"0-3": after(d)["0-0"]}), "/review/structure/after/boxes", "is not one of"),
             "つながりの先に箱が無い": (lambda d: after(d)["0-0"].update(to=["0-2"]), "/review/structure/after", "位置 0-0 の箱が、箱の無い位置 0-2 につながっている"),
+            "間の箱を横切るつながり": (lambda d: after(d).update({"0-1": {"name": "x", "state": "変わらない"}, "0-2": {"name": "y", "state": "変わらない"}}) or after(d)["0-0"].update(to=["0-2"]), "/review/structure/after", "間の 0-1 の箱を横切る"),
             "自分へのつながり": (lambda d: after(d)["0-0"].update(to=["0-0"]), "/review/structure/after/boxes/0-0/to/0", "自分の箱へのつながりは描けない"),
             "動いた証拠の合否の語": (lambda d: d["review"]["trust"]["runs"][0].update(result="OK"), "/review/trust/runs/0/result", "is not one of"),
             "確かめていない場面が無い": (lambda d: d["review"]["trust"].pop("unchecked"), "/review/trust", "'unchecked' is a required property"),
@@ -174,6 +175,15 @@ class DecisionScreen(unittest.TestCase):
                 found = self.violations(review(change))
                 self.assertTrue(any(v["location"] == (location or "/") and reason in v["reason"] for v in found), found)
                 self.assertTrue(all("もう一度実行する" in v["next_action"] for v in found), found)
+
+    def test_diagonal_link_runs_in_the_gap_between_columns(self):
+        doc = copy.deepcopy(REVIEW)
+        boxes = doc["review"]["structure"]["after"]["boxes"]
+        boxes["0-1"] = {"name": "x", "state": "変わらない"}
+        boxes["0-0"]["to"] = ["1-1"]
+        run, page = self.render(doc)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn('d="M166,42 H178 V138 H187"', page)  # 0-1 の箱（x 6〜166）に入らない
 
     def test_broken_diagram_is_returned_as_violation_not_template_error(self):
         doc = copy.deepcopy(REVIEW)

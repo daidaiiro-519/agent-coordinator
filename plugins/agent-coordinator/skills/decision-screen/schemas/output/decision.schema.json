@@ -2419,6 +2419,114 @@
               }
             }
           }
+        },
+        {
+          "not": {
+            "description": "位置 0-0 から 0-2 へのつながりは、間の 0-1 の箱を横切る。箱を隣の位置に移すか、0-0 の to から 0-2 を消す",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "0-0",
+                  "0-1"
+                ],
+                "properties": {
+                  "0-0": {
+                    "required": [
+                      "to"
+                    ],
+                    "properties": {
+                      "to": {
+                        "contains": {
+                          "const": "0-2"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "not": {
+            "description": "位置 0-2 から 0-0 へのつながりは、間の 0-1 の箱を横切る。箱を隣の位置に移すか、0-2 の to から 0-0 を消す",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "0-2",
+                  "0-1"
+                ],
+                "properties": {
+                  "0-2": {
+                    "required": [
+                      "to"
+                    ],
+                    "properties": {
+                      "to": {
+                        "contains": {
+                          "const": "0-0"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "not": {
+            "description": "位置 1-0 から 1-2 へのつながりは、間の 1-1 の箱を横切る。箱を隣の位置に移すか、1-0 の to から 1-2 を消す",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "1-0",
+                  "1-1"
+                ],
+                "properties": {
+                  "1-0": {
+                    "required": [
+                      "to"
+                    ],
+                    "properties": {
+                      "to": {
+                        "contains": {
+                          "const": "1-2"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "not": {
+            "description": "位置 1-2 から 1-0 へのつながりは、間の 1-1 の箱を横切る。箱を隣の位置に移すか、1-2 の to から 1-0 を消す",
+            "properties": {
+              "boxes": {
+                "required": [
+                  "1-2",
+                  "1-1"
+                ],
+                "properties": {
+                  "1-2": {
+                    "required": [
+                      "to"
+                    ],
+                    "properties": {
+                      "to": {
+                        "contains": {
+                          "const": "1-0"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     },
