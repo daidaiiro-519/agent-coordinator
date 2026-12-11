@@ -1,10 +1,9 @@
 {#- 図の寸法（px）。見た目の値はここと tokens.json だけに置き、差し替えるときはここを直す #}
 {%- set G = {
   "width": 340, "radius": 6, "group_radius": 8, "pad": 14,
-  "label_y": 16, "box_top": 28, "line_first": 26, "line_step": 24, "line_bottom": 18, "box_min": 52, "step_gap": 40, "arrow_from": 4, "arrow_to": 34, "answer_extra": 10,
-  "radio_x": 20, "radio_r": 5, "radio_dot": 2.5, "option_x": 34, "tag_gap": 10, "mark_w": 20, "mark_r": 4, "mark_in": 10,
-  "button_w": 52, "button_h": 32, "button_up": 21,
-  "group_label_y": 26, "inner_top": 40, "inner_step": 104, "inner_h": 76, "group_bottom": 16,
+  "line_first": 26, "line_step": 24, "line_bottom": 18, "step_gap": 32,
+  "option_x": 28, "tag_gap": 10, "mark_w": 20, "mark_r": 4, "mark_in": 10,
+    "group_label_y": 26, "inner_top": 40, "inner_step": 104, "inner_h": 76, "group_bottom": 16,
   "outer_gap": 70, "outer_h": 76, "outer_step": 92, "outer_cut": 40, "outer_link_x0": 80, "outer_link_x1": 320,
   "name_y": 24, "note_y": 44, "internal_y": 64,
   "inner_link_x": 300, "link_label_dx": 10, "bottom": 4,
@@ -27,7 +26,7 @@
 {%- endmacro %}
 
 {% macro marker(id, cls) -%}
-<defs><marker id="{{ id }}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="{{ cls }}" d="M0 0L10 5L0 10z"/></marker></defs>
+<defs><marker id="{{ id }}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="{{ cls }}" d="M0 0L10 5L0 10z"/></marker></defs>
 {%- endmacro %}
 
 {# 段の行の数。決める画面の段は、見出し ・ 選択肢 ・ 返す 1 行の数 #}
@@ -35,46 +34,45 @@
 {{ (screen.options | length + 2) if s.look == looks[2] else s.lines | length }}
 {%- endmacro %}
 
-{# 振る舞いの流れ。段ごとに、誰（上の小さな文字）と、端末 ・ 枠 ・ 決める画面の箱を上から積む。
+{# 振る舞いの流れ。段ごとに、端末 ・ 枠 ・ 決める画面の箱を上から積み、箱の 1 行目に誰を書く。強調は、最初の「変わった」段だけ。
+   決める画面の段は操作できない見本の絵で、選択肢と返す 1 行だけを書く（ボタンは描かない）。
    looks は見た目の列挙（端末 ・ 枠 ・ 決める画面）、ases は文の出し方の列挙（文 ・ 見出し ・ 選択肢 ・ 推奨の選択肢 ・ 返す 1 行）、
    changed は状態「変わった」、rec は推奨の語、rows は前と後で同じ段の行の数の大きい方（左右の箱の高さをそろえる）、
-   screen は決める画面の段に描く、このページの事項（見出し ・ 選択肢 ・ 返す 1 行 ・ 写すボタンの語 button） #}
+   screen は決める画面の段に描く、このページの事項（見出し ・ 選択肢 ・ 返す 1 行 ・ 見本と示す語 sample） #}
 {% macro flow(f, key, label, looks, ases, changed, rec, rows, screen) -%}
-{%- set ns = namespace(top=0, parts=[]) %}
+{#- 箱の 1 行目は誰（who）。中身はその下に積む。矢印は、前の箱の下の辺から次の箱の上の辺まで #}
+{%- set ns = namespace(top=0, parts=[], links=[], hot=none) %}
+{%- for s in f.steps %}{% if ns.hot is none and s.state == changed %}{% set ns.hot = loop.index0 %}{% endif %}{% endfor %}
 {%- for s in f.steps %}
-{%- set own = rows_of(s, looks, screen) | int %}{% set n = [own, rows[loop.index0] or 0] | max %}{% set H = [G.box_min, G.line_first + G.line_step * (n - 1) + G.line_bottom, G.line_first + G.line_step * (own - 1) + G.line_bottom + (G.answer_extra if s.look == looks[2] else 0)] | max %}
-{%- if not loop.first %}{% set ns.top = ns.top + G.step_gap %}{% endif %}
-{%- set ns.parts = ns.parts + [(s, ns.top, H)] %}{% set ns.top = ns.top + G.box_top + H %}
+{%- set own = rows_of(s, looks, screen) | int %}{% set n = [own, rows[loop.index0] or 0] | max %}{% set H = G.line_first + G.line_step * n + G.line_bottom %}
+{%- if not loop.first %}{% set ns.top = ns.top + G.step_gap %}{% if s.continues %}{% set ns.links = ns.links + [key ~ "-s" ~ (loop.index0 - 1) ~ ">" ~ key ~ "-s" ~ loop.index0] %}{% endif %}{% endif %}
+{%- set ns.parts = ns.parts + [(s, ns.top, H)] %}{% set ns.top = ns.top + H %}
 {%- endfor %}
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {{ G.width }} {{ ns.top + G.bottom }}" role="img" aria-label="{{ label }}">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {{ G.width }} {{ ns.top + G.bottom }}" role="img" aria-label="{{ label }}" data-links="{{ ns.links | join(' ') }}">
 {{ marker("m-" ~ key, "mk") }}
-{%- for s, top, H in ns.parts %}
-{%- set y = top + G.box_top %}{% set term = s.look == looks[0] %}{% set hot = s.state == changed %}
-{%- if not loop.first and s.continues %}
-<path class="ln" d="M{{ G.width // 2 }} {{ top - G.step_gap + G.arrow_from }}V{{ top - G.step_gap + G.arrow_to }}" marker-end="url(#m-{{ key }})"/>{% endif %}
-<text class="mu" x="0" y="{{ top + G.label_y }}">{{ s.who }}</text>
-<rect class="{{ ('tm' ~ (' tmh' if hot else '')) if term else ('hi' if hot else 'bx') }}" x="0" y="{{ y }}" width="{{ G.width }}" height="{{ H }}" rx="{{ G.radius }}"/>{% if hot %}{{ mark(G.width, y) }}{% endif %}
+{%- for s, y, H in ns.parts %}
+{%- set term = s.look == looks[0] %}{% set hot = loop.index0 == ns.hot %}
+{%- if not loop.first and s.continues %}{% set prev = ns.parts[loop.index0 - 1] %}
+<path class="ln" data-from="{{ key }}-s{{ loop.index0 - 1 }}" data-to="{{ key }}-s{{ loop.index0 }}" d="M{{ G.width // 2 }} {{ prev[1] + prev[2] }}V{{ y }}" marker-end="url(#m-{{ key }})"/>{% endif %}
+<rect id="{{ key }}-s{{ loop.index0 }}" class="{{ ('tm' ~ (' tmh' if hot else '')) if term else ('hi' if hot else 'bx') }}" x="0" y="{{ y }}" width="{{ G.width }}" height="{{ H }}" rx="{{ G.radius }}"/>{% if hot %}{{ mark(G.width, y) }}{% endif %}
+<text class="{{ 'tmx' if term else 'mu' }} sm" x="{{ G.pad }}" y="{{ y + G.line_first }}"{{ fit(s.who, G.width - 2 * G.pad - G.mark_w - (width(screen.sample) | int + G.tag_gap if s.look == looks[2] else 0)) }}>{{ s.who }}</text>{% if s.look == looks[2] %}<text class="mu sm" x="{{ G.width - G.pad - (G.mark_w if hot else 0) }}" y="{{ y + G.line_first }}" text-anchor="end">{{ screen.sample }}</text>{% endif %}
+{%- set base = y + G.line_first + G.line_step %}
 {%- if s.look == looks[2] %}
-{%- set ly = y + G.line_first %}
-<text class="tx b" x="{{ G.pad }}" y="{{ ly }}"{{ fit(screen.heading, G.width - 2 * G.pad - G.mark_w) }}>{{ screen.heading }}</text>
-{%- for key_, text_, pick_ in screen.options %}{% set oy = ly + G.line_step * loop.index %}
-<circle class="fd" cx="{{ G.radio_x }}" cy="{{ oy - 5 }}" r="{{ G.radio_r }}"/>{% if pick_ %}<circle class="am" cx="{{ G.radio_x }}" cy="{{ oy - 5 }}" r="{{ G.radio_dot }}"/>{% endif %}
+<text class="tx b" x="{{ G.pad }}" y="{{ base }}"{{ fit(screen.heading, G.width - 2 * G.pad) }}>{{ screen.heading }}</text>
+{%- for key_, text_, pick_ in screen.options %}{% set oy = base + G.line_step * loop.index %}
 {%- set opt = key_ ~ " " ~ text_ %}{% set room = G.width - G.option_x - G.pad - ((width(rec) | int + G.tag_gap) if pick_ else 0) %}
 <text class="tx" x="{{ G.option_x }}" y="{{ oy }}"{{ fit(opt, room) }}>{{ opt }}</text>{% if pick_ %}<text class="am sm" x="{{ G.option_x + [width(opt) | int, room] | min + G.tag_gap }}" y="{{ oy }}">{{ rec }}</text>{% endif %}
 {%- endfor %}
-{%- set ay = ly + G.line_step * (screen.options | length + 1) + G.answer_extra %}
-<path class="fd" d="M{{ G.pad }} {{ ay - G.line_step + 4 }}H{{ G.width - G.pad }}"/>
-<text class="tx mono b" x="{{ G.pad }}" y="{{ ay }}">{{ screen.answer }}</text>
-<rect class="fd" x="{{ G.width - G.pad - G.button_w }}" y="{{ ay - G.button_up }}" width="{{ G.button_w }}" height="{{ G.button_h }}" rx="{{ G.radius }}"/><text class="tx sm" x="{{ G.width - G.pad - G.button_w // 2 }}" y="{{ ay }}" text-anchor="middle">{{ screen.button }}</text>
+<text class="tx mono" x="{{ G.pad }}" y="{{ base + G.line_step * (screen.options | length + 1) }}">{{ ases[4] }}：{{ screen.answer }}</text>
 {%- else %}
 {%- for l in s.lines %}
-{%- set ly = (y + H // 2 + 5) if s.lines | length == 1 else (y + G.line_first + G.line_step * loop.index0 + (G.answer_extra if l.as == ases[4] else 0)) %}
+{%- set ly = base + G.line_step * loop.index0 %}
 {%- if term %}
-<text class="tmx mono sm" x="{{ G.pad }}" y="{{ ly }}"{{ fit(l.text, G.width - 2 * G.pad - (G.mark_w if hot else 0)) }}>{{ l.text }}</text>
-{%- elif l.as == ases[2] or l.as == ases[3] %}
-<circle class="fd" cx="{{ G.radio_x }}" cy="{{ ly - 5 }}" r="{{ G.radio_r }}"/>{% if l.as == ases[3] %}<circle class="am" cx="{{ G.radio_x }}" cy="{{ ly - 5 }}" r="{{ G.radio_dot }}"/>{% endif %}{% set room = G.width - G.option_x - G.pad - ((width(rec) | int + G.tag_gap) if l.as == ases[3] else 0) %}<text class="tx" x="{{ G.option_x }}" y="{{ ly }}"{{ fit(l.text, room) }}>{{ l.text }}</text>{% if l.as == ases[3] %}<text class="am sm" x="{{ G.option_x + [width(l.text) | int, room] | min + G.tag_gap }}" y="{{ ly }}">{{ rec }}</text>{% endif %}
+<text class="tmx mono sm" x="{{ G.pad }}" y="{{ ly }}"{{ fit(l.text, G.width - 2 * G.pad) }}>{{ l.text }}</text>
+{%- elif l.as == ases[2] or l.as == ases[3] %}{% set room = G.width - G.option_x - G.pad - ((width(rec) | int + G.tag_gap) if l.as == ases[3] else 0) %}
+<text class="tx" x="{{ G.option_x }}" y="{{ ly }}"{{ fit(l.text, room) }}>{{ l.text }}</text>{% if l.as == ases[3] %}<text class="am sm" x="{{ G.option_x + [width(l.text) | int, room] | min + G.tag_gap }}" y="{{ ly }}">{{ rec }}</text>{% endif %}
 {%- else %}
-<text class="{{ 'tx' if hot else 'mu' }}{{ ' b' if l.as == ases[1] else '' }}{{ ' mono b' if l.as == ases[4] else '' }}" x="{{ G.pad }}" y="{{ ly }}"{{ fit(l.text, G.width - 2 * G.pad - G.mark_w) }}>{{ l.text }}</text>
+<text class="{{ 'tx' if hot else 'mu' }}{{ ' b' if l.as == ases[1] else '' }}{{ ' mono b' if l.as == ases[4] else '' }}" x="{{ G.pad }}" y="{{ ly }}"{{ fit(l.text, G.width - 2 * G.pad) }}>{{ l.text }}</text>
 {%- endif %}
 {%- endfor %}
 {%- endif %}
@@ -83,9 +81,9 @@
 {%- endmacro %}
 
 {# 箱の 3 行（名前 ・ 説明 ・ 内部の名前）。無い箱は、破線の空の箱に状態の語だけを書く #}
-{% macro box(b, x, y, w, h, states) -%}
-{%- set absent = b.state == states[2] %}{% set hot = b.state == states[1] %}
-<rect class="{{ 'dash' if absent else ('hi' if hot else 'bx') }}" x="{{ x }}" y="{{ y }}" width="{{ w }}" height="{{ h }}" rx="{{ G.radius }}"/>
+{% macro box(b, id, x, y, w, h, states, hot) -%}
+{%- set absent = b.state == states[2] %}
+<rect id="{{ id }}" class="{{ 'dash' if absent else ('hi' if hot else 'bx') }}" x="{{ x }}" y="{{ y }}" width="{{ w }}" height="{{ h }}" rx="{{ G.radius }}"/>
 {%- if absent %}
 <text class="mu sm" x="{{ x + w // 2 }}" y="{{ y + h // 2 + 5 }}" text-anchor="middle">{{ b.state }}</text>
 {%- else %}{% if hot %}{{ mark(x + w, y) }}{% endif %}
@@ -95,35 +93,39 @@
 {%- endif %}
 {%- endmacro %}
 
-{# 構成の図。囲み（i0〜i2 を上から積む）と、囲みの下に o0 ・ o1 を上から積み、つながりを矢印で結ぶ。
+{# 構成の図。囲み（i0〜i2 を上から積む）と、囲みの下に o0 ・ o1 を上から積み、つながりを、元の箱の辺から先の箱の辺までの矢印で結ぶ。
+   強調は、i0 → o1 の順で最初の「変わった」箱だけ。
    o0 は右を空けて細くし、o1 とのつながりはその右を通す。states は状態の列挙（変わらない ・ 変わった ・ 無い） #}
 {% macro diagram(d, key, label, states) -%}
 {%- set inner = ["i0", "i1", "i2"] | select("in", d.boxes) | list %}{% set outer = ["o0", "o1"] | select("in", d.boxes) | list %}
 {%- set gh = G.inner_top + G.inner_step * (inner | length) - (G.inner_step - G.inner_h) + G.group_bottom %}
 {%- set oy = gh + G.outer_gap %}
 {%- set oys = {"o0": oy, "o1": oy + (G.outer_step if "o0" in d.boxes else 0)} %}
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {{ G.width }} {{ ((oys[outer[-1]] + G.outer_h) if outer else gh) + G.bottom }}" role="img" aria-label="{{ label }}">
-{{ marker("m-" ~ key, "mk") }}{{ marker("h-" ~ key, "mkh") }}
+{% set ns = namespace(hot=none) %}{% for k in inner + outer %}{% if ns.hot is none and d.boxes[k].state == states[1] %}{% set ns.hot = k %}{% endif %}{% endfor %}
+{%- set ys = {} %}{% for k in inner %}{% set _ = ys.update({k: G.inner_top + G.inner_step * loop.index0}) %}{% endfor %}
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {{ G.width }} {{ ((oys[outer[-1]] + G.outer_h) if outer else gh) + G.bottom }}" role="img" aria-label="{{ label }}" data-links="{% for l in d.links or [] %}{{ key }}-{{ l['from'] }}>{{ key }}-{{ l.to }} {% endfor %}">
+{{ marker("m-" ~ key, "mk") }}
 {%- if d.group %}
 <rect class="fd" x="0" y="0" width="{{ G.width }}" height="{{ gh }}" rx="{{ G.group_radius }}"/><text class="mu" x="{{ G.pad }}" y="{{ G.group_label_y }}">{{ d.group }}</text>{% endif %}
-{%- for k in inner %}{{ box(d.boxes[k], G.pad, G.inner_top + G.inner_step * loop.index0, G.width - 2 * G.pad, G.inner_h, states) }}{% endfor %}
-{%- for k in outer %}{{ box(d.boxes[k], 0, oys[k], G.width - (G.outer_cut if k == "o0" and "o1" in d.boxes else 0), G.outer_h, states) }}{% endfor %}
+{%- for k in inner %}{{ box(d.boxes[k], key ~ "-" ~ k, G.pad, ys[k], G.width - 2 * G.pad, G.inner_h, states, k == ns.hot) }}{% endfor %}
+{%- for k in outer %}{{ box(d.boxes[k], key ~ "-" ~ k, 0, oys[k], G.width - (G.outer_cut if k == "o0" and "o1" in d.boxes else 0), G.outer_h, states, k == ns.hot) }}{% endfor %}
 {%- set ib = G.inner_top + G.inner_step * (inner | length - 1) + G.inner_h %}
 {%- for l in d.links or [] %}
-{%- set hot = l.state == states[1] %}{% set cls = "lnh" if hot else "ln" %}{% set mk = ("h-" if hot else "m-") ~ key %}
+{%- set cls = "ln" %}{% set mk = "m-" ~ key %}
 {%- set a = l["from"] %}{% set b = l.to %}
 {%- if a[0] == "o" and b[0] == "o" %}
-<path class="{{ cls }}" d="M{{ G.outer_link_x0 }} {{ oys['o0'] + G.outer_h if a == 'o0' else oys['o1'] }}V{{ oys['o1'] - 2 if a == 'o0' else oys['o0'] + G.outer_h + 2 }}" marker-end="url(#{{ mk }})"/>
+<path class="{{ cls }}" data-from="{{ key }}-{{ a }}" data-to="{{ key }}-{{ b }}" d="M{{ G.outer_link_x0 }} {{ oys['o0'] + G.outer_h if a == 'o0' else oys['o1'] }}V{{ oys['o1'] if a == 'o0' else oys['o0'] + G.outer_h }}" marker-end="url(#{{ mk }})"/>
 {%- else %}
 {%- if a[0] == "i" and b[0] == "i" %}
-{%- set ya = G.inner_top + G.inner_step * inner.index(a) %}{% set yb = G.inner_top + G.inner_step * inner.index(b) %}{% set x = G.inner_link_x %}
-{%- set y1 = ya + G.inner_h if ya < yb else ya %}{% set y2 = yb - 2 if ya < yb else yb + G.inner_h + 2 %}
+{%- set ya = ys[a] %}{% set yb = ys[b] %}{% set x = G.inner_link_x %}
+{%- set y1 = ya + G.inner_h if ya < yb else ya %}{% set y2 = yb if ya < yb else yb + G.inner_h %}
 {%- else %}
 {%- set o = a if a[0] == "o" else b %}{% set x = G.outer_link_x0 if o == "o0" else G.outer_link_x1 %}
-{%- set y1 = oys[o] - 2 if a[0] == "o" else ib + 2 %}{% set y2 = ib + 4 if a[0] == "o" else oys[o] - 4 %}
+{%- set i = b if a[0] == "o" else a %}
+{%- set y1 = oys[o] if a[0] == "o" else ys[i] + G.inner_h %}{% set y2 = ys[i] + G.inner_h if a[0] == "o" else oys[o] %}
 {%- endif %}
-<path class="{{ cls }}" d="M{{ x }} {{ y1 }}V{{ y2 }}" marker-end="url(#{{ mk }})"/>
-{%- if l.label %}{% set ty = ((y1 + y2) // 2 + 5) if a[0] == "i" and b[0] == "i" else ((ib + oy) // 2 + 5) %}{% set left = (a[0] == "i" and b[0] == "i") or x + G.link_label_dx + width(l.label) | int > G.width %}<text class="{{ 'am' if hot else 'mu' }} sm" x="{{ x - G.link_label_dx if left else x + G.link_label_dx }}" y="{{ ty }}"{% if left %} text-anchor="end"{% endif %}>{{ l.label }}</text>{% endif %}
+<path class="{{ cls }}" data-from="{{ key }}-{{ a }}" data-to="{{ key }}-{{ b }}" d="M{{ x }} {{ y1 }}V{{ y2 }}" marker-end="url(#{{ mk }})"/>
+{%- if l.label %}{% set ty = ((y1 + y2) // 2 + 5) if a[0] == "i" and b[0] == "i" else ((ib + oy) // 2 + 5) %}{% set left = (a[0] == "i" and b[0] == "i") or x + G.link_label_dx + width(l.label) | int > G.width %}<text class="mu sm" x="{{ x - G.link_label_dx if left else x + G.link_label_dx }}" y="{{ ty }}"{% if left %} text-anchor="end"{% endif %}>{{ l.label }}</text>{% endif %}
 {%- endif %}
 {%- endfor %}
 </svg>

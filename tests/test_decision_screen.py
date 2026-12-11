@@ -111,9 +111,11 @@ class DecisionScreen(unittest.TestCase):
             self.assertIn(f"{title}</", page)
         self.assertEqual(page.count("<svg "), 4)
         self.assertEqual(page.count('class="tm"'), 1)  # 前の端末の文
-        self.assertEqual(page.count('class="hi"'), 6)  # 後の振る舞いの 3 段と、構成の 3 箱
+        self.assertEqual(page.count('class="hi"'), 2)  # 強調は 1 つの図に 1 か所（最初の「変わった」）
         self.assertEqual(page.count('class="dash"'), 2)  # 前に無い decision-screen と uv
-        self.assertEqual(page.count('class="lnh"'), 3)
+        self.assertEqual(page.count('data-from="structure-after-'), 3)  # つながりは、強調せず、元と先の箱を結ぶ矢印で描く
+        self.assertNotIn('class="lnh"', page)
+        self.assertNotIn('<button', page.split('<main')[1].split('<section class="r"><h2>')[2])  # 縮めた決める画面は、ボタンの無い見本の絵
         self.assertIn('<span class="kind warn">負担</span>', page)
         # 変わった所ごとに、説明の直下にその差分（前 | 後）と意味の 1 行
         b1 = page.index('<span class="cid">B1</span>')
@@ -128,7 +130,7 @@ class DecisionScreen(unittest.TestCase):
         self.assertIn("plugin.json（1 か所", page)  # どの変更にも結びつかない差分
         self.assertEqual(page.count("<h3>変わった所</h3>"), 2)
         self.assertEqual(page.count('<p class="basis">根拠：'), 4)
-        self.assertIn("<p>コーディネーターは、決めることと推奨を端末に表で書き", page)
+        self.assertIn('<p><span class="sen">コーディネーターは、決めることと推奨を端末に表で書き', page)  # 長い説明は 1 文ずつの行
         self.assertIn('<h3 class="q">利用者に見える流れは、どう変わるか</h3>', page)
         self.assertIn('<h3 class="q">何が増え、何につながったか</h3>', page)
         self.assertNotIn("amber", page.split("</style>")[1])  # 色の名前を読み手に書かない
@@ -149,7 +151,7 @@ class DecisionScreen(unittest.TestCase):
     def test_before_and_after_boxes_have_the_same_height(self):
         run, page = self.render(REVIEW)
         import re
-        heights = re.findall(r'<rect class="(?:tm|hi)" x="0" y="28" width="340" height="(\d+)"', page)
+        heights = re.findall(r'<rect id="behavior-(?:before|after)-s0" class="(?:tm|hi)" x="0" y="0" width="340" height="(\d+)"', page)
         self.assertEqual(len(heights), 2)
         self.assertEqual(heights[0], heights[1])
 
@@ -221,11 +223,11 @@ class DecisionScreen(unittest.TestCase):
         run, page = self.render(REVIEW)
         self.assertIn("◆ の付いた太い線の箱：変わった", page)
         self.assertIn("破線の空の箱：無い", page)
-        self.assertEqual(page.count('<path class="am" d='), 6)  # 後の振る舞いの 3 段と、構成の 3 箱
+        self.assertEqual(page.count('<path class="am" d='), 2)  # 1 つの図に 1 か所
 
     def test_changed_terminal_is_outlined(self):
         doc = copy.deepcopy(REVIEW)
-        doc["review"]["behavior"]["after"]["steps"][1].update(look="端末")
+        doc["review"]["behavior"]["after"]["steps"][0].update(look="端末", lines=[{"text": "表を書く", "as": "文"}])
         run, page = self.render(doc)
         self.assertIn('class="tm tmh"', page)
 

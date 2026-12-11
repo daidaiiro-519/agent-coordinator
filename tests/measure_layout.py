@@ -7,6 +7,9 @@
   text：文字（パス ・ URL ・ 長い語）が折り返されず、入っている要素の枠の外へ出る
   overlap：同じ親の中で、文字の要素どうしが重なる
   svg_text：SVG の文字が、それを囲む箱（rect）の外へはみ出す、図の外へ出る、または描いた大きさが 13px より小さい
+  emphasis：1 つの図に、強調した箱が 2 つ以上ある
+  link：図のつながり（data-links）に矢印が無い、矢印の始点か終点が元か先の箱の辺から 1px より離れる、または矢印が文字の上を通る
+  measure：折り返す本文の 1 行が、画面の幅で入る字数（25 字か、左右の余白 16px を除いた幅に入る字数の少ない方）の 9 割に届かない
 崩れが 1 件でもあれば終了コード 1。
 """
 
@@ -19,7 +22,7 @@ WIDTHS = [320, 390, 768, 1024, 1280, 1440, 1920]
 
 PROBE = r"""
 () => {
-  const found = {overflow: [], clipped: [], text: [], overlap: [], svg_text: []};
+  const found = {overflow: [], clipped: [], text: [], overlap: [], svg_text: [], emphasis: [], link: [], measure: []};
   const hidden = (e) => { const s = getComputedStyle(e); return s.clipPath !== "none" || s.clip !== "auto" || (e.offsetWidth <= 1 && e.offsetHeight <= 1); };
   const name = (e) => e.tagName.toLowerCase() + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).join(".") : "");
   const text = (e) => (e.textContent || "").trim().slice(0, 40);
@@ -66,6 +69,17 @@ PROBE = r"""
       if (hit) found.overlap.push({a: text(list[i]), b: text(list[j])});
     }
   }
+  const vw = document.documentElement.clientWidth;
+  for (const e of document.querySelectorAll("p, li, .sen")) {
+    if (e.closest(".vh") || e.querySelector(".sen") || e.textContent.trim().length < 30) continue;
+    const s = getComputedStyle(e), fs = parseFloat(s.fontSize);
+    if (fs < 15.5) continue;  // 注記や小さい文字は本文として数えない
+    const r = document.createRange(); r.selectNodeContents(e);
+    if (new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size < 2) continue;  // 折り返していない
+    const chars = (e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) / fs;
+    const need = Math.min(25, (vw - 32) / fs) * 0.9;
+    if (chars < need) found.measure.push({el: e.tagName.toLowerCase() + "." + e.className, text: text(e), chars: Math.round(chars * 10) / 10, need: Math.round(need * 10) / 10});
+  }
   for (const svg of document.querySelectorAll("svg")) {
     const vb = svg.viewBox.baseVal;
     const rects = [...svg.querySelectorAll("rect")].map((r) => r.getBBox());
@@ -80,6 +94,30 @@ PROBE = r"""
       const cx = b.x + 2, cy = b.y + b.height / 2;
       const host = rects.filter((r) => cx >= r.x && cx <= r.x + r.width && cy >= r.y && cy <= r.y + r.height).sort((p, q) => p.width * p.height - q.width * q.height)[0];
       if (host && (b.x + b.width > host.x + host.width - 2 || b.y < host.y - 1 || b.y + b.height > host.y + host.height + 1)) found.svg_text.push({text: text(t), where: "箱の外", by: Math.round(b.x + b.width - (host.x + host.width - 2))});
+    }
+  }
+  for (const svg of document.querySelectorAll("svg")) {
+    const hot = svg.querySelectorAll("rect.hi, rect.tmh");
+    if (hot.length > 1) found.emphasis.push({svg: svg.getAttribute("aria-label"), count: hot.length});
+    const near = (pt, id) => {
+      const el = svg.querySelector("#" + CSS.escape(id)); if (!el) return false;
+      const b = el.getBBox();
+      const inside = pt.x >= b.x - 1 && pt.x <= b.x + b.width + 1 && pt.y >= b.y - 1 && pt.y <= b.y + b.height + 1;
+      return inside && Math.min(Math.abs(pt.x - b.x), Math.abs(pt.x - b.x - b.width), Math.abs(pt.y - b.y), Math.abs(pt.y - b.y - b.height)) <= 1;
+    };
+    const texts = [...svg.querySelectorAll("text")].map((t) => [t, t.getBBox()]);
+    for (const pair of (svg.getAttribute("data-links") || "").split(/\s+/).filter(Boolean)) {
+      const [a, b] = pair.split(">");
+      const path = svg.querySelector(`path[data-from="${a}"][data-to="${b}"]`);
+      if (!path) { found.link.push({link: pair, where: "矢印が無い"}); continue; }
+      const len = path.getTotalLength(), p0 = path.getPointAtLength(0), p1 = path.getPointAtLength(len);
+      if (!near(p0, a)) found.link.push({link: pair, where: "始点が元の箱の辺に無い", at: [p0.x, p0.y]});
+      if (!near(p1, b)) found.link.push({link: pair, where: "終点が先の箱の辺に無い", at: [p1.x, p1.y]});
+      for (let d = 2; d < len - 2; d += 2) {
+        const q = path.getPointAtLength(d);
+        const over = texts.find(([, r]) => q.x >= r.x && q.x <= r.x + r.width && q.y >= r.y && q.y <= r.y + r.height);
+        if (over) { found.link.push({link: pair, where: "文字の上を通る", text: text(over[0])}); break; }
+      }
     }
   }
   return found;

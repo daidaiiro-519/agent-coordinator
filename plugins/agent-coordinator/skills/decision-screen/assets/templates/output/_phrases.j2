@@ -10,3 +10,6 @@
 {% macro legend(states) %}<span><i class="lg-hi"></i>◆ の付いた太い線の箱：{{ states[1] }}</span><span><i class="lg-bx"></i>細い線の箱 ・ 薄い文字：{{ states[0] }}</span>{% if states | length > 2 %}<span><i class="lg-dash"></i>破線の空の箱：{{ states[2] }}</span>{% endif %}{% endmacro %}
 {% macro hunk_count(path, hunks, rows) %}{{ path }}（{{ hunks }} か所 ・ {{ rows }} 行）{% endmacro %}
 {% macro missing_hunk(id) %}差分 {{ id }} の行が review.hunks にありません。scripts/hunks.py --check で確かめてください{% endmacro %}
+{% macro sample() %}見本{% endmacro %}
+{#- 長い説明を 1 文ずつの行にする #}
+{% macro sentences(text) %}{% set parts = text.split("。") %}{% for s in parts if s.strip() %}<span class="sen">{{ s }}{{ "。" if not loop.last or text.endswith("。") else "" }}</span>{% endfor %}{% endmacro %}

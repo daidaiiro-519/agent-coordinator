@@ -43,11 +43,16 @@ h3.q{font-size:{{ tokens.font.heading.css }};margin:0 0 {{ tokens.space.small.cs
 .legend .lg-dash{border:{{ tokens.size.rule.css }} dashed var(--line)}
 .pair>.card+.card{margin-top:0}
 .card{background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size['card-radius'].css }};padding:{{ tokens.space.card.css }}}
+{#- スマホの幅では、面を画面の端まで広げて入れ物を 1 段にし、本文の幅を取る。面の外の物にだけ左右の余白を付ける #}
+@media (max-width: {{ tokens.size.narrow.css }}){.wrap{padding-left:0;padding-right:0}
+.wrap>:not(section):not(.card),section>:not(.card):not(.pair):not(.stack){padding-left:{{ tokens.space.medium.css }};padding-right:{{ tokens.space.medium.css }}}
+.card{border-radius:0;border-left:0;border-right:0;padding:{{ tokens.space.medium.css }}}}
+.sen{display:block}
 .card+.card{margin-top:{{ tokens.space.small.css }}}
 .card>p+*,.card>h3+p{margin-top:{{ tokens.space.small.css }}}
 .stack-gap{margin-top:{{ tokens.space.medium.css }}}
 @media (max-width: {{ tokens.size.narrow.css }}){@media (max-width: {{ tokens.size['figure-scroll'].css }}){.card .fig{overflow-x:auto}.card .fig svg{min-width:{{ tokens.size.figure.css }}}}
-.card .fig{margin-left:calc(-1 * {{ tokens.space.card.css }} + {{ tokens.space.xsmall.css }});margin-right:calc(-1 * {{ tokens.space.card.css }} + {{ tokens.space.xsmall.css }})}}
+}
 .card .fig{margin-top:{{ tokens.space.medium.css }}}
 .card h3{font-size:{{ tokens.font.body.css }};margin:0 0 {{ tokens.space.small.css }}}
 .card ul{margin:0;padding-left:1.2em}
@@ -81,9 +86,7 @@ svg .tm{fill:var(--terminal);stroke:none}
 svg .tmh{stroke:var(--accent-line);stroke-width:2}
 svg .tmx{fill:var(--on-terminal)}
 svg .ln{stroke:var(--muted);stroke-width:1.5;fill:none}
-svg .lnh{stroke:var(--accent-line);stroke-width:1.5;fill:none}
 svg .mk{fill:var(--muted)}
-svg .mkh{fill:var(--accent-line)}
 .f{margin-top:{{ tokens.space.small.css }};background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size.radius.css }}}
 .f>summary{padding:{{ tokens.space.small.css }} {{ tokens.space.medium.css }};cursor:pointer;display:flex;flex-wrap:wrap;gap:{{ tokens.space.xsmall.css }} {{ tokens.space.medium.css }};justify-content:space-between}
 .n,.fnote{color:var(--muted);font-size:{{ tokens.font.small.css }}}
@@ -159,7 +162,7 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 <h1>{{ r.title }}</h1>
 <p class="lead">{{ r.summary }}</p>
 <section class="r"><h2>{{ review_schema.intent.title }}</h2>
-<div class="card"><p>{{ r.intent.text }}</p>
+<div class="card"><p>{{ p.sentences(r.intent.text) }}</p>
 <div class="chips">{% for s in r.intent.sources %}<span>{{ s.kind }}：{{ s.ref }}</span>{% endfor %}</div></div>
 </section>
 {%- for name in ["behavior", "structure"] %}{% if r[name] %}
@@ -170,9 +173,9 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 <div class="pair">
 {%- for side in ["before", "after"] %}{% set label = ps.title ~ "：" ~ ps.properties[side].title %}
 <div class="card{% if side == "after" %} af{% endif %}"><h3>{{ ps.properties[side].title }}</h3>
-{%- if pair[side].text %}<p>{{ pair[side].text }}</p>{% endif %}
+{%- if pair[side].text %}<p>{{ p.sentences(pair[side].text) }}</p>{% endif %}
 <div class="fig">
-{%- if name == "behavior" %}{% set it = value["items"][0] %}{% set opts = [] %}{% for o in it.options %}{% set _ = opts.append((o.key, o.label, o.key == it.pick)) %}{% endfor %}{% set screen = {"heading": "D1 " ~ it.decide, "options": opts, "answer": "D1-" ~ (it.pick or "?"), "button": p.copy()} %}{% set looks = step_schema.look.enum %}{% set rows = [] %}{% for i in range([pair.before.steps | length, pair.after.steps | length] | max) %}{% set _ = rows.append([(fig.rows_of(pair.before.steps[i], looks, screen) | int) if i < pair.before.steps | length else 0, (fig.rows_of(pair.after.steps[i], looks, screen) | int) if i < pair.after.steps | length else 0] | max) %}{% endfor %}{{ fig.flow(pair[side], name ~ "-" ~ side, label, looks, line_schema.as.enum, states[1], item_schema.pick.title, rows, screen) }}{% else %}{{ fig.diagram(pair[side], name ~ "-" ~ side, label, states) }}{% endif %}</div></div>
+{%- if name == "behavior" %}{% set it = value["items"][0] %}{% set opts = [] %}{% for o in it.options %}{% set _ = opts.append((o.key, o.label, o.key == it.pick)) %}{% endfor %}{% set screen = {"heading": "D1 " ~ it.decide, "options": opts, "answer": "D1-" ~ (it.pick or "?"), "sample": p.sample()} %}{% set looks = step_schema.look.enum %}{% set rows = [] %}{% for i in range([pair.before.steps | length, pair.after.steps | length] | max) %}{% set _ = rows.append([(fig.rows_of(pair.before.steps[i], looks, screen) | int) if i < pair.before.steps | length else 0, (fig.rows_of(pair.after.steps[i], looks, screen) | int) if i < pair.after.steps | length else 0] | max) %}{% endfor %}{{ fig.flow(pair[side], name ~ "-" ~ side, label, looks, line_schema.as.enum, states[1], item_schema.pick.title, rows, screen) }}{% else %}{{ fig.diagram(pair[side], name ~ "-" ~ side, label, states) }}{% endif %}</div></div>
 {%- endfor %}
 </div>
 {%- if pair.changes %}
