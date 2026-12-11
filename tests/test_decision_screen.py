@@ -343,6 +343,9 @@ Binary files a/logo.png and b/logo.png differ
         lines = self.hunks(diff)[0][0]["lines"]
         self.assertEqual([x["block"] for x in lines], ["raw"] * 6)
         self.assertEqual(lines[4]["cells"][0], [{"text": "4", "mark": True}, {"text": ". step"}])
+        # 足しただけの表は、区切りの行を描かずに 1 つの表のまま
+        table = self.hunks("diff --git a/t.md b/t.md\n--- a/t.md\n+++ b/t.md\n@@ -0,0 +1,3 @@\n+| a | b |\n+|---|---|\n+| 1 | 2 |\n")[0][0]["lines"]
+        self.assertEqual([x["block"] for x in table], ["row", "separator", "row"])
         # コードの囲みの途中から始まるかもしれない差分は、統一差分で見せる
         mid = self.hunks("diff --git a/n.md b/n.md\n--- a/n.md\n+++ b/n.md\n@@ -1,2 +1,3 @@\n # install\n ```\n+text\n")[0][0]
         self.assertNotIn("view", mid)
@@ -359,13 +362,13 @@ Binary files a/logo.png and b/logo.png differ
         with tempfile.TemporaryDirectory() as tmp:
             doc = write(tmp, REVIEW)
             screen = pathlib.Path(tmp) / "screen.html"
-            screen.write_text('<html><head><meta charset="utf-8"><link rel="icon" href="x"><style type="text/css">/* 地 */:root{--a:1}:root[data-theme="dark"]{--a:2}html{position:fixed}body{margin:0}tbody{b:1}@import url(https://x/t.css);.q{background:url(https://x/i.png)}</style></head><body class="b"><p onclick="go()">画面 online = 1 AT&amp;T ?a=1&b=2</p><SCRIPT>alert(1)</SCRIPT><svg/onload=go()></svg><a href=" javascript:go(\'x\') ">l</a><iframe srcdoc="<script>go()</script>"></iframe></div></template><embed src="x"><svg><style/><set attributeName="href" to="javascript:go()"/><text>後</text></svg></body></html>', encoding="utf-8")
+            screen.write_text('<html><head><meta charset="utf-8"><link rel="icon" href="x"><style type="text/css">/* 地 */:root{--a:1}:root[data-theme="dark"]{--a:2}html{position:fixed}body{margin:0}tbody{b:1}@import url(https://x/t.css);.q{background:url(https://x/i.png)}</style></head><body class="b"><p onclick="go()">画面 online = 1 AT&amp;T ?a=1&b=2</p><SCRIPT>alert(1)</SCRIPT><svg/onload=go()></svg><img src="https://t/p.gif"><a href=" javascript:go(\'x\') ">l</a><iframe srcdoc="<script>go()</script>"></iframe></div></template><embed src="x"><svg><style/><set attributeName="href" to="javascript:go()"/><text>後</text></svg></body></html>', encoding="utf-8")
             hid = REVIEW["review"]["hunks"][0]["id"]
             run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), hid, str(screen)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
             shown = json.loads(doc.read_text(encoding="utf-8"))["review"]["previews"][hid]["after"]
             # スクリプト ・ on〜 の属性 ・ javascript: の URL を除き、文はそのまま。テーマは入れ物の印（:host([data-theme=…])）で読む
-            self.assertEqual(shown, {"style": ':host{--a:1}:host([data-theme="dark"]){--a:2}.page{position:fixed}.page{margin:0}tbody{b:1}.q{background:none}', "body": "<p>画面 online = 1 AT&amp;T ?a=1&amp;b=2</p><svg></svg><a>l</a><svg><text>後</text></svg>", "class": "b"})
+            self.assertEqual(shown, {"style": ':host{--a:1}:host([data-theme="dark"]){--a:2}.page{position:fixed}.page{margin:0}tbody{b:1}.q{background:none}', "body": "<p>画面 online = 1 AT&amp;T ?a=1&amp;b=2</p><svg></svg><img><a>l</a><svg><text>後</text></svg>", "class": "b"})
             run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), "h000000", str(screen)], capture_output=True, text=True)
             self.assertNotEqual(run.returncode, 0)
             self.assertIn("一覧の id を渡して", run.stderr)

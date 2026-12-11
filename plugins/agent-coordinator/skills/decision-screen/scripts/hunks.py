@@ -25,6 +25,7 @@ from html.parser import HTMLParser
 TOKEN = re.compile(r"[A-Za-z0-9_]+|\s+|.", re.S)
 INLINE = re.compile(r"`[^`]+`|\*\*[^*]+\*\*")
 LIST = re.compile(r"^(\s*)(?:[-*+]|\d+\.)\s+")
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*$|^\s*(`{3,}|~{3,})")
 HEADING = re.compile(r"^(#{1,6})\s+")
 SEPARATOR = re.compile(r"^\|?[\s:|-]+\|?$")
 HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -157,12 +158,12 @@ def parts(text, start, end, mark):
 def markdown(lines):
     """Markdown の行に、描く形（block ・ level ・ cells）を書き入れる。消した行と足した行は、並んだ順に対にして変わった語に印を付ける。
     対の無い行（足しただけ ・ 消しただけ）には語の印を付けない。描くと消える記号（見出しの # ・ 箇条の印 ・ 表の区切り ・ コードの囲み ・ 空の行）だけが
-    変わった行は、書いたままの行（raw）で見せる。差分のひと続きがコードの囲みの途中から始まるかもしれない（最初の囲みの行に言語が無い）ときは、
-    描かずに False を返す（統一差分で見せる）。"""
-    first = next((x["text"].strip() for x in lines if x["text"].lstrip().startswith("```")), None)
-    if first == "```":
+    変わった対の行は、書いたままの行（raw）で見せる。差分のひと続きがコードの囲みの途中から始まるかもしれない（最初の囲みの行に言語が無い）ときは、
+    描かずに False を返す（統一差分で見せる）。囲みの行が 1 つも無いひと続きは、囲みの外とみなす（差分だけでは、長い囲みの中かを知れない）。"""
+    first = next((x["text"].strip() for x in lines if FENCE.match(x["text"])), None)
+    if first is not None and FENCE.fullmatch(first):
         return False
-    pair = {}
+    pair, partner = {}, {}
     i = 0
     while i < len(lines):
         if lines[i]["sign"] == "-":
@@ -174,6 +175,7 @@ def markdown(lines):
                 k += 1
             for a, b in zip(range(i, j), range(j, k)):
                 pair[a], pair[b] = marks(lines[a]["text"], lines[b]["text"])
+                partner[a], partner[b] = b, a
             i = k
         else:
             i += 1
@@ -184,7 +186,7 @@ def markdown(lines):
         sides = ("-", "+") if x["sign"] == " " else (x["sign"],)
         text = x["text"]
         mark = pair.get(i)  # 対の無い行は、行の印（＋ ・ − と地）だけで示す
-        if text.lstrip().startswith("```"):
+        if FENCE.match(text):
             for side in sides:
                 fence[side] = not fence[side]
             x.update(block="fence", cells=[])
@@ -217,32 +219,16 @@ def markdown(lines):
     for i, x in enumerate(lines):
         if x["sign"] == " ":
             continue
+        if i not in partner:
+            continue  # 対の無い行は、もとの形のまま（区切り ・ 囲み ・ 空の行は描かない）
+        other = lines[partner[i]]
         shown = [p["text"] for c in x["cells"] for p in c]
-        other = pair.get(i) is not None and next((y for j, y in enumerate(lines) if j != i and pair.get(j) is not None and j in partner(i, lines, pair)), None)
-        hidden = x["block"] in ("fence", "separator", "blank") or (other and [p["text"] for c in other["cells"] for p in c] == shown and other["text"] != x["text"])
-        if hidden:
+        if x["block"] in ("fence", "separator", "blank") or other["block"] != x["block"] or x.get("level") != other.get("level") or [p["text"] for c in other["cells"] for p in c] == shown:
             raw.append(i)
     for i in raw:  # 決めてから書き換える（対の片方を先に書き換えると、もう片方の比べる相手が変わる）
         lines[i].update(block="raw", cells=[parts_raw(lines[i]["text"], pair.get(i))])
         lines[i].pop("level", None)
     return lines
-
-
-def partner(i, lines, pair):
-    """対になった行の位置を返す（消した行の並びの k 番目と、足した行の並びの k 番目）。"""
-    a = i
-    while a > 0 and lines[a - 1]["sign"] == lines[i]["sign"]:
-        a -= 1
-    k = i - a
-    if lines[i]["sign"] == "-":
-        b = i
-        while b < len(lines) and lines[b]["sign"] == "-":
-            b += 1
-        return [b + k] if b + k < len(lines) and lines[b + k]["sign"] == "+" else []
-    b = a - 1
-    while b >= 0 and lines[b]["sign"] == "-":
-        b -= 1
-    return [b + 1 + k] if b + 1 + k < a else []
 
 
 def parts_raw(text, mark):
@@ -261,6 +247,7 @@ def parts_raw(text, mark):
 URL_ATTRS = {"href", "src", "action", "formaction", "xlink:href", "data", "poster", "background"}
 DROP = {"script", "style", "iframe", "frame", "frameset", "object", "embed", "template", "noscript", "title", "textarea", "base", "meta", "link",
         "plaintext", "xmp", "noembed", "noframes", "set", "animate"}
+LOAD_ATTRS = {"src", "srcset", "poster", "background", "data", "action", "formaction"}  # 開いたときに外を読む属性。見せるだけの画面では除く
 VOID_DROP = {"base", "meta", "link", "embed", "frame"}  # 終わりのタグの無い要素。深さに数えない
 VOID = {"area", "br", "col", "hr", "img", "input", "source", "track", "wbr"}
 
@@ -277,11 +264,12 @@ class Shown(HTMLParser):
         self.in_style = False
         self.in_body = False
 
-    def attrs(self, attrs):
+    def attrs(self, tag, attrs):
         out = []
         for name, value in attrs:
             v = re.sub(r"[\x00-\x20]", "", value or "").lower()
-            if name.startswith("on") or name == "srcdoc" or (name == "style" and "url(" in v) or (name in URL_ATTRS and v.startswith(("javascript:", "data:", "vbscript:"))):
+            loads = name in LOAD_ATTRS or (name in ("href", "xlink:href") and tag != "a" and not v.startswith("#"))
+            if name.startswith("on") or name == "srcdoc" or loads or ("url(" in v and "url(#" not in v) or "image-set(" in v or "\\" in v and name == "style" or (name in URL_ATTRS and v.startswith(("javascript:", "data:", "vbscript:"))):
                 continue
             out.append(name if value is None else f'{name}="{escape(value, quote=True)}"')
         return "".join(" " + x for x in out)
@@ -293,10 +281,12 @@ class Shown(HTMLParser):
             return
         if tag in DROP:
             self.in_style = tag == "style" and not closed and not self.drop
+            if self.in_style:
+                self.style.append("")  # style の要素ごとに分けて集める
             self.drop += 0 if closed or tag in VOID_DROP else 1
             return
         if self.in_body and not self.drop:
-            self.body.append(f"<{tag}{self.attrs(attrs)}{' /' if closed else ''}>")
+            self.body.append(f"<{tag}{self.attrs(tag, attrs)}{' /' if closed else ''}>")
             if not closed and tag not in VOID:
                 self.open.append(tag)
 
@@ -318,7 +308,7 @@ class Shown(HTMLParser):
 
     def handle_data(self, data):
         if self.in_style:
-            self.style.append(data)
+            self.style[-1] += data
         elif self.in_body and not self.drop:
             self.body.append(escape(data, quote=False))
 
@@ -357,16 +347,17 @@ HOST_PROPS = re.compile(r"^\s*(--[\w-]+|color-scheme)\s*:")
 def restyle(css):
     """見た目の規則のうち、セレクタ（{ の前）を書き直す。@media などの中にも入る。
     入れ物（:host）には、見た目の値（--〜）と color-scheme だけを当て、ほかの宣言は中身を包む .page に移す（入れ物の位置や大きさを変えさせない）。
-    外の資源を読む @import と、外を指す url() は除く。"""
-    css = re.sub(r"@import[^;]*;", "", css)
-    css = re.sub(r"url\(\s*['\"]?\s*(?:[a-z][a-z0-9+.-]*:|//)[^)]*\)", "none", css, flags=re.I)
+    外の資源を読む @import ・ url() ・ image-set() は、逃がした文字（\72 など）を戻してから除く。"""
+    css = re.sub(r"\\([0-9a-fA-F]{1,6})\s?", lambda m: chr(int(m.group(1), 16)) if int(m.group(1), 16) < 0x110000 else "", css)
+    css = re.sub(r"@import[^;{}]*(;|$)", "", css, flags=re.I)
+    css = re.sub(r"(?:url|image-set)\((?:[^()]|\([^()]*\))*\)", "none", css, flags=re.I)
 
     def one(m):
         prelude, decls = m.group(1), m.group(2)
         if prelude.lstrip().startswith("@"):
             return m.group(0)
         sels = [selector(x) for x in prelude.split(",")]
-        host = [s for s in sels if re.fullmatch(r":host(\(.*\))?", s)]
+        host = [s for s in sels if re.fullmatch(r":host(\((?:[^()]|\([^()]*(?:\([^()]*\))?[^()]*\))*\))?", s)]
         rest = [s for s in sels if s not in host]
         keep = [d for d in decls.split(";") if HOST_PROPS.match(d)]
         move = [d for d in decls.split(";") if d.strip() and not HOST_PROPS.match(d)]
@@ -385,8 +376,8 @@ def page_parts(html):
     p = Shown()
     p.feed(html if re.search(r"<body\b", html, re.I) else f"<body>{html}</body>")
     body = p.finish()
-    css = re.sub(r"/\*.*?\*/", "", "\n".join(p.style), flags=re.S).replace("</", "<\\/")  # 注釈を除き、style を閉じる並びを崩す
-    return {"style": restyle(css), "body": body, **({"class": " ".join(p.classes)} if p.classes else {})}
+    css = "\n".join(restyle(re.sub(r"/\*.*?\*/", "", s, flags=re.S)) for s in p.style).replace("</", "<\\/")  # 注釈を除き、style ごとに書き直し、style を閉じる並びを崩す
+    return {"style": css, "body": body, **({"class": " ".join(p.classes)} if p.classes else {})}
 
 
 def violation(location, reason, path):
