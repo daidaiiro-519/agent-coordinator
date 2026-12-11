@@ -5,8 +5,8 @@
   変わった所（changes）の diffs には、この id と、見せる行の範囲（一覧の行の数の中で、1 から数える）を書く。
   id は、ファイルと最初の変わった行から作るので、PR にコミットが増えて実行し直しても、同じ所は同じ id になる。
   Markdown のファイル（.md）は、行ごとに描く形（見出し ・ 表の行 ・ 箇条 ・ 段落 ・ コード）と、消した行と足した行の対で変わった語の印を書き入れる。
-  変わった行のひと続き（消した行と足した行が続く所）に、差分の中で 1 から数えた範囲の番号（range）を付ける。
-  変わった所（changes）の diffs の notes に、範囲の番号ごとの理由 ・ 意図 ・ 根拠を書く。
+  変わった行のひと続き（消した行と足した行が続く所）に、範囲の id（range）を付ける。
+  変わった所（changes）の diffs の notes に、範囲の id ごとの理由 ・ 意図 ・ 根拠を書く。
 確かめる：python3 hunks.py --check <承認の画面の JSON>
   差分の id と行の範囲 ・ 信じてよいかの対象 ・ 変わった所の id の重なり ・ その他の変更の理由を確かめ、
   shape と同じ形（ok ・ violations）で返す。違反があれば終了コード 1。描く前に実行する。
@@ -94,11 +94,14 @@ def parse(text):
             seen[base] = seen.get(base, 0) + 1
             hid = base if seen[base] == 1 else f"{base}-{seen[base]}"
             hunk = {"id": hid, "path": f["path"], **h}
-            k, prev = 0, " "
-            for x in hunk["lines"]:  # 変わった行のひと続きごとに、範囲の番号を付ける
+            prev, rid, taken = " ", None, {}
+            for x in hunk["lines"]:  # 変わった行のひと続きごとに、範囲の id を付ける（ファイルと最初の変わった行から作るので、コミットが増えても同じ所は同じ id）
                 if x["sign"] != " ":
-                    k += prev == " "
-                    x["range"] = k
+                    if prev == " ":
+                        base = "r" + hashlib.sha1(f'{f["path"]}\n{x["text"]}'.encode("utf-8")).hexdigest()[:6]
+                        taken[base] = taken.get(base, 0) + 1
+                        rid = base if taken[base] == 1 else f"{base}-{taken[base]}"
+                    x["range"] = rid
                 prev = x["sign"]
             if f["path"].endswith(".md"):
                 if markdown(hunk["lines"]) is not False:
@@ -273,7 +276,8 @@ def check(doc, path):
                     found.append(violation(f"{at}/diffs/{j}/lines", f"行の範囲 {span} が、差分 {h['id']} の行（1〜{len(h['lines'])}）に収まっていない", path))
                     continue
                 shown = h["lines"][span[0] - 1:span[1]] if span else h["lines"]
-                ranges = {x["range"] for x in shown if "range" in x}
+                hidden = ("blank", "separator", "fence") if h.get("view") == "markdown" else ()
+                ranges = {x["range"] for x in shown if "range" in x and x.get("block") not in hidden}  # 画面に出る範囲だけ
                 seen = set()
                 for k, note in enumerate(d.get("notes", [])):
                     if note.get("range") not in ranges:
@@ -320,7 +324,7 @@ def main():
     for h in hunks:
         first = next((x for x in h["lines"] if x["sign"] != " "), None) or {"n": 0, "text": h.get("note", "")}
         print(f'{h["id"]}\t{h["path"]}:{first["n"]}\t{len(h["lines"])} 行\t{first["text"].strip()[:60]}')
-        for k in sorted({x["range"] for x in h["lines"] if "range" in x}):
+        for k in dict.fromkeys(x["range"] for x in h["lines"] if "range" in x):
             rows = [i + 1 for i, x in enumerate(h["lines"]) if x.get("range") == k]
             text = next(x["text"] for x in h["lines"] if x.get("range") == k and x["sign"] == "+") if any(x.get("range") == k and x["sign"] == "+" for x in h["lines"]) else next(x["text"] for x in h["lines"] if x.get("range") == k)
             print(f'  範囲 {k}\t行 {rows[0]}〜{rows[-1]}\t{text.strip()[:60]}')

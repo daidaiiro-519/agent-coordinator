@@ -117,7 +117,7 @@
        ],
        "notes": [
         {
-         "range": 2,
+         "range": "r8432a6",
          "reason": "コーディネーターが書くファイルに決める画面を足さないと、画面の HTML を書くことが決まりに反するため",
          "intent": "利用者は、決めることを端末の表でなく、推奨の付いた画面で見て選べる",
          "sources": [
@@ -137,7 +137,7 @@
        ],
        "notes": [
         {
-         "range": 1,
+         "range": "rf92757",
          "reason": "事項を欄の決まった JSON に書けば、描く前に欠けや誤りを機械で止められるため",
          "intent": "利用者に届く画面に、推奨と出所の欠けた事項が出ない",
          "sources": [
@@ -167,7 +167,7 @@
        ],
        "notes": [
         {
-         "range": 1,
+         "range": "r6c417c",
          "reason": "検査が通っただけで、人の承認が要る PR がマージされていたため",
          "intent": "利用者が D1-A を返すまで、承認が要る PR はマージされない",
          "sources": [
@@ -270,7 +270,7 @@
        ],
        "notes": [
         {
-         "range": 2,
+         "range": "r8432a6",
          "reason": "聞く場面で毎回同じ画面を描くには、描き方を 1 つの Skill にまとめて呼ぶ必要があるため",
          "intent": "どの聞く場面でも、同じ形の画面で決められる",
          "sources": [
@@ -296,7 +296,7 @@
        ],
        "notes": [
         {
-         "range": 1,
+         "range": "r4622c1",
          "reason": "無い箱へのつながりは、描くと矢印が宙に浮き、図が読めなくなるため",
          "intent": "利用者が見る図に、どこにもつながらない矢印が出ない",
          "sources": [
@@ -316,7 +316,7 @@
        ],
        "notes": [
         {
-         "range": 1,
+         "range": "r5efdd7",
          "reason": "差分を手で写すと、写し間違いや写し漏れが起きるため",
          "intent": "利用者が見る差分は、PR の差分そのものになる",
          "sources": [
@@ -336,7 +336,7 @@
        ],
        "notes": [
         {
-         "range": 1,
+         "range": "r28bde5",
          "reason": "画面の見た目を、事項の中身と分けて 1 か所で直せるようにするため",
          "intent": "利用者は、どの事項でも同じ見た目の画面で決められる",
          "sources": [
@@ -358,7 +358,7 @@
        "hunk": "hd70c70",
        "notes": [
         {
-         "range": 1,
+         "range": "rd70c70",
          "reason": "写した部品が Builder のものと同じかを、後から機械で確かめるため",
          "intent": "描く部品が知らないうちに変わって、画面が崩れることがない",
          "sources": [
@@ -378,7 +378,7 @@
        ],
        "notes": [
         {
-         "range": 1,
+         "range": "ra0ca3f",
          "reason": "描く前の確かめと描画に、この 2 つの部品が要るため",
          "intent": "利用者の手元で、uv があれば画面を描ける",
          "sources": [
@@ -462,7 +462,7 @@
       "sign": "-",
       "n": 57,
       "text": "| 5 | 確かめて取り込む | 止まった知らせか返信が来たら、`thread.py list` でそのスレッドを見る。`working` なら（背景のコマンドを待っている）、`notify_when_idle` を張り直して待つ。ほかの状態なら、PR があれば `gh pr view <URL>` の説明文を、無ければ報告のファイルを読み、完了条件を満たすか確かめる。上げならスレッドに答える。満たさなければ、足りない点をスレッドに頼む。満たし、自動レビューの指摘が無いか直してあり、`gh pr checks <URL>` が通っていれば、`gh pr merge <URL> --squash --delete-branch` でマージし、起動したリポジトリで `git pull --ff-only` をしてから、URL を添えてユーザーに答え、手順 6 へ進む。自動レビューが無いときは、URL を添えてユーザーにマージを頼む。マージか pull が失敗したら、直さずに理由をユーザーに伝える |",
-      "range": 1,
+      "range": "r6c417c",
       "block": "row",
       "cells": [
        [
@@ -543,7 +543,7 @@
       "sign": "+",
       "n": 57,
       "text": "| 5 | 確かめて取り込む | 止まった知らせか返信が来たら、`thread.py list` でそのスレッドを見る。`working` なら（背景のコマンドを待っている）、`notify_when_idle` を張り直して待つ。ほかの状態なら、PR があれば `gh pr view <URL>` の説明文を、無ければ報告のファイルを読み、完了条件を満たすか確かめる。上げならスレッドに答える。満たさなければ、足りない点をスレッドに頼む。満たし、自動レビューの指摘が無いか直してあり、`gh pr checks <URL>` が通っていれば`gh pr merge <URL> --squash --delete-branch`（説明の「人の承認が要るか」が「要る」なら、「決める画面」のマージ）でマージし、起動したリポジトリで `git pull --ff-only` をしてから、URL を添えてユーザーに答え、手順 6 へ進む。自動レビューが無いときは、URL を添えてユーザーにマージを頼む。マージか pull が失敗したら、直さずに理由をユーザーに伝える |",
-      "range": 1,
+      "range": "r6c417c",
       "block": "row",
       "cells": [
        [
@@ -691,7 +691,7 @@
       "sign": "-",
       "n": 62,
       "text": "コーディネーターが書くのは `CLAUDE.local.md` だけです。手順 5 のマージと pull は、ファイルを書く作業ではなく、レビューの通った結果を取り込む操作として行います。ほかの git の操作（コミット・push・ブランチを作る）はしません。ほかのファイルを書かないことは、機械が止めないので、コーディネーターが守る規則です（`NotebookEdit` だけは機械が使えなくしています）。",
-      "range": 2,
+      "range": "r8432a6",
       "block": "text",
       "cells": [
        [
@@ -719,7 +719,7 @@
       "sign": "+",
       "n": 62,
       "text": "コーディネーターが書くのは `CLAUDE.local.md` と、決める画面のファイルだけです。手順 5 のマージと pull は、ファイルを書く作業ではなく、レビューの通った結果を取り込む操作として行います。ほかの git の操作（コミット・push・ブランチを作る）はしません。ほかのファイルを書かないことは、機械が止めないので、コーディネーターが守る規則です（`NotebookEdit` だけは機械が使えなくしています）。",
-      "range": 2,
+      "range": "r8432a6",
       "block": "text",
       "cells": [
        [
@@ -754,7 +754,7 @@
       "sign": "+",
       "n": 63,
       "text": "",
-      "range": 2,
+      "range": "r8432a6",
       "block": "blank",
       "cells": []
      },
@@ -762,7 +762,7 @@
       "sign": "+",
       "n": 64,
       "text": "## 決める画面",
-      "range": 2,
+      "range": "r8432a6",
       "block": "heading",
       "level": 2,
       "cells": [
@@ -777,7 +777,7 @@
       "sign": "+",
       "n": 65,
       "text": "",
-      "range": 2,
+      "range": "r8432a6",
       "block": "blank",
       "cells": []
      },
@@ -785,7 +785,7 @@
       "sign": "+",
       "n": 66,
       "text": "coordinator-rules の「ユーザーに上げること」で聞くときと、スレッドの PR の説明の「人の承認が要るか」が「要る」のときは、Skill「agent-coordinator:decision-screen」を呼び、その手順で決める画面を描いて開き、返った 1 行で進めます（承認の画面でのマージも、その手順で行います）。",
-      "range": 2,
+      "range": "r8432a6",
       "block": "text",
       "cells": [
        [
@@ -813,7 +813,7 @@
       "sign": "+",
       "n": 4,
       "text": "compatibility: \"python3 と uv を使う。出力を確かめて描く scripts は jsonschema（4.24 以上）と jinja2 を使い、uv run で動く\"",
-      "range": 1,
+      "range": "ra0ca3f",
       "block": "text",
       "cells": [
        [
@@ -834,79 +834,79 @@
       "sign": "+",
       "n": 9,
       "text": "<!doctype html>",
-      "range": 1
+      "range": "r28bde5"
      },
      {
       "sign": "+",
       "n": 10,
       "text": "<html lang=\"ja\">",
-      "range": 1
+      "range": "r28bde5"
      },
      {
       "sign": "+",
       "n": 11,
       "text": "<head>",
-      "range": 1
+      "range": "r28bde5"
      },
      {
       "sign": "+",
       "n": 12,
       "text": "<meta charset=\"utf-8\">",
-      "range": 1
+      "range": "r28bde5"
      },
      {
       "sign": "+",
       "n": 13,
       "text": "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
-      "range": 1
+      "range": "r28bde5"
      },
      {
       "sign": "+",
       "n": 14,
       "text": "<title>{{ r.title if r else schema.title }}</title>",
-      "range": 1
+      "range": "r28bde5"
      },
      {
       "sign": "+",
       "n": 15,
       "text": "<style>",
-      "range": 1
+      "range": "r28bde5"
      },
      {
       "sign": "+",
       "n": 16,
       "text": ":root{color-scheme:light;--bg:{{ c.light.bg.css }};--surface:{{ c.light.surface.css }};--ink:{{ c.light.ink.css }};--muted:{{ c.light.muted.css }};--line:{{ c.light.line.css }};--accent:{{ c.light.accent.css }};--accent-soft:{{ c.light['accent-soft'].css }};--warn:{{ c.light.warn.css }};--accent-line:{{ c.light['accent-line'].css }};--terminal:{{ c.light.terminal.css }};--on-terminal:{{ c.light['on-terminal'].css }};--del-soft:{{ c.light['del-soft'].css }}}",
-      "range": 1
+      "range": "r28bde5"
      },
      {
       "sign": "+",
       "n": 17,
       "text": "@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:{{ c.dark.bg.css }};--surface:{{ c.dark.surface.css }};--ink:{{ c.dark.ink.css }};--muted:{{ c.dark.muted.css }};--line:{{ c.dark.line.css }};--accent:{{ c.dark.accent.css }};--accent-soft:{{ c.dark['accent-soft'].css }};--warn:{{ c.dark.warn.css }};--accent-line:{{ c.dark['accent-line'].css }};--terminal:{{ c.dark.terminal.css }};--on-terminal:{{ c.dark['on-terminal'].css }};--del-soft:{{ c.dark['del-soft'].css }}}}",
-      "range": 1
+      "range": "r28bde5"
      },
      {
       "sign": "+",
       "n": 18,
       "text": ":root[data-theme=\"dark\"]{color-scheme:dark;--bg:{{ c.dark.bg.css }};--surface:{{ c.dark.surface.css }};--ink:{{ c.dark.ink.css }};--muted:{{ c.dark.muted.css }};--line:{{ c.dark.line.css }};--accent:{{ c.dark.accent.css }};--accent-soft:{{ c.dark['accent-soft'].css }};--warn:{{ c.dark.warn.css }};--accent-line:{{ c.dark['accent-line'].css }};--terminal:{{ c.dark.terminal.css }};--on-terminal:{{ c.dark['on-terminal'].css }};--del-soft:{{ c.dark['del-soft'].css }}}",
-      "range": 1
+      "range": "r28bde5"
      },
      {
       "sign": "+",
       "n": 19,
       "text": "*{box-sizing:border-box;min-width:0}",
-      "range": 1
+      "range": "r28bde5"
      },
      {
       "sign": "+",
       "n": 20,
       "text": "body{margin:0;background:var(--bg);color:var(--ink);font-family:{{ tokens.font.family.css | safe }};font-size:{{ tokens.font.body.css }};line-height:{{ tokens.leading.css }};overflow-x:clip}",
-      "range": 1
+      "range": "r28bde5"
      },
      {
       "sign": "+",
       "n": 21,
       "text": ".wrap{overflow-wrap:anywhere;max-width:{{ tokens.size.wide.css if r else tokens.size.page.css }};margin:0 auto;padding:{{ tokens.space.large.css }} max({{ tokens.space.medium.css }},5vw) {{ tokens.space.section.css }}}",
-      "range": 1
+      "range": "r28bde5"
      }
     ]
    },
@@ -918,73 +918,73 @@
       "sign": "+",
       "n": 1424,
       "text": "      \"allOf\": [",
-      "range": 1
+      "range": "r4622c1"
      },
      {
       "sign": "+",
       "n": 1425,
       "text": "        {",
-      "range": 1
+      "range": "r4622c1"
      },
      {
       "sign": "+",
       "n": 1426,
       "text": "          \"not\": {",
-      "range": 1
+      "range": "r4622c1"
      },
      {
       "sign": "+",
       "n": 1427,
       "text": "            \"description\": \"つながりの端の位置 i0 に箱が無い。i0 に箱を置くか、そのつながりを消す\",",
-      "range": 1
+      "range": "r4622c1"
      },
      {
       "sign": "+",
       "n": 1428,
       "text": "            \"properties\": {",
-      "range": 1
+      "range": "r4622c1"
      },
      {
       "sign": "+",
       "n": 1429,
       "text": "              \"boxes\": {",
-      "range": 1
+      "range": "r4622c1"
      },
      {
       "sign": "+",
       "n": 1430,
       "text": "                \"not\": {",
-      "range": 1
+      "range": "r4622c1"
      },
      {
       "sign": "+",
       "n": 1431,
       "text": "                  \"required\": [",
-      "range": 1
+      "range": "r4622c1"
      },
      {
       "sign": "+",
       "n": 1432,
       "text": "                    \"i0\"",
-      "range": 1
+      "range": "r4622c1"
      },
      {
       "sign": "+",
       "n": 1433,
       "text": "                  ]",
-      "range": 1
+      "range": "r4622c1"
      },
      {
       "sign": "+",
       "n": 1434,
       "text": "                }",
-      "range": 1
+      "range": "r4622c1"
      },
      {
       "sign": "+",
       "n": 1435,
       "text": "              },",
-      "range": 1
+      "range": "r4622c1"
      }
     ]
    },
@@ -996,31 +996,31 @@
       "sign": "+",
       "n": 2,
       "text": "",
-      "range": 1
+      "range": "r5efdd7"
      },
      {
       "sign": "+",
       "n": 3,
       "text": "書き入れる：gh pr diff <URL> | python3 hunks.py <承認の画面の JSON>",
-      "range": 1
+      "range": "r5efdd7"
      },
      {
       "sign": "+",
       "n": 4,
       "text": "  差分のひと続きごとに、統一差分の形（消した行 − ・ 足した行 ＋ ・ 前後の変わらない行）で書き入れ、id ・ ファイル ・ 行の数 ・ 最初の変わった行を一覧で出す。",
-      "range": 1
+      "range": "r5efdd7"
      },
      {
       "sign": "+",
       "n": 5,
       "text": "  変わった所（changes）の diffs には、この id と、見せる行の範囲（一覧の行の数の中で、1 から数える）を書く。",
-      "range": 1
+      "range": "r5efdd7"
      },
      {
       "sign": "+",
       "n": 6,
       "text": "  id は、ファイルと最初の変わった行から作るので、PR にコミットが増えて実行し直しても、同じ所は同じ id になる。",
-      "range": 1
+      "range": "r5efdd7"
      }
     ]
    },
@@ -1032,121 +1032,121 @@
       "sign": "+",
       "n": 1,
       "text": "{",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 2,
       "text": "  \"files\": {",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 3,
       "text": "    \"scripts/cli.py\": \"efe7dfa9323b3283425245be7ae24112c8c57a35c1994e4306288122ab441a09\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 4,
       "text": "    \"scripts/mcp.py\": \"67f70630a97bad7bc06ec3cce3efcd2b7513eaf1034167e783bb835e3080875c\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 5,
       "text": "    \"scripts/json_schema_library/__init__.py\": \"b3a858496177ff6d1487d267c9e79ba1ab5b22985813b23c2d74c2d568ee350f\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 6,
       "text": "    \"scripts/skill_outputs/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 7,
       "text": "    \"scripts/skill_outputs/definition/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 8,
       "text": "    \"scripts/skill_outputs/definition/escaping.py\": \"d42f695696352ad301daefda786f45aef3827e475b053e7192570ac287bdb5ae\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 9,
       "text": "    \"scripts/skill_outputs/definition/tokens.py\": \"da50e00eaeac13b4a3a43cdda018e942f52db360c0fa9279a65f86d0fbca2c1e\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 10,
       "text": "    \"scripts/skill_outputs/entries/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 11,
       "text": "    \"scripts/skill_outputs/entries/cli.py\": \"07e41e80f275b17e728b28548fb0a1d54cac58bbf1b32fd134006eacb5731aaa\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 12,
       "text": "    \"scripts/skill_outputs/entries/interface.py\": \"288a831ced867cf3cb2093ff1458fa8984888f29a79b0889e2dc0c65f35ffe8e\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 13,
       "text": "    \"scripts/skill_outputs/entries/mcp_server.py\": \"e9ef67709604de64f2289df003bb0817eda581b9b0e83dd121920594fd15c332\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 14,
       "text": "    \"scripts/skill_outputs/usecases/__init__.py\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 15,
       "text": "    \"scripts/skill_outputs/usecases/declaration.py\": \"6a854889a63dd53922d18e671384a9d4d445ea0eeb315b9796405ed43249ba31\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 16,
       "text": "    \"scripts/skill_outputs/usecases/errors.py\": \"85204c01b7f8e19ce5e514fb488206b755dedd26bc5adf0617e4b67391085bf8\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 17,
       "text": "    \"scripts/skill_outputs/usecases/render.py\": \"2d2ffc6f89eb600e4186fe79438bb1363a9688e62180181b49606c398ba37a9b\",",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 18,
       "text": "    \"scripts/skill_outputs/usecases/shape.py\": \"3faf182fb6984d9087f60f1550cfeb0b4b2cca823466eed1f33a2c6efb4dec4f\"",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 19,
       "text": "  }",
-      "range": 1
+      "range": "rd70c70"
      },
      {
       "sign": "+",
       "n": 20,
       "text": "}",
-      "range": 1
+      "range": "rd70c70"
      }
     ]
    },
@@ -1158,25 +1158,25 @@
       "sign": "+",
       "n": 28,
       "text": "  \"main_success_scenario\": [",
-      "range": 1
+      "range": "rf92757"
      },
      {
       "sign": "+",
       "n": 29,
       "text": "    {",
-      "range": 1
+      "range": "rf92757"
      },
      {
       "sign": "+",
       "n": 30,
       "text": "      \"actor\": \"コーディネーター\",",
-      "range": 1
+      "range": "rf92757"
      },
      {
       "sign": "+",
       "n": 31,
       "text": "      \"action\": \"判断待ちの事項を JSON で書く。欄の意味は schemas/output/decision.schema.json の title と description にある。事項の id（D1、D2…）は書かない（画面が並べた順に振る）。推奨（pick）には出所を 1 つ以上付け、出所が無ければ確かさを「根拠なし」にして pick を書かない。PR の承認を求めるときは、remaining の代わりに review を書く。節は、意図 ・ 振る舞いの前後 ・ 構成の前後 ・ 影響で、変化が無い節は書かない。節ごとに、図と、その中身を言葉で書いた文の両方を書く。図ごとに、読み手が図だけで答えられる問いを 1 つ決めて見出しにする。振る舞いは実物を段にする：前はコーディネーターが端末に実際に書いた文の抜粋、後は決める画面（このページの事項を縮めて描く）。構成は部品を利用者の言葉で名付け（ファイル名 ・ Skill 名は内部の名前に）、位置（囲みの中の i0〜i2、外の o0 ・ o1）に置いてつなぐ。図の下に、変わった所ごとの説明を書き、その差分を id で指して、何をするようにしたかを 1 行添える。前と後を同じ形に書き、後で変わった物を「変わった」にする。影響は、良い影響 ・ 負担 ・ 取り消しの行ごとに根拠を付ける。信じてよいか（trust）には、何を確かめたか ・ 結果 ・ どの変更に対する物かを行ごとに書く。欄の意味は各欄の description にある。決めることは「承認する」（A）「直す」（B）の 1 つにする。PR の承認では、PR の説明から書き、`gh pr diff <URL> | python3 <この Skill のフォルダ>/scripts/hunks.py <JSON>` で差分を review.hunks に書き入れ（差分は手で写さない）、出た一覧の id（と、長い差分なら見せる行の範囲）を変わった所に書く。どの変わった所にも結びつかない差分は「その他の変更」に出るので、other に理由を書く。Markdown の差分は描いた姿で出る。HTML を描くファイル（テンプレートなど）の差分には、描いた画面を `python3 <この Skill のフォルダ>/scripts/hunks.py --preview <JSON> <差分の id> <後の画面の HTML> [<前の画面の HTML>]` で添える。描く前に `python3 <この Skill のフォルダ>/scripts/hunks.py --check <JSON>` で参照を確かめ、違反があれば直す。描く前に `gh pr view <URL> --json headRefOid` で先頭のコミットを控える\",",
-      "range": 1
+      "range": "rf92757"
      }
     ]
    },
@@ -1198,13 +1198,13 @@
       "sign": "-",
       "n": 3,
       "text": "  \"version\": \"0.14.4\",",
-      "range": 1
+      "range": "rc260c9"
      },
      {
       "sign": "+",
       "n": 3,
       "text": "  \"version\": \"0.15.0\",",
-      "range": 1
+      "range": "rc260c9"
      },
      {
       "sign": " ",
@@ -1264,7 +1264,7 @@
       "sign": "-",
       "n": 6,
       "text": "# コーディネーターのローカルの手順（版 0.14.4）",
-      "range": 1,
+      "range": "r17f2e5",
       "block": "heading",
       "level": 1,
       "cells": [
@@ -1293,7 +1293,7 @@
       "sign": "+",
       "n": 6,
       "text": "# コーディネーターのローカルの手順（版 0.15.0）",
-      "range": 1,
+      "range": "r17f2e5",
       "block": "heading",
       "level": 1,
       "cells": [

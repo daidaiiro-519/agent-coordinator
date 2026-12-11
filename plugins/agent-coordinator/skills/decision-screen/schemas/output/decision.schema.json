@@ -1999,9 +1999,9 @@
                 }
               },
               "range": {
-                "type": "integer",
-                "minimum": 1,
-                "description": "変わった行のひと続き（範囲）の、差分の中で 1 から数えた番号。変わらない行には無い"
+                "type": "string",
+                "pattern": "^r[0-9a-f]{6}(-[0-9]+)?$",
+                "description": "変わった行のひと続き（範囲）の id。変わらない行には無い"
               }
             }
           }
@@ -2047,7 +2047,7 @@
         },
         "notes": {
           "title": "範囲ごとの理由",
-          "description": "見せる行の中の範囲（hunks.py の一覧の「範囲 N」）ごとに、その変更の理由 ・ 意図 ・ 根拠。画面では、範囲のハイライトを押すと開く。書かなかった範囲は「理由なし」と出る",
+          "description": "見せる行の中の範囲（hunks.py の一覧の「範囲 r〜」）ごとに、その変更の理由 ・ 意図 ・ 根拠。画面では、範囲のハイライトを押すと開く。書かなかった範囲は「理由なし」と出る",
           "type": "array",
           "items": {
             "$ref": "#/$defs/note"
@@ -2203,9 +2203,9 @@
       "properties": {
         "range": {
           "title": "範囲",
-          "description": "hunks.py の一覧の「範囲 N」の N",
-          "type": "integer",
-          "minimum": 1
+          "description": "hunks.py の一覧の「範囲 r〜」の id。画面では、見せる範囲の順に ①②… と番号を振って示す",
+          "type": "string",
+          "pattern": "^r[0-9a-f]{6}(-[0-9]+)?$"
         },
         "reason": {
           "title": "理由",

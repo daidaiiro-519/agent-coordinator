@@ -299,9 +299,11 @@ Binary files a/logo.png and b/logo.png differ
 """
         hunks, out = self.hunks(diff)
         self.assertEqual([h["path"] for h in hunks], ["x.sql", "old.md", "logo.png"])
-        self.assertEqual(hunks[0]["lines"][1:3], [{"sign": "-", "n": 2, "text": "-- 古い注記", "range": 1}, {"sign": "+", "n": 2, "text": "++ 新しい注記", "range": 1}])
+        self.assertEqual(hunks[0]["lines"][1:3], [{"sign": "-", "n": 2, "text": "-- 古い注記", "range": hunks[0]["lines"][1]["range"]}, {"sign": "+", "n": 2, "text": "++ 新しい注記", "range": hunks[0]["lines"][1]["range"]}])
+        self.assertRegex(hunks[0]["lines"][1]["range"], r"^r[0-9a-f]{6}$")  # 範囲の id は、ファイルと最初の変わった行から作る
+        self.assertNotIn("range", hunks[0]["lines"][0])
         self.assertEqual(hunks[0]["lines"][4], {"sign": " ", "n": 4, "text": "d"})
-        self.assertEqual(hunks[1]["lines"], [{"sign": "-", "n": 1, "text": "gone", "range": 1, "block": "text", "cells": [[{"text": "gone"}]]}])
+        self.assertEqual(hunks[1]["lines"], [{"sign": "-", "n": 1, "text": "gone", "range": hunks[1]["lines"][0]["range"], "block": "text", "cells": [[{"text": "gone"}]]}])
         self.assertEqual(hunks[1]["view"], "markdown")
         self.assertNotIn("view", hunks[0])
         self.assertEqual(hunks[2]["lines"], [])
@@ -310,6 +312,9 @@ Binary files a/logo.png and b/logo.png differ
         # 前に差分が増えても、同じ所は同じ id
         again, _ = self.hunks("diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n-p\n+q\n" + diff)
         self.assertEqual(again[1]["id"], hunks[0]["id"])
+        # 同じひと続きの中で、上に変わった行が増えても、前からある範囲の id は変わらない
+        moved, _ = self.hunks(diff.replace(" a\n--- 古い注記", "-z\n+y\n a\n--- 古い注記").replace("@@ -1,4 +1,4 @@", "@@ -1,5 +1,5 @@"))
+        self.assertEqual(moved[0]["lines"][3]["range"], hunks[0]["lines"][1]["range"])
 
     def test_markdown_lines_are_drawn_with_changed_words_marked(self):
         diff = """diff --git a/s.md b/s.md
@@ -332,7 +337,7 @@ Binary files a/logo.png and b/logo.png differ
         self.assertEqual(len(more[0]["cells"]), 2)
         self.assertEqual(more[0]["cells"][1][1], {"text": "x | y", "code": True})
         self.assertEqual(more[3]["block"], "code")
-        self.assertEqual(lines[3], {"sign": "+", "n": 3, "text": "- 新しい箇条", "range": 1, "block": "item", "level": 0, "cells": [[{"text": "新しい箇条"}]]})  # 対の無い行は、行の印だけ
+        self.assertEqual(lines[3], {"sign": "+", "n": 3, "text": "- 新しい箇条", "range": lines[1]["range"], "block": "item", "level": 0, "cells": [[{"text": "新しい箇条"}]]})  # 対の無い行は、行の印だけ
 
     def test_markdown_markup_only_changes_are_shown_as_written(self):
         # 見出しの # ・ 箇条の番号 ・ 表の区切りだけが変わった行は、描くと見えなくなるので、書いたままの行で見せる
@@ -364,8 +369,15 @@ Binary files a/logo.png and b/logo.png differ
         self.assertIn('<p class="nt none">理由なし', page)
 
     def test_note_for_a_range_that_is_not_shown_is_refused_by_check(self):
+        # 空の行だけの範囲は、Markdown の画面に出ないので、理由を書けない
+        md = {"id": "h0000aa", "path": "a.md", "view": "markdown", "lines": [{"sign": " ", "n": 1, "text": "x", "block": "text", "cells": [[{"text": "x"}]]}, {"sign": "+", "n": 2, "text": "", "range": "r0000aa", "block": "blank", "cells": []}]}
+        blank = copy.deepcopy(REVIEW)
+        blank["review"]["hunks"].append(md)
+        blank["review"]["behavior"]["changes"][0]["diffs"].append({"hunk": "h0000aa", "notes": [{"range": "r0000aa", "reason": "r", "intent": "i", "sources": [{"kind": "実測", "ref": "x"}]}]})
+        code, out = self.check_refs(blank)
+        self.assertTrue(any(v["location"].endswith("/notes/0/range") and "r0000aa" in v["reason"] for v in out["violations"]), out)
         doc = copy.deepcopy(REVIEW)
-        doc["review"]["behavior"]["changes"][0]["diffs"][0]["notes"][0]["range"] = 99
+        doc["review"]["behavior"]["changes"][0]["diffs"][0]["notes"][0]["range"] = "r000000"
         code, out = self.check_refs(doc)
         self.assertEqual(code, 1)
         self.assertTrue(any(v["location"] == "/review/behavior/changes/0/diffs/0/notes/0/range" and "見せる行の中に無い" in v["reason"] for v in out["violations"]), out)
