@@ -16,23 +16,32 @@
       ]
     },
     "behavior": {
+      "question": "利用者に見える流れは、どう変わるか",
       "before": {
-        "text": "コーディネーターは、決めることと推奨と理由を端末に文で出し、利用者はそれを読んで文で答える。承認が要る PR も、自動レビューと検査が通ればマージされていた。",
+        "text": "コーディネーターは、決めることと推奨を端末に表で書き（下はその抜粋）、利用者はそれを読んで、選んだ答えを文で返す。承認が要る PR も、自動レビューと検査が通ればマージされていた。",
         "steps": [
           {
-            "who": "コーディネーター",
+            "who": "コーディネーターが端末に書く文",
             "look": "端末",
             "lines": [
               {
-                "text": "D1 PR を承認する場面",
+                "text": "| 決定 | 内容 | 推奨 |",
                 "as": "文"
               },
               {
-                "text": "推奨：A 表のとおり",
+                "text": "| D1 | 人が PR を承認する場面 |…",
                 "as": "文"
               },
               {
-                "text": "理由：…",
+                "text": "| D3 | 決める画面の作り方 |…",
+                "as": "文"
+              },
+              {
+                "text": "推奨どおりなら「D1-A D2-A …",
+                "as": "文"
+              },
+              {
+                "text": "の 1 行で足ります。",
                 "as": "文"
               }
             ]
@@ -42,7 +51,7 @@
             "look": "枠",
             "lines": [
               {
-                "text": "読んで、文で答える",
+                "text": "表を読み、答えを文で打つ",
                 "as": "文"
               }
             ],
@@ -53,7 +62,7 @@
             "look": "枠",
             "lines": [
               {
-                "text": "検査が通ればマージ",
+                "text": "検査が通ればマージされる",
                 "as": "文"
               }
             ]
@@ -61,30 +70,12 @@
         ]
       },
       "after": {
-        "text": "コーディネーターは決める画面を描いて開き、利用者は推奨の付いた選択肢を選んで、返す 1 行（D1-A など）を端末に貼る。承認が要る PR は、D1-A が返るまでマージされない。",
+        "text": "コーディネーターは決める画面を描いて開く（下はこのページの「決めること」を縮めた物）。利用者は推奨の付いた選択肢を選び、返す 1 行を写して端末に貼る。承認が要る PR は、D1-A が返るまでマージされない。",
         "steps": [
           {
-            "who": "コーディネーター",
-            "look": "枠",
-            "state": "変わった",
-            "lines": [
-              {
-                "text": "D1 PR を承認する場面",
-                "as": "見出し"
-              },
-              {
-                "text": "A 表のとおり",
-                "as": "推奨の選択肢"
-              },
-              {
-                "text": "B …",
-                "as": "選択肢"
-              },
-              {
-                "text": "D1-A D2-A D3-A",
-                "as": "返す 1 行"
-              }
-            ]
+            "who": "コーディネーターが開く決める画面",
+            "look": "決める画面",
+            "state": "変わった"
           },
           {
             "who": "利用者",
@@ -92,7 +83,7 @@
             "state": "変わった",
             "lines": [
               {
-                "text": "選んで、1 行を返す",
+                "text": "選んで、返す 1 行を貼る",
                 "as": "文"
               }
             ],
@@ -113,48 +104,55 @@
       }
     },
     "structure": {
+      "question": "何が増え、何につながったか",
       "before": {
-        "group": "プラグイン 0.14.4",
+        "group": "コーディネーターのプラグイン 0.14.4",
         "boxes": {
           "i0": {
-            "name": "coordinator-local",
-            "note": "文で聞く",
+            "name": "決める場面の手順",
+            "note": "端末に文で聞く",
+            "internal": "coordinator-local",
             "state": "変わらない"
           },
           "i1": {
-            "name": "decision-screen",
+            "name": "決める画面を描く部品",
             "state": "無い"
           },
           "o0": {
-            "name": "Agents Skills Builder",
+            "name": "Skill を作る道具",
+            "internal": "Agents Skills Builder",
             "state": "変わらない"
           },
           "o1": {
-            "name": "uv",
+            "name": "描くときに使う道具",
             "state": "無い"
           }
         }
       },
       "after": {
-        "group": "プラグイン 0.15.0",
+        "group": "コーディネーターのプラグイン 0.15.0",
         "boxes": {
           "i0": {
-            "name": "coordinator-local",
-            "note": "画面の Skill を呼ぶ",
+            "name": "決める場面の手順",
+            "note": "画面を描いて開き、返った 1 行で進める",
+            "internal": "coordinator-local",
             "state": "変わった"
           },
           "i1": {
-            "name": "decision-screen",
-            "note": "スキーマ ・ テンプレート",
+            "name": "決める画面を描く部品",
+            "note": "事項を確かめ、画面の HTML を描く",
+            "internal": "decision-screen",
             "state": "変わった"
           },
           "o0": {
-            "name": "Agents Skills Builder",
+            "name": "Skill を作る道具",
+            "internal": "Agents Skills Builder",
             "state": "変わらない"
           },
           "o1": {
-            "name": "uv",
-            "note": "jsonschema, jinja2",
+            "name": "描くときに使う道具",
+            "note": "部品が描くときに呼ぶ",
+            "internal": "uv ・ jsonschema ・ jinja2",
             "state": "変わった"
           }
         },
@@ -162,12 +160,13 @@
           {
             "from": "i0",
             "to": "i1",
+            "label": "呼ぶ",
             "state": "変わった"
           },
           {
             "from": "o0",
             "to": "i1",
-            "label": "写す",
+            "label": "写して作る",
             "state": "変わった"
           },
           {
@@ -179,9 +178,9 @@
         ]
       },
       "changes": [
-        "coordinator-local：決める場面で、端末に文で聞く代わりに decision-screen を呼び、返った 1 行で進める。承認が要る PR は、承認の画面で D1-A が返ってからマージする。",
-        "decision-screen（新しい Skill）：事項の JSON をスキーマで確かめ、テンプレートで決める画面の HTML を描く。図の壊れは、描く前に違反として返す。",
-        "Agents Skills Builder から、スキーマを確かめて描く仕組みを写した。描くには uv と、jsonschema ・ jinja2 を使う。"
+        "決める場面の手順（coordinator-local）：端末に文で聞く代わりに、決める画面を描く部品を呼び、返った 1 行で進める。承認が要る PR は、承認の画面で D1-A が返ってからマージする。",
+        "決める画面を描く部品（decision-screen）が増えた：事項の JSON をスキーマで確かめ、テンプレートで決める画面の HTML を描く。図の壊れは、描く前に違反として返す。",
+        "Skill を作る道具（Agents Skills Builder）から、確かめて描く仕組みを写した。描くときは uv で jsonschema と jinja2 を使う。"
       ],
       "note": "ほかの Skill は版だけ変わる。"
     },
@@ -224,6 +223,7 @@
       }
     ],
     "facts": [
+      "振る舞いの前の端末の文：コーディネーターが D1〜D3 の承認を求めたときに端末に書いた表の抜粋（このリポジトリのコーディネーターの会話の記録）",
       "自動レビュー：手元の code-review（medium）の指摘 6 件のうち 5 件を直した。残る 1 件（承認が要る理由の欄）は、外すと決めた欄なので直していない（実測）",
       "試験：python3 -m unittest discover -s tests → 94 件 OK（実測）",
       "描画：uv run --directory <decision-screen> scripts/cli.py render decision tests/decision/sample.json → 0.16 秒（3 回の中央値、実測）",

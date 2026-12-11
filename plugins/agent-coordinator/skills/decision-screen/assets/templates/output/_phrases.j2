@@ -7,4 +7,5 @@
 {% macro selected() %}選択しました。コピーして端末に貼ってください{% endmacro %}
 {% macro open_items() %}まだ選んでいない事項：{% endmacro %}
 {% macro excerpt_counts(f, excerpt_title) %}{% if f.excerpt %}{{ excerpt_title }} ・ {% endif %}+{{ f.added }} −{{ f.removed }}{% endmacro %}
-{% macro changed_mark() %}◆ と amber が、前から変わった所{% endmacro %}
+{# 図の凡例。states は状態の列挙（変わらない ・ 変わった ・ 無い）の、図に出る物 #}
+{% macro legend(states) %}<span><i class="lg-hi"></i>◆ の付いた太い線の箱：{{ states[1] }}</span><span><i class="lg-bx"></i>細い線の箱 ・ 薄い文字：{{ states[0] }}</span>{% if states | length > 2 %}<span><i class="lg-dash"></i>破線の空の箱：{{ states[2] }}</span>{% endif %}{% endmacro %}

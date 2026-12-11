@@ -640,10 +640,38 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "question",
             "before",
             "after"
           ],
           "properties": {
+            "question": {
+              "title": "図の問い",
+              "description": "この図を見た読み手が答えられる問い。図の見出しになる。図は、この問いに図だけで答えられる形に書く",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30,
+              "x-semantics": {
+                "rules": [
+                  {
+                    "id": "figure-question",
+                    "rule": "読み手が図を見て答える問いを 1 つ、要求の言葉で書く。図の中身（段 ・ 箱 ・ つながり）は、その問いの答えになるように選ぶ",
+                    "principle": "図は、読み手の問いに答える形にする。問いが無いと、慣れた形に流れて伝えたいことと合わなくなる",
+                    "related_fields": [],
+                    "good": [
+                      {
+                        "value": "利用者に見える流れは、どう変わるか"
+                      }
+                    ],
+                    "bad": [
+                      {
+                        "value": "振る舞いの図"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
             "before": {
               "$ref": "#/$defs/flow",
               "title": "前"
@@ -660,11 +688,39 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "question",
             "before",
             "after",
             "changes"
           ],
           "properties": {
+            "question": {
+              "title": "図の問い",
+              "description": "この図を見た読み手が答えられる問い。図の見出しになる。図は、この問いに図だけで答えられる形に書く",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30,
+              "x-semantics": {
+                "rules": [
+                  {
+                    "id": "figure-question",
+                    "rule": "読み手が図を見て答える問いを 1 つ、要求の言葉で書く。図の中身（段 ・ 箱 ・ つながり）は、その問いの答えになるように選ぶ",
+                    "principle": "図は、読み手の問いに答える形にする。問いが無いと、慣れた形に流れて伝えたいことと合わなくなる",
+                    "related_fields": [],
+                    "good": [
+                      {
+                        "value": "何が増え、何につながったか"
+                      }
+                    ],
+                    "bad": [
+                      {
+                        "value": "構成"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
             "before": {
               "$ref": "#/$defs/diagram",
               "title": "前"
@@ -945,25 +1001,22 @@
           "description": "画面や端末に出る文の 1 行",
           "type": "string",
           "minLength": 1,
-          "maxLength": 24,
+          "maxLength": 30,
           "x-semantics": {
             "rules": [
               {
                 "id": "line-as-seen",
-                "rule": "利用者がその場面で見る文を、要約せずに短く写す。ファイル名や件数を書かない",
-                "principle": "振る舞いの前後は、利用者が見る物で比べる",
+                "rule": "端末の段には、コーディネーターが実際に書いた文の抜粋を写す。言い換えや要約にしない。長い行は … で切る",
+                "principle": "実物を見せる。抽象の箱だけにしない",
                 "related_fields": [],
                 "good": [
                   {
-                    "value": "推奨：A 表のとおり"
-                  },
-                  {
-                    "value": "D1-A D2-A D3-A"
+                    "value": "| D3 | 決める画面の作り方 | JSON を…"
                   }
                 ],
                 "bad": [
                   {
-                    "value": "decision.html.j2 を描く"
+                    "value": "推奨：A 表のとおり（作った例）"
                   }
                 ]
               }
@@ -988,8 +1041,7 @@
       "additionalProperties": false,
       "required": [
         "who",
-        "look",
-        "lines"
+        "look"
       ],
       "properties": {
         "who": {
@@ -997,7 +1049,7 @@
           "description": "この段で見る人か、見せる物",
           "type": "string",
           "minLength": 1,
-          "maxLength": 12,
+          "maxLength": 20,
           "x-semantics": {
             "rules": [
               {
@@ -1024,17 +1076,18 @@
         },
         "look": {
           "title": "見た目",
-          "description": "端末（端末に出る文）か、枠（画面や、人がすること）",
+          "description": "端末（端末に出る文の実際の抜粋）・ 枠（人がすること）・ 決める画面（このページの事項を、決める画面の見た目で縮めて描く。中身は書かない）",
           "enum": [
             "端末",
-            "枠"
+            "枠",
+            "決める画面"
           ]
         },
         "lines": {
           "title": "中身",
           "type": "array",
           "minItems": 1,
-          "maxItems": 4,
+          "maxItems": 6,
           "items": {
             "$ref": "#/$defs/line"
           }
@@ -1052,7 +1105,31 @@
           "description": "true なら、前の段から矢印でつなぐ。別の場面なら書かない",
           "type": "boolean"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "look": {
+                "const": "決める画面"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "description": "決める画面の段は、このページの事項から描くので、中身（lines）を書かない",
+              "required": [
+                "lines"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "lines"
+            ]
+          }
+        }
+      ]
     },
     "flow": {
       "type": "object",
@@ -1133,7 +1210,7 @@
       "properties": {
         "name": {
           "title": "名前",
-          "description": "部品の実物の名前。囲みの中の箱は全角 20 字 ・ 半角 40 字まで",
+          "description": "利用者の言葉で書いた、部品の役割か見える物。内部の名前は internal に書く。全角 20 字 ・ 半角 40 字まで",
           "type": "string",
           "minLength": 1,
           "not": {
@@ -1151,18 +1228,18 @@
           "x-semantics": {
             "rules": [
               {
-                "id": "box-name-real-thing",
-                "rule": "Skill ・ 道具 ・ 製品の実物の名前を書く",
-                "principle": "図は実物を描く",
+                "id": "box-name-user-words",
+                "rule": "部品を、利用者から見た役割か、見える物の言葉で書く。ファイル名 ・ Skill 名は internal に置く",
+                "principle": "箱の名前は、読み手が知っている言葉で読めるようにする",
                 "related_fields": [],
                 "good": [
                   {
-                    "value": "decision-screen（新しい Skill）"
+                    "value": "決める画面を描く部品"
                   }
                 ],
                 "bad": [
                   {
-                    "value": "描く処理"
+                    "value": "decision-screen"
                   }
                 ]
               }
@@ -1208,6 +1285,13 @@
             ]
           }
         },
+        "internal": {
+          "title": "内部の名前",
+          "description": "ファイル名 ・ Skill 名 ・ 道具の名前。図では括弧の補足として出す",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 34
+        },
         "state": {
           "title": "状態",
           "description": "前の図から見て変わらないか、変わったか、無いか。変わった箱は amber、無い箱は破線で描く",
@@ -1231,7 +1315,7 @@
           "description": "i0〜i2 の箱を囲む物の名前（プラグインと版など）",
           "type": "string",
           "minLength": 1,
-          "maxLength": 20,
+          "maxLength": 22,
           "x-semantics": {
             "rules": [
               {
@@ -1255,7 +1339,7 @@
         },
         "boxes": {
           "title": "箱",
-          "description": "位置を鍵にした箱。i0〜i2 は囲みの中に上から積み、o0 ・ o1 は囲みの下に左右に置く",
+          "description": "位置を鍵にした箱。i0〜i2 は囲みの中に、o0 ・ o1 は囲みの下に、上から積む",
           "type": "object",
           "minProperties": 1,
           "propertyNames": {
@@ -1278,70 +1362,10 @@
               "$ref": "#/$defs/box"
             },
             "o0": {
-              "$ref": "#/$defs/box",
-              "properties": {
-                "name": {
-                  "not": {
-                    "description": "囲みの外の箱の名前が箱の幅を超える。全角を含むなら 10 字まで、半角だけなら 21 字までにする",
-                    "anyOf": [
-                      {
-                        "minLength": 22
-                      },
-                      {
-                        "minLength": 11,
-                        "pattern": "[^\\x20-\\x7e]"
-                      }
-                    ]
-                  }
-                },
-                "note": {
-                  "not": {
-                    "description": "囲みの外の箱の説明が箱の幅を超える。全角を含むなら 10 字まで、半角だけなら 19 字までにする",
-                    "anyOf": [
-                      {
-                        "minLength": 20
-                      },
-                      {
-                        "minLength": 11,
-                        "pattern": "[^\\x20-\\x7e]"
-                      }
-                    ]
-                  }
-                }
-              }
+              "$ref": "#/$defs/box"
             },
             "o1": {
-              "$ref": "#/$defs/box",
-              "properties": {
-                "name": {
-                  "not": {
-                    "description": "囲みの外の箱の名前が箱の幅を超える。全角を含むなら 10 字まで、半角だけなら 21 字までにする",
-                    "anyOf": [
-                      {
-                        "minLength": 22
-                      },
-                      {
-                        "minLength": 11,
-                        "pattern": "[^\\x20-\\x7e]"
-                      }
-                    ]
-                  }
-                },
-                "note": {
-                  "not": {
-                    "description": "囲みの外の箱の説明が箱の幅を超える。全角を含むなら 10 字まで、半角だけなら 19 字までにする",
-                    "anyOf": [
-                      {
-                        "minLength": 20
-                      },
-                      {
-                        "minLength": 11,
-                        "pattern": "[^\\x20-\\x7e]"
-                      }
-                    ]
-                  }
-                }
-              }
+              "$ref": "#/$defs/box"
             }
           },
           "required": [
@@ -1510,30 +1534,6 @@
                     },
                     "to": {
                       "const": "o1"
-                    }
-                  }
-                }
-              },
-              {
-                "not": {
-                  "description": "囲みの中の箱どうしのつながりは、箱の間が狭く名前を描けない。label を消す",
-                  "required": [
-                    "label"
-                  ],
-                  "properties": {
-                    "from": {
-                      "enum": [
-                        "i0",
-                        "i1",
-                        "i2"
-                      ]
-                    },
-                    "to": {
-                      "enum": [
-                        "i0",
-                        "i1",
-                        "i2"
-                      ]
                     }
                   }
                 }

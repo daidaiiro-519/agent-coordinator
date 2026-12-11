@@ -118,7 +118,12 @@ class DecisionScreen(unittest.TestCase):
         self.assertIn('<h2>確かめた事実</h2>\n<div class="card"><ul>', page)  # 開く欄に隠さない
         self.assertIn("<h3>変わった点</h3>", page)
         self.assertEqual(page.count('<p class="basis">根拠：'), 4)
-        self.assertIn("<p>コーディネーターは、決めることと推奨と理由を端末に文で出し", page)
+        self.assertIn("<p>コーディネーターは、決めることと推奨を端末に表で書き", page)
+        self.assertIn('<h3 class="q">利用者に見える流れは、どう変わるか</h3>', page)
+        self.assertIn('<h3 class="q">何が増え、何につながったか</h3>', page)
+        self.assertNotIn("amber", page.split("</style>")[1])  # 色の名前を読み手に書かない
+        self.assertIn(">D1 PR #33 を通すか</text>", page)  # 後の段に、このページの事項を縮めて描く
+        self.assertIn(">（decision-screen）</text>", page)
         self.assertEqual(page.count("<details"), 1)  # 実際の差分だけ
         self.assertIn("差分（coordinator-local/SKILL.md）", page)
         self.assertIn('<span class="d">', page)
@@ -148,8 +153,8 @@ class DecisionScreen(unittest.TestCase):
                 d["review"]["structure"]["after"]["boxes"][where]["name"] = text
             return apply
         for where, text, limit in (("i1", "決める画面のテンプレートとトークンと描く口の組", "全角を含むなら 20 字まで、半角だけなら 40 字まで"),
-                                   ("o0", "決める画面のテンプレート", "全角を含むなら 10 字まで、半角だけなら 21 字まで"),
-                                   ("o0", "Agents Skills Builder and more", "全角を含むなら 10 字まで、半角だけなら 21 字まで")):
+                                   ("o0", "決める画面のテンプレートとトークンと描く口の組", "全角を含むなら 20 字まで、半角だけなら 40 字まで"),
+                                   ("o0", "Agents Skills Builder and more and more and more", "全角を含むなら 20 字まで、半角だけなら 40 字まで")):
             found = self.violations(name(where, text))
             self.assertTrue(any(v["location"] == f"/review/structure/after/boxes/{where}/name" and limit in v["reason"] for v in found), found)
 
@@ -168,7 +173,10 @@ class DecisionScreen(unittest.TestCase):
             "出所の種類": (lambda d: d["review"]["intent"]["sources"][0].update(kind="作り手の判断"), "/review/intent/sources/0/kind", "is not one of"),
             "知らない欄": (lambda d: d["review"].update(answers={}), "/review", "'answers' was unexpected"),
             "段の見た目の語": (lambda d: d["review"]["behavior"]["after"]["steps"][0].update(look="窓"), "/review/behavior/after/steps/0/look", "is not one of"),
-            "文の出し方の語": (lambda d: d["review"]["behavior"]["after"]["steps"][0]["lines"][0].update(**{"as": "太字"}), "/review/behavior/after/steps/0/lines/0/as", "is not one of"),
+            "決める画面の段に中身": (lambda d: d["review"]["behavior"]["after"]["steps"][0].update(lines=[{"text": "x", "as": "文"}]), "/review/behavior/after/steps/0", "中身（lines）を書かない"),
+            "枠の段に中身が無い": (lambda d: d["review"]["behavior"]["after"]["steps"][1].pop("lines"), "/review/behavior/after/steps/1", "'lines' is a required property"),
+            "図の問いが無い": (lambda d: d["review"]["structure"].pop("question"), "/review/structure", "'question' is a required property"),
+            "文の出し方の語": (lambda d: d["review"]["behavior"]["after"]["steps"][1]["lines"][0].update(**{"as": "太字"}), "/review/behavior/after/steps/1/lines/0/as", "is not one of"),
             "段が 5 つ": (lambda d: d["review"]["behavior"]["after"]["steps"].extend([d["review"]["behavior"]["after"]["steps"][0]] * 2), "/review/behavior/after/steps", "is too long"),
             "箱の位置が無い名前": (lambda d: after(d)["boxes"].update(i3={"name": "x", "state": "変わらない"}), "/review/structure/after/boxes", "is not one of"),
             "i2 だけで i1 が無い": (lambda d: after(d)["boxes"].pop("i1") and after(d)["boxes"].update(i2={"name": "x", "state": "変わらない"}), "/review/structure/after/boxes", "'i1' is a dependency of 'i2'"),
@@ -198,12 +206,13 @@ class DecisionScreen(unittest.TestCase):
 
     def test_changed_things_have_a_mark_besides_color(self):
         run, page = self.render(REVIEW)
-        self.assertIn("◆ と amber が、前から変わった所", page)
+        self.assertIn("◆ の付いた太い線の箱：変わった", page)
+        self.assertIn("破線の空の箱：無い", page)
         self.assertEqual(page.count('<path class="am" d='), 6)  # 後の振る舞いの 3 段と、構成の 3 箱
 
     def test_changed_terminal_is_outlined(self):
         doc = copy.deepcopy(REVIEW)
-        doc["review"]["behavior"]["after"]["steps"][0].update(look="端末")
+        doc["review"]["behavior"]["after"]["steps"][1].update(look="端末")
         run, page = self.render(doc)
         self.assertIn('class="tm tmh"', page)
 
@@ -211,21 +220,20 @@ class DecisionScreen(unittest.TestCase):
         doc = copy.deepcopy(REVIEW)
         after = doc["review"]["structure"]["after"]
         after["links"] = [{"from": "i1", "to": "o1", "label": "部品を読込む", "state": "変わった"}]
-        doc["review"]["behavior"]["after"]["steps"][0]["lines"][1]["text"] = "とても長い推奨の選択肢の文がここに入る"
+        doc["review"]["behavior"]["after"]["steps"][1]["lines"][0].update(**{"as": "推奨の選択肢"})
+        doc["review"]["behavior"]["after"]["steps"][1]["lines"][0]["text"] = "とても長い推奨の選択肢の文がここに入る"
         run, page = self.render(doc)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn('text-anchor="end">部品を読込む</text>', page)
         self.assertIn('lengthAdjust="spacingAndGlyphs">とても長い推奨の選択肢の文がここに入る</text>', page)
 
-    def test_inner_link_label_is_refused(self):
+    def test_outer_link_label_is_refused(self):
         def change(d):
             d.clear()
             d.update(copy.deepcopy(REVIEW))
-            d["review"]["structure"]["after"]["links"][0]["label"] = "呼ぶ"
             d["review"]["structure"]["after"]["links"].append({"from": "o0", "to": "o1", "label": "呼ぶ", "state": "変わった"})
         found = self.violations(change)
-        for at, where in ((0, "囲みの中"), (3, "囲みの外")):
-            self.assertTrue(any(v["location"] == f"/review/structure/after/links/{at}" and where in v["reason"] and "箱の間が狭く" in v["reason"] for v in found), found)
+        self.assertTrue(any(v["location"] == "/review/structure/after/links/3" and "囲みの外" in v["reason"] and "箱の間が狭く" in v["reason"] for v in found), found)
 
     def test_broken_diagram_is_returned_as_violation_not_template_error(self):
         doc = copy.deepcopy(REVIEW)

@@ -36,6 +36,12 @@ section.r h2{margin-bottom:{{ tokens.space.medium.css }}}
 @media (min-width: {{ tokens.size.page.css }}){.pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:{{ tokens.size['pair-gap'].css }}}}
 .pair h3{font-size:{{ tokens.font.body.css }};margin:0 0 {{ tokens.space.small.css }};color:var(--muted)}
 .pair .af h3{color:var(--accent)}
+h3.q{font-size:{{ tokens.font.heading.css }};margin:0 0 {{ tokens.space.small.css }}}
+.legend{font-size:{{ tokens.font.small.css }};color:var(--muted);margin-bottom:{{ tokens.space.medium.css }};display:flex;flex-wrap:wrap;gap:{{ tokens.space.xsmall.css }} {{ tokens.space.medium.css }};align-items:center}
+.legend i{display:inline-block;width:1.6em;height:1em;vertical-align:-0.15em;margin-right:{{ tokens.space.xsmall.css }};border-radius:{{ tokens.space.xsmall.css }};font-style:normal;font-size:{{ tokens.font.small.css }};line-height:1em;text-align:right;color:var(--accent)}
+.legend .lg-hi{background:var(--accent-soft);border:2px solid var(--accent-line)}
+.legend .lg-bx{background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line)}
+.legend .lg-dash{border:{{ tokens.size.rule.css }} dashed var(--line)}
 .pair>.card+.card{margin-top:0}
 .card{background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size['card-radius'].css }};padding:{{ tokens.space.card.css }}}
 .card+.card{margin-top:{{ tokens.space.small.css }}}
@@ -70,9 +76,9 @@ svg .mono{font-family:{{ tokens.font.mono.css | safe }}}
 svg .bx{fill:var(--surface);stroke:var(--line);stroke-width:1}
 svg .fd{fill:none;stroke:var(--line);stroke-width:1}
 svg .dash{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:4 4}
-svg .hi{fill:var(--accent-soft);stroke:var(--accent-line);stroke-width:1.5}
+svg .hi{fill:var(--accent-soft);stroke:var(--accent-line);stroke-width:2}
 svg .tm{fill:var(--terminal);stroke:none}
-svg .tmh{stroke:var(--accent-line);stroke-width:1.5}
+svg .tmh{stroke:var(--accent-line);stroke-width:2}
 svg .tmx{fill:var(--on-terminal)}
 svg .ln{stroke:var(--muted);stroke-width:1.5;fill:none}
 svg .lnh{stroke:var(--accent-line);stroke-width:1.5;fill:none}
@@ -130,12 +136,14 @@ fieldset{margin:0;padding:0;border:0;display:grid;gap:{{ tokens.space.xsmall.css
 {%- for name in ["behavior", "structure"] %}{% if r[name] %}
 {%- set pair = r[name] %}{% set ps = review_schema[name] %}
 <section class="r"><h2>{{ ps.title }}</h2>
+<h3 class="q">{{ pair.question }}</h3>
+<p class="legend">{{ p.legend(states if name == "structure" else states[:2]) }}</p>
 <div class="pair">
 {%- for side in ["before", "after"] %}{% set label = ps.title ~ "：" ~ ps.properties[side].title %}
-<div class="card{% if side == "after" %} af{% endif %}"><h3>{{ ps.properties[side].title }}{% if side == "after" %} ・ {{ p.changed_mark() }}{% endif %}</h3>
+<div class="card{% if side == "after" %} af{% endif %}"><h3>{{ ps.properties[side].title }}</h3>
 {%- if pair[side].text %}<p>{{ pair[side].text }}</p>{% endif %}
 <div class="fig">
-{%- if name == "behavior" %}{% set rows = [] %}{% for i in range([pair.before.steps | length, pair.after.steps | length] | max) %}{% set _ = rows.append([(pair.before.steps[i].lines | length) if i < pair.before.steps | length else 0, (pair.after.steps[i].lines | length) if i < pair.after.steps | length else 0] | max) %}{% endfor %}{{ fig.flow(pair[side], name ~ "-" ~ side, label, step_schema.look.enum, line_schema.as.enum, states[1], item_schema.pick.title, rows) }}{% else %}{{ fig.diagram(pair[side], name ~ "-" ~ side, label, states) }}{% endif %}</div></div>
+{%- if name == "behavior" %}{% set it = value["items"][0] %}{% set opts = [] %}{% for o in it.options %}{% set _ = opts.append((o.key, o.label, o.key == it.pick)) %}{% endfor %}{% set screen = {"heading": "D1 " ~ it.decide, "options": opts, "answer": "D1-" ~ it.pick, "button": p.copy()} %}{% set looks = step_schema.look.enum %}{% set rows = [] %}{% for i in range([pair.before.steps | length, pair.after.steps | length] | max) %}{% set _ = rows.append([(fig.rows_of(pair.before.steps[i], looks, screen) | int) if i < pair.before.steps | length else 0, (fig.rows_of(pair.after.steps[i], looks, screen) | int) if i < pair.after.steps | length else 0] | max) %}{% endfor %}{{ fig.flow(pair[side], name ~ "-" ~ side, label, looks, line_schema.as.enum, states[1], item_schema.pick.title, rows, screen) }}{% else %}{{ fig.diagram(pair[side], name ~ "-" ~ side, label, states) }}{% endif %}</div></div>
 {%- endfor %}
 </div>
 {%- if pair.changes %}
