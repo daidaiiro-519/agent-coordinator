@@ -842,6 +842,55 @@
               }
             ]
           }
+        },
+        "previews": {
+          "title": "添えた画面",
+          "description": "差分の id ごとに、HTML を描くファイルの差分に添える、描いた画面（後 ・ 前）。scripts/hunks.py --preview が書き入れる。手で書かない",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^h[0-9a-f]{6}(-[0-9]+)?$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "after"
+            ],
+            "properties": {
+              "after": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "style",
+                  "body"
+                ],
+                "properties": {
+                  "style": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                }
+              },
+              "before": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "style",
+                  "body"
+                ],
+                "properties": {
+                  "style": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -1953,9 +2002,59 @@
               },
               "text": {
                 "type": "string"
+              },
+              "block": {
+                "enum": [
+                  "heading",
+                  "row",
+                  "separator",
+                  "item",
+                  "text",
+                  "code",
+                  "fence",
+                  "blank"
+                ]
+              },
+              "level": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "cells": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "text"
+                    ],
+                    "properties": {
+                      "text": {
+                        "type": "string"
+                      },
+                      "code": {
+                        "const": true
+                      },
+                      "bold": {
+                        "const": true
+                      },
+                      "mark": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
               }
             }
           }
+        },
+        "view": {
+          "title": "描き方",
+          "description": "markdown なら、行を描いた姿（見出し ・ 表 ・ 箇条）で見せ、変わった語に印を付ける。無ければ統一差分",
+          "enum": [
+            "markdown"
+          ]
         }
       }
     },

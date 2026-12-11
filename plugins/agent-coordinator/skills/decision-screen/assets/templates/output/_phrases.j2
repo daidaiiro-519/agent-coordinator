@@ -13,3 +13,4 @@
 {% macro sample() %}見本{% endmacro %}
 {#- 長い説明を 1 文ずつの行にする #}
 {% macro sentences(text) %}{% set parts = text.split("。") %}{% for s in parts if s.strip() %}<span class="sen">{{ s }}{{ "。" if not loop.last or text.endswith("。") else "" }}</span>{% endfor %}{% endmacro %}
+{% macro preview_title(side) %}{{ "変更：後の画面（描いた姿）" if side == "after" else "前の画面（描いた姿）" }}{% endmacro %}

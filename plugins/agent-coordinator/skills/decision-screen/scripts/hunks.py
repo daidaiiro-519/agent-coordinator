@@ -4,6 +4,9 @@
   差分のひと続きごとに、統一差分の形（消した行 − ・ 足した行 ＋ ・ 前後の変わらない行）で書き入れ、id ・ ファイル ・ 行の数 ・ 最初の変わった行を一覧で出す。
   変わった所（changes）の diffs には、この id と、見せる行の範囲（一覧の行の数の中で、1 から数える）を書く。
   id は、ファイルと最初の変わった行から作るので、PR にコミットが増えて実行し直しても、同じ所は同じ id になる。
+  Markdown のファイル（.md）は、行ごとに描く形（見出し ・ 表の行 ・ 箇条 ・ 段落 ・ コード）と、消した行と足した行の対で変わった語の印を書き入れる。
+画面を添える：python3 hunks.py --preview <承認の画面の JSON> <差分の id> <後の画面の HTML> [<前の画面の HTML>]
+  HTML を描くファイル（テンプレートなど）の差分に、描いた画面を添える。承認の画面は、それを差分の代わりに、分離した入れ物の中に描く。
 確かめる：python3 hunks.py --check <承認の画面の JSON>
   差分の id と行の範囲 ・ 信じてよいかの対象 ・ 変わった所の id の重なり ・ その他の変更の理由を確かめ、
   shape と同じ形（ok ・ violations）で返す。違反があれば終了コード 1。描く前に実行する。
@@ -15,6 +18,13 @@ import json
 import re
 import sys
 
+import difflib
+
+TOKEN = re.compile(r"[A-Za-z0-9_]+|\s+|.", re.S)
+INLINE = re.compile(r"`[^`]+`|\*\*[^*]+\*\*")
+LIST = re.compile(r"^(\s*)(?:[-*+]|\d+\.)\s+")
+HEADING = re.compile(r"^(#{1,6})\s+")
+SEPARATOR = re.compile(r"^\|?[\s:|-]+\|?$")
 HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 NO_TEXT = "中身の差分なし（バイナリ ・ 名前の変更 ・ 権限の変更など）"
 
@@ -82,8 +92,124 @@ def parse(text):
             base = "h" + hashlib.sha1(f'{f["path"]}\n{first}'.encode("utf-8")).hexdigest()[:6]
             seen[base] = seen.get(base, 0) + 1
             hid = base if seen[base] == 1 else f"{base}-{seen[base]}"
-            out.append({"id": hid, "path": f["path"], **h})
+            hunk = {"id": hid, "path": f["path"], **h}
+            if f["path"].endswith(".md"):
+                hunk["view"] = "markdown"
+                markdown(hunk["lines"])
+            out.append(hunk)
     return out
+
+
+def marks(a, b):
+    """2 つの行で、変わった文字の位置（語は英数字のまとまり、ほかは 1 字ずつ）を返す。"""
+    ta, tb = TOKEN.findall(a), TOKEN.findall(b)
+    ma, mb = [False] * len(a), [False] * len(b)
+    pa = [0]
+    for x in ta:
+        pa.append(pa[-1] + len(x))
+    pb = [0]
+    for x in tb:
+        pb.append(pb[-1] + len(x))
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, ta, tb, autojunk=False).get_opcodes():
+        if op != "equal":
+            for k in range(pa[i1], pa[i2]):
+                ma[k] = True
+            for k in range(pb[j1], pb[j2]):
+                mb[k] = True
+    return ma, mb
+
+
+def parts(text, start, end, mark):
+    """text[start:end] を、コード ・ 太字 ・ 地の文と、変わった印で分けた部分の列にする。記号（` と **）は除く。"""
+    out = []
+
+    def add(s, e, style):
+        k = s
+        while k < e:
+            m = mark[k] if mark else False
+            j = k
+            while j < e and (mark[j] if mark else False) == m:
+                j += 1
+            part = {"text": text[k:j]}
+            if style:
+                part[style] = True
+            if m:
+                part["mark"] = True
+            out.append(part)
+            k = j
+
+    k = start
+    for m in INLINE.finditer(text, start, end):
+        add(k, m.start(), None)
+        if m.group().startswith("`"):
+            add(m.start() + 1, m.end() - 1, "code")
+        else:
+            add(m.start() + 2, m.end() - 2, "bold")
+        k = m.end()
+    add(k, end, None)
+    return [x for x in out if x["text"]]
+
+
+def markdown(lines):
+    """Markdown の行に、描く形（block ・ level ・ cells）を書き入れる。消した行と足した行は、並んだ順に対にして変わった語に印を付ける。
+    対の無い行（足しただけ ・ 消しただけ）には語の印を付けない。"""
+    pair = {}
+    i = 0
+    while i < len(lines):
+        if lines[i]["sign"] == "-":
+            j = i
+            while j < len(lines) and lines[j]["sign"] == "-":
+                j += 1
+            k = j
+            while k < len(lines) and lines[k]["sign"] == "+":
+                k += 1
+            for a, b in zip(range(i, j), range(j, k)):
+                pair[a], pair[b] = marks(lines[a]["text"], lines[b]["text"])
+            i = k
+        else:
+            i += 1
+    fence = False
+    for i, x in enumerate(lines):
+        text = x["text"]
+        mark = pair.get(i)  # 対の無い行は、行の印（＋ ・ − と地）だけで示す
+        if text.lstrip().startswith("```"):
+            fence = not fence
+            x.update(block="fence", cells=[])
+            continue
+        if fence:
+            x.update(block="code", cells=[[{"text": text}]])
+            continue
+        stripped = text.strip()
+        h, li = HEADING.match(text), LIST.match(text)
+        if not stripped:
+            x.update(block="blank", cells=[])
+        elif stripped.startswith("|") and SEPARATOR.match(stripped):
+            x.update(block="separator", cells=[])
+        elif stripped.startswith("|"):
+            s = text.index("|") + 1
+            e = text.rindex("|") if text.rstrip().endswith("|") and text.rindex("|") >= s else len(text)
+            cells, k = [], s
+            for m in re.finditer(r"\|", text[s:e] + "|"):
+                end = s + m.start()
+                cells.append(parts(text, k, end, mark))
+                k = end + 1
+            x.update(block="row", cells=cells)
+        elif h:
+            x.update(block="heading", level=len(h.group(1)), cells=[parts(text, h.end(), len(text), mark)])
+        elif li:
+            x.update(block="item", level=len(li.group(1)) // 2, cells=[parts(text, li.end(), len(text), mark)])
+        else:
+            x.update(block="text", cells=[parts(text, 0, len(text), mark)])
+    return lines
+
+
+def page_parts(html):
+    """描いた画面の HTML から、分離した入れ物に入れる見た目（style）と中身（body）を取り出す。:root と body の見た目は、入れ物に当て直す。"""
+    style = "\n".join(re.findall(r"<style>(.*?)</style>", html, re.S))
+    body = re.search(r"<body[^>]*>(.*)</body>", html, re.S)
+    body = re.sub(r"<script.*?</script>", "", body.group(1) if body else html, flags=re.S)
+    style = style.replace(":root", ":host").replace("body{", ".page{")
+    return {"style": style, "body": body}
 
 
 def violation(location, reason, path):
@@ -113,6 +239,9 @@ def check(doc, path):
         for j, target in enumerate(t.get("for", [])):
             if target != "全体" and target not in ids:
                 found.append(violation(f"/review/trust/{i}/for/{j}", f"対象 {target} の変わった所が無い", path))
+    for hid in (r.get("previews") or {}):
+        if hid not in hunks:
+            found.append(violation(f"/review/previews/{hid}", f"画面を添えた差分 {hid} が review.hunks に無い（hunks.py を実行し直したら、--preview も実行し直す）", path))
     rest = [h for h in hunks if h not in used]
     if rest and not r.get("other"):
         found.append(violation("/review", f"どの変わった所にも結びつかない差分（{len(rest)} 件）があるのに、その他の変更の理由（other）が無い", path))
@@ -130,8 +259,23 @@ def main():
             found = check(json.load(f), args[1])
         print(json.dumps({"ok": not found, "violations": found}, ensure_ascii=False, indent=2))
         sys.exit(1 if found else 0)
+    if len(args) in (4, 5) and args[0] == "--preview":
+        with open(args[1], encoding="utf-8") as f:
+            doc = json.load(f)
+        if args[2] not in {h["id"] for h in doc.get("review", {}).get("hunks", [])}:
+            sys.exit(f"差分 {args[2]} が review.hunks にありません。先に gh pr diff <URL> | python3 hunks.py {args[1]} を実行し、一覧の id を渡してください")
+        shown = {}
+        for side, file in zip(("after", "before"), args[3:]):
+            with open(file, encoding="utf-8") as f:
+                shown[side] = page_parts(f.read())
+        doc["review"].setdefault("previews", {})[args[2]] = shown
+        with open(args[1], "w", encoding="utf-8") as f:
+            json.dump(doc, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+        print(f"{args[2]} に画面を添えた（{' ・ '.join(shown)}）")
+        return
     if len(args) != 1 or sys.stdin.isatty():
-        sys.exit("使い方：gh pr diff <URL> | python3 hunks.py <承認の画面の JSON>。確かめるだけなら python3 hunks.py --check <承認の画面の JSON>")
+        sys.exit("使い方：gh pr diff <URL> | python3 hunks.py <承認の画面の JSON>。画面を添えるなら python3 hunks.py --preview <承認の画面の JSON> <差分の id> <後の画面の HTML> [<前の画面の HTML>]。確かめるだけなら python3 hunks.py --check <承認の画面の JSON>")
     path = args[0]
     with open(path, encoding="utf-8") as f:
         doc = json.load(f)
@@ -142,6 +286,7 @@ def main():
         sys.exit("差分を読めませんでした。gh pr diff <URL> の出力を渡しているか確かめてください")
     hunks = parse(text)
     doc["review"]["hunks"] = hunks
+    doc["review"].pop("previews", None)  # 差分を取り直したら、画面も添え直す
     with open(path, "w", encoding="utf-8") as f:
         json.dump(doc, f, ensure_ascii=False, indent=2)
         f.write("\n")

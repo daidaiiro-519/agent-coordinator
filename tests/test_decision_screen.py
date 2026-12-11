@@ -2,6 +2,7 @@ import copy
 import hashlib
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -122,7 +123,11 @@ class DecisionScreen(unittest.TestCase):
         self.assertLess(b1, page.index("◆ ここで、決める場面では決める画面の Skill を呼ぶようにした"))
         self.assertLess(page.index("◆ ここで、決める場面では決める画面の Skill を呼ぶようにした"), page.index('<span class="cid">B2</span>'))
         self.assertIn('<div class="l add"><span class="n">', page)  # 1 列の統一差分。足した行は ＋ と地で示す
-        self.assertIn('<div class="l del"><span class="n">', page)
+        self.assertIn('<div class="b del"><span class="s">−</span>', page)  # Markdown は描いた姿で、消した行は − と地
+        self.assertIn('<tr class="add"><td class="sc"><span class="s">+</span>', page)  # 表の行のまま見せる
+        self.assertIn("<ins>", page)  # 対になった行の、変わった語に下線
+        self.assertIn('<div class="pv-box" inert><template shadowrootmode="open">', page)  # HTML を描くテンプレートは、描いた画面を分離した入れ物に
+        self.assertIn("変更：後の画面", page)
         self.assertNotIn('class="hunk', page)
         self.assertIn('<div class="tr-for">対象：B2</div>', page)
         self.assertLess(page.index("<h2>構成の前後</h2>"), page.index("<h2>信じてよいか</h2>"))
@@ -137,7 +142,8 @@ class DecisionScreen(unittest.TestCase):
         self.assertIn(">D1 PR #33 を通すか</text>", page)  # 後の段に、このページの事項を縮めて描く
         self.assertIn(">（decision-screen）</text>", page)
         self.assertIn('<span class="d">', page)
-        self.assertNotIn('class="remaining"', page)
+        own = re.sub(r"<template shadowrootmode.*?</template>", "", page, flags=re.S)  # 添えた画面（決める画面）の中身を除いた、承認の画面だけ
+        self.assertNotIn('class="remaining"', own)
         self.assertIn('<code id="line">D1-A</code>', page)
 
     def test_sections_without_change_are_not_drawn(self):
@@ -274,7 +280,7 @@ class DecisionScreen(unittest.TestCase):
             run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--check", str(path)], capture_output=True)
             return run.returncode, json.loads(run.stdout.decode("utf-8"))
 
-    def test_hunks_script_writes_side_by_side_rows_from_pr_diff(self):
+    def test_hunks_script_writes_unified_lines_from_pr_diff(self):
         diff = """diff --git a/x.sql b/x.sql
 --- a/x.sql
 +++ b/x.sql
@@ -297,13 +303,47 @@ Binary files a/logo.png and b/logo.png differ
         self.assertEqual([h["path"] for h in hunks], ["x.sql", "old.md", "logo.png"])
         self.assertEqual(hunks[0]["lines"][1:3], [{"sign": "-", "n": 2, "text": "-- 古い注記"}, {"sign": "+", "n": 2, "text": "++ 新しい注記"}])
         self.assertEqual(hunks[0]["lines"][4], {"sign": " ", "n": 4, "text": "d"})
-        self.assertEqual(hunks[1]["lines"], [{"sign": "-", "n": 1, "text": "gone"}])
+        self.assertEqual(hunks[1]["lines"], [{"sign": "-", "n": 1, "text": "gone", "block": "text", "cells": [[{"text": "gone"}]]}])
+        self.assertEqual(hunks[1]["view"], "markdown")
+        self.assertNotIn("view", hunks[0])
         self.assertEqual(hunks[2]["lines"], [])
         self.assertIn("バイナリ", hunks[2]["note"])
         self.assertIn(f"{hunks[0]['id']}\tx.sql:2\t5 行", out)
         # 前に差分が増えても、同じ所は同じ id
         again, _ = self.hunks("diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n-p\n+q\n" + diff)
         self.assertEqual(again[1]["id"], hunks[0]["id"])
+
+    def test_markdown_lines_are_drawn_with_changed_words_marked(self):
+        diff = """diff --git a/s.md b/s.md
+--- a/s.md
++++ b/s.md
+@@ -1,3 +1,4 @@
+ ## 手順
+-| 5 | 取り込む | `thread.py list` で見る |
++| 5 | 取り込む | `thread.py list` で見て、確かめる |
++- 新しい箇条
+"""
+        hunks, _ = self.hunks(diff)
+        lines = hunks[0]["lines"]
+        self.assertEqual((lines[0]["block"], lines[0]["level"]), ("heading", 2))
+        self.assertEqual(lines[2]["block"], "row")
+        self.assertEqual(lines[2]["cells"][2], [{"text": " "}, {"text": "thread.py list", "code": True}, {"text": " で見"}, {"text": "て、確かめ", "mark": True}, {"text": "る "}])
+        self.assertEqual(lines[1]["cells"][2][-1], {"text": " で見る "})  # 消した側には、変わった語が無い（足しただけ）
+        self.assertEqual(lines[3], {"sign": "+", "n": 3, "text": "- 新しい箇条", "block": "item", "level": 0, "cells": [[{"text": "新しい箇条"}]]})  # 対の無い行は、行の印だけ
+
+    def test_preview_is_attached_to_a_hunk_and_scripts_are_dropped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = write(tmp, REVIEW)
+            screen = pathlib.Path(tmp) / "screen.html"
+            screen.write_text("<html><head><style>:root{--a:1}body{margin:0}</style></head><body><p>画面</p><script>alert(1)</script></body></html>", encoding="utf-8")
+            hid = REVIEW["review"]["hunks"][0]["id"]
+            run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), hid, str(screen)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            shown = json.loads(doc.read_text(encoding="utf-8"))["review"]["previews"][hid]["after"]
+            self.assertEqual(shown, {"style": ":host{--a:1}.page{margin:0}", "body": "<p>画面</p>"})
+            run = subprocess.run([sys.executable, str(SKILL / "scripts" / "hunks.py"), "--preview", str(doc), "h000000", str(screen)], capture_output=True, text=True)
+            self.assertNotEqual(run.returncode, 0)
+            self.assertIn("一覧の id を渡して", run.stderr)
 
     def test_hunks_check_returns_broken_references_as_violations(self):
         code, result = self.check_refs(REVIEW)
