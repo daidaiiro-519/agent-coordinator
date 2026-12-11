@@ -39,13 +39,15 @@ h3.q{font-size:{{ tokens.font.heading.css }};margin:0 0 {{ tokens.space.small.cs
 .legend{font-size:{{ tokens.font.small.css }};color:var(--muted);margin-bottom:{{ tokens.space.medium.css }};display:flex;flex-wrap:wrap;gap:{{ tokens.space.xsmall.css }} {{ tokens.space.medium.css }};align-items:center}
 .legend i{display:inline-block;width:1.6em;height:1em;vertical-align:-0.15em;margin-right:{{ tokens.space.xsmall.css }};border-radius:{{ tokens.space.xsmall.css }};font-style:normal;font-size:{{ tokens.font.small.css }};line-height:1em;text-align:right;color:var(--accent)}
 .legend .lg-hi{background:var(--accent-soft);border:2px solid var(--accent-line)}
+.legend .lg-ink{color:var(--ink);text-align:center}
+.legend .lg-mu{color:var(--muted);text-align:center}
 .legend .lg-bx{background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line)}
 .legend .lg-dash{border:{{ tokens.size.rule.css }} dashed var(--line)}
 .pair>.card+.card{margin-top:0}
 .card{background:var(--surface);border:{{ tokens.size.rule.css }} solid var(--line);border-radius:{{ tokens.size['card-radius'].css }};padding:{{ tokens.space.card.css }}}
 {#- スマホの幅では、面を画面の端まで広げて入れ物を 1 段にし、本文の幅を取る。面の外の物にだけ左右の余白を付ける #}
-@media (max-width: {{ tokens.size.narrow.css }}){.wrap{padding-left:0;padding-right:0}
-.wrap>:not(section):not(.card),section>:not(.card):not(.pair):not(.stack){padding-left:{{ tokens.space.medium.css }};padding-right:{{ tokens.space.medium.css }}}
+@media (max-width: {{ tokens.size.narrow.css }}){main.wrap{padding-left:0;padding-right:0}
+main.wrap>:not(section):not(.card),main section>:not(.card):not(.pair):not(.stack){padding-left:{{ tokens.space.medium.css }};padding-right:{{ tokens.space.medium.css }}}
 .card{border-radius:0;border-left:0;border-right:0;padding:{{ tokens.space.medium.css }}}}
 .sen{display:block}
 .card+.card{margin-top:{{ tokens.space.small.css }}}

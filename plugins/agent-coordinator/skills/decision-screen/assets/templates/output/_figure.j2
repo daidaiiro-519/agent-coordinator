@@ -34,7 +34,7 @@
 {{ (screen.options | length + 2) if s.look == looks[2] else s.lines | length }}
 {%- endmacro %}
 
-{# 振る舞いの流れ。段ごとに、端末 ・ 枠 ・ 決める画面の箱を上から積み、箱の 1 行目に誰を書く。強調は、最初の「変わった」段だけ。
+{# 振る舞いの流れ。段ごとに、端末 ・ 枠 ・ 決める画面の箱を上から積み、箱の 1 行目に誰を書く。強調（◆ と太い線）は、最初の「変わった」段だけ。ほかの「変わった」段は、濃い文字で示す。
    決める画面の段は操作できない見本の絵で、選択肢と返す 1 行だけを書く（ボタンは描かない）。
    looks は見た目の列挙（端末 ・ 枠 ・ 決める画面）、ases は文の出し方の列挙（文 ・ 見出し ・ 選択肢 ・ 推奨の選択肢 ・ 返す 1 行）、
    changed は状態「変わった」、rec は推奨の語、rows は前と後で同じ段の行の数の大きい方（左右の箱の高さをそろえる）、
@@ -72,7 +72,7 @@
 {%- elif l.as == ases[2] or l.as == ases[3] %}{% set room = G.width - G.option_x - G.pad - ((width(rec) | int + G.tag_gap) if l.as == ases[3] else 0) %}
 <text class="tx" x="{{ G.option_x }}" y="{{ ly }}"{{ fit(l.text, room) }}>{{ l.text }}</text>{% if l.as == ases[3] %}<text class="am sm" x="{{ G.option_x + [width(l.text) | int, room] | min + G.tag_gap }}" y="{{ ly }}">{{ rec }}</text>{% endif %}
 {%- else %}
-<text class="{{ 'tx' if hot else 'mu' }}{{ ' b' if l.as == ases[1] else '' }}{{ ' mono b' if l.as == ases[4] else '' }}" x="{{ G.pad }}" y="{{ ly }}"{{ fit(l.text, G.width - 2 * G.pad) }}>{{ l.text }}</text>
+<text class="{{ 'tx' if s.state == changed else 'mu' }}{{ ' b' if l.as == ases[1] else '' }}{{ ' mono b' if l.as == ases[4] else '' }}" x="{{ G.pad }}" y="{{ ly }}"{{ fit(l.text, G.width - 2 * G.pad) }}>{{ l.text }}</text>
 {%- endif %}
 {%- endfor %}
 {%- endif %}
@@ -87,14 +87,15 @@
 {%- if absent %}
 <text class="mu sm" x="{{ x + w // 2 }}" y="{{ y + h // 2 + 5 }}" text-anchor="middle">{{ b.state }}</text>
 {%- else %}{% if hot %}{{ mark(x + w, y) }}{% endif %}
-<text class="{{ 'tx' if hot else 'mu' }} b" x="{{ x + G.pad }}" y="{{ y + G.name_y }}"{{ fit(b.name, w - 2 * G.pad - G.mark_w) }}>{{ b.name }}</text>
-{%- if b.note %}<text class="{{ 'tx' if hot else 'mu' }} sm" x="{{ x + G.pad }}" y="{{ y + G.note_y }}"{{ fit(b.note, w - 2 * G.pad) }}>{{ b.note }}</text>{% endif %}
+<text class="{{ 'tx' if b.state == states[1] else 'mu' }} b" x="{{ x + G.pad }}" y="{{ y + G.name_y }}"{{ fit(b.name, w - 2 * G.pad - G.mark_w) }}>{{ b.name }}</text>
+{%- if b.note %}<text class="{{ 'tx' if b.state == states[1] else 'mu' }} sm" x="{{ x + G.pad }}" y="{{ y + G.note_y }}"{{ fit(b.note, w - 2 * G.pad) }}>{{ b.note }}</text>{% endif %}
 {%- if b.internal %}<text class="mu sm mono" x="{{ x + G.pad }}" y="{{ y + (G.internal_y if b.note else G.note_y) }}"{{ fit("（" ~ b.internal ~ "）", w - 2 * G.pad) }}>（{{ b.internal }}）</text>{% endif %}
 {%- endif %}
 {%- endmacro %}
 
 {# 構成の図。囲み（i0〜i2 を上から積む）と、囲みの下に o0 ・ o1 を上から積み、つながりを、元の箱の辺から先の箱の辺までの矢印で結ぶ。
-   強調は、i0 → o1 の順で最初の「変わった」箱だけ。
+   強調（◆ と太い線）は、i0 → o1 の順で最初の「変わった」箱だけ。ほかの「変わった」箱とつながりは、濃い文字で示す。
+   囲みの外の箱とのつながりは、囲みのいちばん下の箱とだけ結ぶ（ほかの箱を横切らないよう、スキーマが断る）。
    o0 は右を空けて細くし、o1 とのつながりはその右を通す。states は状態の列挙（変わらない ・ 変わった ・ 無い） #}
 {% macro diagram(d, key, label, states) -%}
 {%- set inner = ["i0", "i1", "i2"] | select("in", d.boxes) | list %}{% set outer = ["o0", "o1"] | select("in", d.boxes) | list %}
@@ -125,7 +126,7 @@
 {%- set y1 = oys[o] if a[0] == "o" else ys[i] + G.inner_h %}{% set y2 = ys[i] + G.inner_h if a[0] == "o" else oys[o] %}
 {%- endif %}
 <path class="{{ cls }}" data-from="{{ key }}-{{ a }}" data-to="{{ key }}-{{ b }}" d="M{{ x }} {{ y1 }}V{{ y2 }}" marker-end="url(#{{ mk }})"/>
-{%- if l.label %}{% set ty = ((y1 + y2) // 2 + 5) if a[0] == "i" and b[0] == "i" else ((ib + oy) // 2 + 5) %}{% set left = (a[0] == "i" and b[0] == "i") or x + G.link_label_dx + width(l.label) | int > G.width %}<text class="mu sm" x="{{ x - G.link_label_dx if left else x + G.link_label_dx }}" y="{{ ty }}"{% if left %} text-anchor="end"{% endif %}>{{ l.label }}</text>{% endif %}
+{%- if l.label %}{% set ty = ((y1 + y2) // 2 + 5) if a[0] == "i" and b[0] == "i" else ((ib + oy) // 2 + 5) %}{% set left = (a[0] == "i" and b[0] == "i") or x + G.link_label_dx + width(l.label) | int > G.width %}<text class="{{ 'tx' if l.state == states[1] else 'mu' }} sm" x="{{ x - G.link_label_dx if left else x + G.link_label_dx }}" y="{{ ty }}"{% if left %} text-anchor="end"{% endif %}>{{ l.label }}</text>{% endif %}
 {%- endif %}
 {%- endfor %}
 </svg>

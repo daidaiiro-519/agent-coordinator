@@ -7,7 +7,7 @@
 {% macro selected() %}選択しました。コピーして端末に貼ってください{% endmacro %}
 {% macro open_items() %}まだ選んでいない事項：{% endmacro %}
 {# 図の凡例。states は状態の列挙（変わらない ・ 変わった ・ 無い）の、図に出る物 #}
-{% macro legend(states) %}<span><i class="lg-hi"></i>◆ の付いた太い線の箱：{{ states[1] }}</span><span><i class="lg-bx"></i>細い線の箱 ・ 薄い文字：{{ states[0] }}</span>{% if states | length > 2 %}<span><i class="lg-dash"></i>破線の空の箱：{{ states[2] }}</span>{% endif %}{% endmacro %}
+{% macro legend(states) %}<span><i class="lg-hi"></i>◆ の付いた太い線の箱：{{ states[1] }}（図ごとに 1 か所）</span><span><i class="lg-bx lg-ink">字</i>細い線の箱 ・ 濃い文字：ほかに{{ states[1] }}物</span><span><i class="lg-bx lg-mu">字</i>細い線の箱 ・ 薄い文字：{{ states[0] }}</span>{% if states | length > 2 %}<span><i class="lg-dash"></i>破線の空の箱：{{ states[2] }}</span>{% endif %}{% endmacro %}
 {% macro hunk_count(path, hunks, rows) %}{{ path }}（{{ hunks }} か所 ・ {{ rows }} 行）{% endmacro %}
 {% macro missing_hunk(id) %}差分 {{ id }} の行が review.hunks にありません。scripts/hunks.py --check で確かめてください{% endmacro %}
 {% macro sample() %}見本{% endmacro %}

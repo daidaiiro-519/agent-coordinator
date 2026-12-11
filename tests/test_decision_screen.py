@@ -250,6 +250,15 @@ class DecisionScreen(unittest.TestCase):
         found = self.violations(change)
         self.assertTrue(any(v["location"] == "/review/structure/after/links/3" and "囲みの外" in v["reason"] and "箱の間が狭く" in v["reason"] for v in found), found)
 
+    def test_outer_link_to_an_inner_box_that_is_not_the_lowest_is_refused(self):
+        # 囲みの外の箱と i0 を結ぶと、矢印が i1 を横切る
+        def change(d):
+            d.clear()
+            d.update(copy.deepcopy(REVIEW))
+            d["review"]["structure"]["after"]["links"].append({"from": "i0", "to": "o1", "state": "変わった"})
+        found = self.violations(change)
+        self.assertTrue(any(v["location"] == "/review/structure/after" and "一番下の箱" in v["reason"] for v in found), found)
+
     def hunks(self, diff, doc=None):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "doc.json"
