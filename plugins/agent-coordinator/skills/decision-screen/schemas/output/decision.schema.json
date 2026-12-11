@@ -1103,7 +1103,10 @@
                 "id": "steps-same-scene",
                 "rule": "前と後で同じ場面を、同じ段の数と同じ誰で書く",
                 "principle": "同じ形を左右に並べると、変わった所だけが目に入る",
-                "related_fields": [],
+                "related_fields": [
+                  "/review/behavior/before/steps",
+                  "/review/behavior/after/steps"
+                ],
                 "good": [
                   {
                     "value": "前も後も コーディネーター → 利用者 → 承認が要る PR"
@@ -1355,7 +1358,10 @@
                 "id": "boxes-same-place",
                 "rule": "前と後で、同じ物の箱は同じ位置に置く。前に無い物は、前の図に状態「無い」で置く",
                 "principle": "同じ形を左右に並べると、変わった所だけが目に入る",
-                "related_fields": [],
+                "related_fields": [
+                  "/review/structure/before/boxes",
+                  "/review/structure/after/boxes"
+                ],
                 "good": [
                   {
                     "value": "前の i1 を「（無い）」で置き、後の i1 に decision-screen を置く"
@@ -1527,6 +1533,28 @@
                         "i0",
                         "i1",
                         "i2"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "description": "囲みの外の箱どうしのつながりは、箱の間が狭く名前を描けない。label を消す",
+                  "required": [
+                    "label"
+                  ],
+                  "properties": {
+                    "from": {
+                      "enum": [
+                        "o0",
+                        "o1"
+                      ]
+                    },
+                    "to": {
+                      "enum": [
+                        "o0",
+                        "o1"
                       ]
                     }
                   }

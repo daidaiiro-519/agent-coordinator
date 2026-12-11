@@ -210,11 +210,10 @@ class DecisionScreen(unittest.TestCase):
     def test_labels_stay_inside_the_figure(self):
         doc = copy.deepcopy(REVIEW)
         after = doc["review"]["structure"]["after"]
-        after["links"] = [{"from": "o0", "to": "o1", "label": "呼び出す", "state": "変わった"}, {"from": "i1", "to": "o1", "label": "部品を読込む", "state": "変わった"}]
+        after["links"] = [{"from": "i1", "to": "o1", "label": "部品を読込む", "state": "変わった"}]
         doc["review"]["behavior"]["after"]["steps"][0]["lines"][1]["text"] = "とても長い推奨の選択肢の文がここに入る"
         run, page = self.render(doc)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn('text-anchor="middle">呼び出す</text>', page)
         self.assertIn('text-anchor="end">部品を読込む</text>', page)
         self.assertIn('lengthAdjust="spacingAndGlyphs">とても長い推奨の選択肢の文がここに入る</text>', page)
 
@@ -223,8 +222,10 @@ class DecisionScreen(unittest.TestCase):
             d.clear()
             d.update(copy.deepcopy(REVIEW))
             d["review"]["structure"]["after"]["links"][0]["label"] = "呼ぶ"
+            d["review"]["structure"]["after"]["links"].append({"from": "o0", "to": "o1", "label": "呼ぶ", "state": "変わった"})
         found = self.violations(change)
-        self.assertTrue(any(v["location"] == "/review/structure/after/links/0" and "箱の間が狭く" in v["reason"] for v in found), found)
+        for at, where in ((0, "囲みの中"), (3, "囲みの外")):
+            self.assertTrue(any(v["location"] == f"/review/structure/after/links/{at}" and where in v["reason"] and "箱の間が狭く" in v["reason"] for v in found), found)
 
     def test_broken_diagram_is_returned_as_violation_not_template_error(self):
         doc = copy.deepcopy(REVIEW)

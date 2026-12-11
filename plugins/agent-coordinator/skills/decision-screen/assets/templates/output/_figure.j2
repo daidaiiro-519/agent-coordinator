@@ -83,7 +83,6 @@
 {%- set a = l["from"] %}{% set b = l.to %}
 {%- if a[0] == "o" and b[0] == "o" %}
 <path class="{{ cls }}" d="M{{ G.outer_w if a == 'o0' else G.outer_x1 }} {{ oy + G.outer_h // 2 }}H{{ G.outer_x1 - 2 if a == 'o0' else G.outer_w + 2 }}" marker-end="url(#{{ mk }})"/>
-{%- if l.label %}<text class="{{ 'am' if hot else 'mu' }} sm" x="{{ (G.outer_w + G.outer_x1) // 2 }}" y="{{ oy + G.outer_h // 2 - G.link_label_dx }}" text-anchor="middle">{{ l.label }}</text>{% endif %}
 {%- else %}
 {%- if a[0] == "i" and b[0] == "i" %}
 {%- set ya = G.inner_top + G.inner_step * inner.index(a) %}{% set yb = G.inner_top + G.inner_step * inner.index(b) %}{% set x = G.inner_link_x %}
