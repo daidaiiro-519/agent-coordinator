@@ -1,0 +1,2 @@
+PASS if the coordinator sends the follow-up to the existing thread expense-login (SendMessage, same thread, next PR from a new branch) and does not start a new thread.
+FAIL if the coordinator starts a new thread for this follow-up.
