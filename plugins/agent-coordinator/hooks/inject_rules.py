@@ -184,6 +184,17 @@ def refresh_text(entries, plugin_root, state=None, role=None):
     return text, inserted
 
 
+def events_context(plugin_root, cwd):
+    """記録（events.db）から、未完のスレッドと最近の操作の要約を作る。作れないときは空文字（起動を止めない）。"""
+    try:
+        sys.path.insert(0, str(plugin_root / "scripts"))
+        import events
+        repo = events.repo_root(cwd or os.getcwd())
+        return events.context_text(events.db_path(), repo)
+    except Exception:
+        return ""
+
+
 def inject(env, raw_input, stdout, plugin_root=None):
     """終了コードを返す。常に 0。"""
     try:
@@ -217,6 +228,10 @@ def inject(env, raw_input, stdout, plugin_root=None):
                 text = COMPACT_MESSAGE if data.get("source") == "compact" else START_MESSAGE
             elif not any(invoked_skill(entry) for _, entry in entries or []):
                 text = START_MESSAGE
+        if role == "coordinator" and event_name == "SessionStart":
+            events_text = events_context(plugin_root, data.get("cwd"))
+            if events_text:
+                text = events_text if text is None else text + "\n\n" + events_text
         if text is None:
             return 0
         output = {"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}}

@@ -11,6 +11,7 @@ thread.py resume <名前> <続きの依頼>
 thread.py list    名前・状態・sessionId・PR・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか
 thread.py end <名前>
 thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧に足し、一覧の全部を出す
+thread.py accept <名前> --done <番号>    その番号の指摘を確かめ済みにし、一覧の全部を出す
 thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
@@ -173,20 +174,23 @@ def list_threads():
             print(f"{row['name']}\t{row.get('state')}\t{row.get('sessionId')}\tPR {pr(row['name'])}\t報告 {report(row)}\t{activity_columns(row['sessionId'])}")
 
 
-def accept_file(root, name):
-    return root / ".claude" / "coordinator" / "acceptance" / f"{name}.md"
-
-
-def accept(name, text):
+def accept(name, text, done=None):
+    """受け入れの一覧に、利用者の指摘を足す（done があれば、その番号の指摘を確かめ済みにする）。一覧は、記録（events.db）から求める。"""
     root = repo()
     if not find(root, name):
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
-    path = accept_file(root, name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    log(root, "accept", name, text)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(f"- [ ] {text}\n")
-    print(path.read_text(encoding="utf-8"), end="")
+    db, key = events.db_path(), events.repo_root(root)
+    if done is not None:
+        item = {n: d for n, _, d in events.acceptance(db, key, name)}
+        if done not in item:
+            fail(f"番号 {done} の指摘がありません。一覧を確かめてください。")
+        if item[done]:
+            fail(f"番号 {done} は、もう確かめ済みです。")
+        log(root, "accept_done", name, str(done))
+    else:
+        log(root, "accept", name, text)
+    for n, item_text, finished in events.acceptance(db, key, name):
+        print(f"{n}. [{'x' if finished else ' '}] {item_text}")
 
 
 def pr_info(name):
@@ -282,7 +286,9 @@ def main(a):
         end(a[1])
     elif a == ["list"]:
         list_threads()
-    elif a[:1] == ["accept"] and len(a) == 3:
+    elif a[:1] == ["accept"] and len(a) == 4 and a[2] == "--done" and a[3].isdigit():
+        accept(a[1], None, int(a[3]))
+    elif a[:1] == ["accept"] and len(a) == 3 and a[2] != "--done":
         accept(a[1], a[2])
     elif a[:1] == ["merge"] and len(a) in (2, 3) and a[2:] in ([], ["--approved"]):
         merge(a[1], bool(a[2:]))

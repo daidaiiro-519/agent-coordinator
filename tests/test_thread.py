@@ -164,14 +164,30 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(ttl, 3600)
         self.assertEqual(ts, 1797070200.0)
 
-    def test_accept_appends_and_prints_whole_list(self):
+    def test_accept_appends_numbers_and_prints_whole_list(self):
         with tempfile.TemporaryDirectory() as root:
             fake = Fake([row("csv-reader", "s-1", 1, cwd=root)])
             with mock.patch.object(thread, "repo", return_value=pathlib.Path(root)):
                 self.run_main(fake, "accept", "csv-reader", "矢印が箱に届く")
                 code, out, _ = self.run_main(fake, "accept", "csv-reader", "余白を揃える")
             self.assertEqual(code, 0)
-            self.assertEqual(out, "- [ ] 矢印が箱に届く\n- [ ] 余白を揃える\n")
+            self.assertEqual(out, "1. [ ] 矢印が箱に届く\n2. [ ] 余白を揃える\n")
+            self.assertFalse((pathlib.Path(root) / ".claude").exists())
+
+    def test_accept_done_closes_one_item_and_rejects_bad_numbers(self):
+        with tempfile.TemporaryDirectory() as root:
+            fake = Fake([row("csv-reader", "s-1", 1, cwd=root)])
+            with mock.patch.object(thread, "repo", return_value=pathlib.Path(root)):
+                self.run_main(fake, "accept", "csv-reader", "矢印が箱に届く")
+                self.run_main(fake, "accept", "csv-reader", "余白を揃える")
+                code, out, _ = self.run_main(fake, "accept", "csv-reader", "--done", "1")
+                self.assertEqual((code, out), (0, "1. [x] 矢印が箱に届く\n2. [ ] 余白を揃える\n"))
+                code, _, err = self.run_main(fake, "accept", "csv-reader", "--done", "1")
+                self.assertEqual(code, 1)
+                self.assertIn("確かめ済み", err)
+                code, _, err = self.run_main(fake, "accept", "csv-reader", "--done", "9")
+                self.assertEqual(code, 1)
+                self.assertIn("ありません", err)
 
     def merge_fake(self, body, mergeable="MERGEABLE", checks=None, state="OPEN", **kw):
         view = json.dumps({"body": body, "mergeable": mergeable, "statusCheckRollup": checks if checks is not None else [{"name": "review", "conclusion": "SUCCESS"}]})

@@ -3,7 +3,7 @@ name: coordinator-local
 description: コーディネーターのローカル（Claude Code CLI）での手順。agent 定義に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。
 ---
 
-# コーディネーターのローカルの手順（版 0.22.0）
+# コーディネーターのローカルの手順（版 0.23.0）
 
 ローカル（Claude Code CLI）で、coordinator-rules の役割と判断を行うための手順です。
 
@@ -22,7 +22,7 @@ coordinator-rules の「要点の手順」を、次の置き場所で行いま�
 | 記録 | 使い方 |
 |---|---|
 | 共有のタスク一覧（`TaskList`） | 動いている作業と、依存（`TaskUpdate` の `addBlockedBy`）の確認にだけ使う。完了したタスクは、対話のセッションでは一覧から消えることがある |
-| `thread.py list`（下の「スレッドのコマンド」） | 終わったスレッドも含めた、起動したリポジトリのスレッドの名前・状態・PR・報告のファイル |
+| `thread.py list`（下の「スレッドのコマンド」） | 終わったスレッドも含めた、このリポジトリのスレッドの名前・状態・PR・報告のファイル |
 | ユーザーに伝えた計画の返事 | 計画の正 |
 
 ## 依頼文の返信先
@@ -37,10 +37,10 @@ coordinator-rules の「要点の手順」を、次の置き場所で行いま�
 |---|---|
 | `thread.py start <名前> <Agent> <モデル> "<依頼文>"` | スレッドを立てる |
 | `thread.py resume <名前> "<続きの依頼>"` | 止まったスレッドを、同じ設定と worktree で続ける |
-| `thread.py list` | 起動したリポジトリのスレッドの、名前・状態（`working`・`blocked`・`done` など）・PR・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか（有・無）を出す |
+| `thread.py list` | このリポジトリのスレッドの、名前・状態（`working`・`blocked`・`done` など）・PR・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュ（有・無）を出す |
 | `thread.py end <名前>` | `claude stop` と `claude rm` を行う |
-| `thread.py accept <名前> "<指摘>"` | 利用者の指摘を受け入れの一覧に足し、一覧の全部を出す |
-| `thread.py merge <名前> [--approved]` | 承認・食い違い・チェックを確かめてマージし、`git pull --ff-only` をする。確かめに通らなければ止まって理由を出す |
+| `thread.py accept <名前> "<指摘>"`（確かめ済みは `--done <番号>`） | 利用者の指摘を受け入れの一覧に足す。一覧の全部を出す |
+| `thread.py merge <名前> [--approved]` | 承認・食い違い・チェックを確かめてマージし、`git pull --ff-only` をする。通らなければ止まって理由を出す |
 | `thread.py sweep` | PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる） |
 
 ## 背景に移った後

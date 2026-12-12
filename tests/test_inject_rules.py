@@ -1,3 +1,4 @@
+import os
 from unittest import mock
 import importlib.util
 import io
@@ -53,6 +54,14 @@ def transcript(test, entries):
 
 
 class InjectRules(unittest.TestCase):
+    def setUp(self):
+        # 記録は、利用者の events.db ではなく、試験用の場所を見る
+        self._data = tempfile.TemporaryDirectory()
+        self.addCleanup(self._data.cleanup)
+        patcher = mock.patch.dict(os.environ, {"AGENT_COORDINATOR_DATA": self._data.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_env_unset_prints_nothing(self):
         self.assertEqual(run({}, event("startup")), (0, ""))
 
@@ -357,3 +366,83 @@ class InjectRules(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EventsContext(unittest.TestCase):
+    def setUp(self):
+        self._data = tempfile.TemporaryDirectory()
+        self.addCleanup(self._data.cleanup)
+        patcher = mock.patch.dict(os.environ, {"AGENT_COORDINATOR_DATA": self._data.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.repo = pathlib.Path(self._data.name) / "repo"
+        self.repo.mkdir()
+        import subprocess
+        subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
+        sys.path.insert(0, str(PLUGIN / "scripts"))
+        import events
+        self.events = events
+        self.key = events.repo_root(self.repo)
+
+    def log(self, kind, thread, summary=""):
+        self.events.record(self.events.db_path(), repo=self.key, kind=kind, thread=thread, summary=summary)
+
+    def start_event(self, **extra):
+        return event("startup", agent_type="agent-coordinator:coordinator", cwd=str(self.repo), **extra)
+
+    def context(self, raw):
+        code, out = run({}, raw)
+        self.assertEqual(code, 0)
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+    def test_open_threads_and_recent_operations_are_injected_for_coordinator(self):
+        self.log("thread_start", "csv-reader", "agent=x")
+        self.log("accept", "csv-reader", "矢印が届く")
+        self.log("thread_start", "done-one")
+        self.log("thread_merge", "done-one")
+        text = self.context(self.start_event())
+        self.assertIn("未完のスレッド", text)
+        self.assertIn("csv-reader（最後の操作", text)
+        self.assertIn("受け入れの未確認 1 件", text)
+        self.assertNotIn("- done-one（", text)
+        self.assertIn("最近の操作", text)
+
+    def test_not_injected_for_thread_or_without_records(self):
+        self.log("thread_start", "csv-reader")
+        self.assertNotIn("未完のスレッド", self.context(event("startup", agent_type="agent-coordinator:thread", cwd=str(self.repo))))
+        self.assertEqual(self.context(event("startup", cwd=str(self.repo))), "")
+
+    def test_other_repository_rows_are_not_mixed(self):
+        self.events.record(self.events.db_path(), repo="/else", kind="thread_start", thread="other-repo-thread")
+        self.assertNotIn("other-repo-thread", self.context(self.start_event()))
+
+    def test_broken_database_does_not_stop_startup(self):
+        (pathlib.Path(self._data.name) / "events.db").write_text("not a database")
+        text = self.context(self.start_event())
+        self.assertNotIn("未完のスレッド", text)
+
+    def test_injected_text_stays_short(self):
+        for i in range(60):
+            self.log("thread_start", f"t{i}", "あ" * 300)
+        text = self.events.context_text(self.events.db_path(), self.key)
+        self.assertLess(len(text), 3500)
+        self.assertIn("ほか 50 件", text)
+        self.assertIn(text, self.context(self.start_event()))
+
+    def test_acceptance_numbers_and_done(self):
+        self.log("thread_start", "a")
+        self.log("accept", "a", "一つ目")
+        self.log("accept", "a", "二つ目")
+        self.log("accept_done", "a", "1")
+        self.assertEqual(self.events.acceptance(self.events.db_path(), self.key, "a"), [(1, "一つ目", True), (2, "二つ目", False)])
+
+    def test_acceptance_resets_at_a_new_thread_with_the_same_name(self):
+        self.log("thread_start", "a")
+        self.log("accept", "a", "古い")
+        self.log("thread_end", "a")
+        self.log("thread_start", "a")
+        self.assertEqual(self.events.acceptance(self.events.db_path(), self.key, "a"), [])
+
+    def test_env_override_wins_over_plugin_data(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": "/x/y"}):
+            self.assertEqual(str(self.events.db_path()), str(pathlib.Path(self._data.name) / "events.db"))
