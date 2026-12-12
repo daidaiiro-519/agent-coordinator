@@ -68,7 +68,7 @@ claude plugin install agent-coordinator@agent-coordinator --scope project
 }
 ```
 
-4. リポジトリの `.gitignore` に、`.claude/settings.local.json` を足します。
+4. リポジトリの `.gitignore` に、`.claude/settings.local.json` と `.claude/coordinator/` を足します。
 
 | 項目 | 置き場所 | 役割 |
 |---|---|---|
@@ -123,6 +123,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `plugins/agent-coordinator/skills/review-setup/claude-review.yml` | 入れるワークフロー。`.github/workflows/claude-review.yml` と中身が同じ |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。skill `coordinator-rules` と `coordinator-local` を呼ぶ1文だけを持つ |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。skill `thread-rules` を呼ぶ1文だけを持つ |
+| `plugins/agent-coordinator/hooks/record_event.py` ・ `scripts/events.py` | 回し方の記録。ツール・Skill・Agent・プロンプト・停止・要約などを、`.claude/coordinator/events.db`（SQLite、追記のみ）に 1 行ずつ足す。Stop では、トークンの累積と文脈の大きさも足す。ツールの出力とプロンプトの全文は保存しない（要約は 200 文字）。`thread.py events` で見る。分析はしない |
 | `plugins/agent-coordinator/hooks/hooks.json` | `TaskCreated`、`SessionStart`、`UserPromptSubmit`、`PreToolUse`（Artifact）にフックを結びつける |
 | `plugins/agent-coordinator/hooks/check_task_subject.py` | タスクの題名の形を確かめるフック |
 | `plugins/agent-coordinator/hooks/check_artifact_read.py` | コーディネーターが Artifact の本文を読むのを止めるフック |

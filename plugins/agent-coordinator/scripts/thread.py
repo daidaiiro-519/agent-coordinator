@@ -12,9 +12,13 @@ thread.py list    名前・状態・sessionId・PR・報告のファイル・最
 thread.py end <名前>
 thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧に足し、一覧の全部を出す
 thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
+thread.py events [件数]    記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
 """
 import json, re, subprocess, sys, time, pathlib, datetime
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import events
 
 FIRST_LINE = "作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。"
 SETTINGS = json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread"}})
@@ -31,6 +35,22 @@ def repo():
     if r.returncode:
         fail("git のリポジトリの中で実行してください（コーディネーターを起動したリポジトリの直下）。")
     return pathlib.Path(r.stdout.strip())
+
+
+def log(root, kind, thread, summary, **extra):
+    """スレッドの操作を記録する。記録の失敗は、操作を止めない。"""
+    try:
+        events.record(events.db_path(root), kind=kind, thread=thread, role="coordinator", summary=summary, **extra)
+    except Exception:
+        pass
+
+
+def show_events(limit):
+    rows = events.recent(events.db_path(repo()), limit)
+    for r in rows:
+        ts = datetime.datetime.fromtimestamp(r["ts"]).strftime("%m-%d %H:%M:%S")
+        ok = {1: "ok", 0: "NG"}.get(r["success"], "-")
+        print(f"{ts}\t{r['role'] or '-'}\t{r['thread'] or '-'}\t{r['kind']}\t{r['tool'] or '-'}\t{ok}\t{r['summary'] or ''}")
 
 
 def sessions(root):
@@ -59,6 +79,7 @@ def start(name, agent, model, body):
         row = find(root, name)
         if row:
             print(f"session: {row['sessionId']}")
+            log(root, "thread_start", name, f"agent={agent} model={model} session={row['sessionId']}", model=model)
             return
         time.sleep(1)
     fail(f"スレッド「{name}」が claude agents に出ません。`claude agents --json` で確かめてください。\n{r.stdout}")
@@ -79,6 +100,7 @@ def resume(name, body):
             subprocess.run(cmd, capture_output=True, text=True)
         fail(f"スレッド「{name}」は動いていたので、写し {m.group(1)} ができました。写しを止めて消しました。SendMessage でスレッドの名前あてに、notify_when_idle: true で頼んでください。")
     print(f"session: {row['sessionId']}")
+    log(root, "thread_resume", name, f"session={row['sessionId']}")
 
 
 def pr(name):
@@ -161,6 +183,7 @@ def accept(name, text):
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
     path = accept_file(root, name)
     path.parent.mkdir(parents=True, exist_ok=True)
+    log(root, "accept", name, text)
     with open(path, "a", encoding="utf-8") as f:
         f.write(f"- [ ] {text}\n")
     print(path.read_text(encoding="utf-8"), end="")
@@ -214,6 +237,7 @@ def merge(name, approved=False):
     if r.returncode:
         fail("git pull --ff-only に失敗しました。直さずに、理由を利用者に伝えてください。")
     print(f"merged: {url}")
+    log(root, "thread_merge", name, f"{url} approved={bool(approved)}")
 
 
 def sweep():
@@ -240,6 +264,7 @@ def end(name):
     if not row:
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
     failed = False
+    log(repo(), "thread_end", name, f"id={row['id']}")
     for cmd in (["claude", "stop", row["id"]], ["claude", "rm", row["id"]]):
         r = subprocess.run(cmd, capture_output=True, text=True)
         print((r.stdout + r.stderr).strip())
@@ -261,6 +286,8 @@ def main(a):
         accept(a[1], a[2])
     elif a[:1] == ["merge"] and len(a) in (2, 3) and a[2:] in ([], ["--approved"]):
         merge(a[1], bool(a[2:]))
+    elif a[:1] == ["events"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
+        show_events(int(a[1]) if len(a) == 2 else 30)
     elif a == ["sweep"]:
         sweep()
     else:
