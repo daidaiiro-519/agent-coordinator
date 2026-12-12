@@ -67,8 +67,9 @@ class SkillSizeTest(unittest.TestCase):
 
     def test_local_coordinator_merges_reviewed_pull_requests_and_cleans_up(self):
         text = body(PLUGIN / "skills/coordinator-local/SKILL.md")
-        for command in ("gh pr merge <URL> --squash --delete-branch", "git pull --ff-only", "thread.py end <名前>"):
+        for command in ("thread.py merge <名前> [--approved]", "thread.py sweep", "thread.py accept <名前> \"<指摘>\"", "thread.py end <名前>"):
             self.assertIn(f"`{command}`", text)
+        self.assertNotIn("gh pr merge", text)
 
     def test_thread_writes_report_file_and_results_in_pull_request(self):
         text = body(PLUGIN / "skills/thread-rules/SKILL.md")
