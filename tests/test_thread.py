@@ -268,6 +268,71 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("claude stop <id>", err)
 
+    def logged(self):
+        return [(r["kind"], r["thread"]) for r in thread.events.recent(thread.events.db_path())]
+
+    def test_start_logs_thread_start_with_model(self):
+        fake = Fake([], after_start=row("csv-reader", "s-1", 1))
+        self.run_main(fake, "start", "csv-reader", "agent-coordinator:thread", "sonnet", "x")
+        rec = thread.events.recent(thread.events.db_path())
+        self.assertEqual([(r["kind"], r["thread"], r["model"]) for r in rec], [("thread_start", "csv-reader", "sonnet")])
+        self.assertIn("s-1", rec[0]["summary"])
+
+    def test_rejected_start_logs_nothing(self):
+        self.run_main(Fake([row("csv-reader", "s-1", 1)]), "start", "csv-reader", "a", "haiku", "x")
+        self.run_main(Fake([]), "start", "BAD_name", "a", "haiku", "x")
+        self.assertEqual(self.logged(), [])
+
+    def test_resume_logs_only_on_success(self):
+        self.run_main(Fake([row("csv-reader", "s-1", 1, pid=42)]), "resume", "csv-reader", "続き")
+        self.assertEqual(self.logged(), [])
+        self.run_main(Fake([row("csv-reader", "s-1", 1)]), "resume", "csv-reader", "続き")
+        self.assertEqual(self.logged(), [("thread_resume", "csv-reader")])
+
+    def test_accept_merge_end_are_logged(self):
+        with tempfile.TemporaryDirectory() as root:
+            with mock.patch.object(thread, "repo", return_value=pathlib.Path(root)):
+                self.run_main(Fake([row("csv-reader", "s-1", 1, cwd=root)]), "accept", "csv-reader", "矢印が届く")
+                self.run_main(self.merge_fake("人の承認が要るか：要る"), "merge", "csv-reader", "--approved")
+                self.run_main(Fake([row("csv-reader", "s-1", 1, cwd=root)]), "end", "csv-reader")
+        self.assertEqual(self.logged(), [("accept", "csv-reader"), ("thread_merge", "csv-reader"), ("thread_end", "csv-reader")])
+        merged = [r for r in thread.events.recent(thread.events.db_path()) if r["kind"] == "thread_merge"][0]
+        self.assertIn("approved=True", merged["summary"])
+
+    def test_refused_merge_logs_nothing(self):
+        self.run_main(self.merge_fake("人の承認が要るか：要る"), "merge", "csv-reader")
+        self.run_main(self.merge_fake("## 人の承認が要るか\n要らない", mergeable="CONFLICTING"), "merge", "csv-reader")
+        self.assertEqual(self.logged(), [])
+
+    def test_sweep_logs_end_for_cleaned_threads_only(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = pathlib.Path(root)
+            (root / ".claude" / "worktrees" / "dirty").mkdir(parents=True)
+            base = Fake([row("clean", "c-1111", 1, cwd=str(root)), row("dirty", "d-2222", 2, cwd=str(root))], pr_list=json.dumps([{"url": "u", "state": "MERGED"}]))
+
+            def run(cmd, **kw):
+                if cmd[:3] == ["git", "-C", str(root / ".claude" / "worktrees" / "dirty")]:
+                    return subprocess.CompletedProcess(cmd, 0, " M a.py\n", "")
+                return base(cmd, **kw)
+            with mock.patch.object(thread, "repo", return_value=root):
+                self.run_main(run, "sweep")
+        self.assertEqual(self.logged(), [("thread_end", "clean")])
+
+    def test_logging_failure_does_not_stop_the_command(self):
+        fake = Fake([row("csv-reader", "s-1", 1)])
+        with mock.patch.object(thread.events, "record", side_effect=OSError("disk full")):
+            code, _, _ = self.run_main(fake, "end", "csv-reader")
+        self.assertEqual(code, 0)
+        self.assertIn(["claude", "rm", "s-1"], fake.calls)
+
+    def test_events_command_prints_this_repository_only(self):
+        thread.events.record(thread.events.db_path(), kind="tool", tool="Bash", summary="mine", repo="/work")
+        thread.events.record(thread.events.db_path(), kind="tool", tool="Bash", summary="other", repo="/else")
+        code, out, _ = self.run_main(Fake([]), "events")
+        self.assertEqual(code, 0)
+        self.assertIn("mine", out)
+        self.assertNotIn("other", out)
+
     def test_bad_arguments_print_usage(self):
         code, _, err = self.run_main(Fake([]), "start", "only-name")
         self.assertEqual(code, 1)
