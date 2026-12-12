@@ -53,8 +53,11 @@ def repo_root(cwd):
 
 
 def db_path():
-    """hook は CLAUDE_PLUGIN_DATA（プラグインの入れ方で id が変わる）を使う。Bash の thread.py には渡らないので、
+    """環境変数 AGENT_COORDINATOR_DATA があれば、そのフォルダの events.db（置き場所を変えたいとき）。
+    なければ、hook は CLAUDE_PLUGIN_DATA（プラグインの入れ方で id が変わる）を使う。Bash の thread.py には渡らないので、
     保存場所の下の events.db のうち、最後に書かれたものを使う。無ければ既定の id の場所。"""
+    if os.environ.get("AGENT_COORDINATOR_DATA"):
+        return pathlib.Path(os.environ["AGENT_COORDINATOR_DATA"]) / "events.db"
     if os.environ.get("CLAUDE_PLUGIN_DATA"):
         return pathlib.Path(os.environ["CLAUDE_PLUGIN_DATA"]) / "events.db"
     root = pathlib.Path.home() / ".claude" / "plugins" / "data"
@@ -128,3 +131,67 @@ def usage_totals(transcript):
     if not seen:
         return None
     return dict(input_tokens=total["i"], cache_read_tokens=total["r"], cache_write_tokens=total["w"], output_tokens=total["o"], context_tokens=context)
+
+
+THREAD_KINDS = ("thread_start", "thread_resume", "accept", "accept_done", "thread_merge", "thread_end")
+
+
+def _thread_rows(path, repo):
+    if not pathlib.Path(path).exists():
+        return []
+    con = connect(path)
+    try:
+        con.row_factory = sqlite3.Row
+        marks = ",".join("?" * len(THREAD_KINDS))
+        rows = con.execute(f"SELECT * FROM events WHERE repo = ? AND kind IN ({marks}) ORDER BY id", [repo, *THREAD_KINDS]).fetchall()
+    finally:
+        con.close()
+    return [dict(r) for r in rows]
+
+
+def acceptance(path, repo, thread):
+    """スレッドの受け入れの一覧 [(番号, 指摘, 確かめ済みか)]。番号は、accept の行の順（1 から）。thread の最後の start より前の行は数えない。"""
+    rows = [r for r in _thread_rows(path, repo) if r["thread"] == thread]
+    start = max((i for i, r in enumerate(rows) if r["kind"] == "thread_start"), default=-1)
+    rows = rows[start + 1:]
+    items = [r["summary"] for r in rows if r["kind"] == "accept"]
+    done = {r["summary"] for r in rows if r["kind"] == "accept_done"}
+    return [(n, text, str(n) in done) for n, text in enumerate(items, 1)]
+
+
+def open_threads(path, repo):
+    """開始か再開のあと、merge か end がまだ無いスレッド [(名前, 最後の記録の時刻, 未確認の受け入れの件数)]。"""
+    last = {}
+    for r in _thread_rows(path, repo):
+        if r["thread"] and r["kind"] in ("thread_start", "thread_resume", "thread_merge", "thread_end"):
+            last[r["thread"]] = r
+    out = []
+    for name, r in last.items():
+        if r["kind"] in ("thread_start", "thread_resume"):
+            pending = sum(1 for _, _, done in acceptance(path, repo, name) if not done)
+            out.append((name, r["ts"], pending))
+    return out
+
+
+def context_text(path, repo, now=None, rows=20, width=80, threads_max=10):
+    """コーディネーターの会話に入れる、記録の要約。入れるものが無ければ空文字。"""
+    now = time.time() if now is None else now
+    threads = open_threads(path, repo)
+    ops = [r for r in _thread_rows(path, repo) if r["kind"] in ("thread_start", "thread_resume", "accept", "thread_merge", "thread_end")][-rows:]
+    if not threads and not ops:
+        return ""
+    lines = ["## 記録から（スレッドの操作。全体は thread.py events で読める）"]
+    if threads:
+        lines.append("未完のスレッド：")
+        threads = sorted(threads, key=lambda x: -x[1])
+        for name, ts, pending in threads[:threads_max]:
+            extra = f"、受け入れの未確認 {pending} 件" if pending else ""
+            lines.append(f"- {name}（最後の操作 {int((now - ts) // 60)} 分前{extra}）")
+        if len(threads) > threads_max:
+            lines.append(f"- ほか {len(threads) - threads_max} 件（thread.py list で読める）")
+    if ops:
+        lines.append("最近の操作：")
+        for r in ops:
+            when = time.strftime("%m-%d %H:%M", time.localtime(r["ts"]))
+            lines.append(f"- {when} {r['kind']} {r['thread'] or '-'} {clip(r['summary'], width)}")
+    return "\n".join(lines)
