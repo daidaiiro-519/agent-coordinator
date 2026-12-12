@@ -35,5 +35,14 @@ jobs:
             /code-review:code-review --comment
 
             GitHub に書くコメントは、日本語で書く。
+
+            レビューの観点（プラグインの既定の観点に加える）：
+            1. 意図との整合：PR の説明文に「利用者に見える変化」「要求の層に触れるか」「人の承認が要るか」があれば、差分と合っているか。承認が要る変更なのに「要らない」としていないか。
+            2. 正しさ：実行で示せる不具合。
+            3. 責務の範囲：リポジトリの CLAUDE.md が決める責務の外に踏み込んでいないか。
+            4. 決まりと費用：規則、設定、hook を足す変更が、既存の決まりや試験とぶつからないか。会話の文脈や読みを増やさないか。
+            5. 主張と証拠：説明文の「分かったこと」が、コマンドと結果で裏づけられているか。裏づけが無ければ、確かめられていないと書く。
+
+            指摘は、再現のコマンド、その出力、意図が求める出力を付ける。実行していない物は書かない。スタイル、命名、構造、将来の変更で初めて効く危険は書かない。指摘が無ければ「指摘なし」とだけ書く。
           claude_args: |
             --allowedTools "Skill(code-review:code-review),Agent,Task,TodoWrite,mcp__github_inline_comment__create_inline_comment,Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*)"
