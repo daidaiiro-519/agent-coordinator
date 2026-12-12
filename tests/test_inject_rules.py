@@ -1,3 +1,4 @@
+from unittest import mock
 import importlib.util
 import io
 import json
@@ -194,20 +195,20 @@ class InjectRules(unittest.TestCase):
         self.assertEqual(run({}, event("resume", transcript_path="/nonexistent/x.jsonl")), (0, ""))
 
     def test_long_bodies_fall_back_to_skill_call(self):
+        # 本物の skill の長さに頼らず、coordinator-rules の本文だけを上限より長くして確かめる
         old = hook.MAX_CHARS
-        coordinator_body = hook.skill_body(PLUGIN, "coordinator-rules")[0]
+        original = hook.skill_body
+
+        def padded(plugin, name):
+            body, *rest = original(plugin, name)
+            return (body + "あ" * 4000, *rest) if name == "coordinator-rules" else (body, *rest)
         thread_head = "\n\n--- skill「agent-coordinator:thread-rules」 ---\n"
-        coordinator_head = "\n\n--- skill「agent-coordinator:coordinator-rules」 ---\n"
-        limit = len(hook.LEAD) + len(thread_head) + len(THREAD_BODY) + 100
-        self.assertGreater(
-            len(hook.LEAD) + len(coordinator_head) + len(coordinator_body),
-            limit,
-            "coordinator-rules が上限に収まっている。上限より長くなるよう本文を確かめる",
-        )
+        limit = len(hook.LEAD) + len(thread_head) + len(THREAD_BODY) + 200
         hook.MAX_CHARS = limit
         self.addCleanup(setattr, hook, "MAX_CHARS", old)
         path = transcript(self, [invoke("coordinator-rules"), invoke(), BOUNDARY])
-        code, out = run({}, event("resume", transcript_path=path))
+        with mock.patch.object(hook, "skill_body", padded):
+            code, out = run({}, event("resume", transcript_path=path))
         text = json.loads(out)["hookSpecificOutput"]["additionalContext"]
         self.assertIn(THREAD_BODY, text)
         self.assertIn("Skill「agent-coordinator:coordinator-rules」を呼んで", text)
