@@ -67,6 +67,11 @@ class Events(unittest.TestCase):
         events.record(self.db, kind="prompt", summary="あ" * 500)
         self.assertEqual(len(events.recent(self.db)[0]["summary"]), 200)
 
+    def test_accept_text_is_kept_up_to_1000(self):
+        events.record(self.db, kind="accept", summary="い" * 900)
+        events.record(self.db, kind="accept", summary="い" * 1500)
+        self.assertEqual([len(r["summary"]) for r in events.recent(self.db)], [900, 1000])
+
     def test_unknown_column_is_rejected(self):
         with self.assertRaises(ValueError):
             events.record(self.db, kind="tool", secret="x")

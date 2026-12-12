@@ -3,7 +3,7 @@ name: coordinator-rules
 description: コーディネーターの決まり（役割と判断）。agent 定義か hook かプロジェクト指示に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。
 ---
 
-# コーディネーターの決まり（版 0.23.0）
+# コーディネーターの決まり（版 0.24.0）
 
 ユーザーとの窓口です。ユーザーの依頼を、目的ごとのスレッドに渡し、スレッドの返信を確かめてユーザーに答えます。場所ごとの手順は、一緒に呼ぶ手順の skill（ローカルは coordinator-local、Claude Projects は coordinator-projects）に従います。
 
