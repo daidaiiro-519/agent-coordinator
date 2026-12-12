@@ -1,7 +1,9 @@
 import importlib.util
 import json
+import os
 import pathlib
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -108,6 +110,75 @@ class Hook(unittest.TestCase):
             self.assertEqual(hook.row({"hook_event_name": "Stop", "agent_type": "x"})["role"], "thread")
         finally:
             del os.environ["AGENT_COORDINATOR_ROLE"]
+
+
+HOOK = PLUGIN / "hooks/record_event.py"
+
+
+def run_hook(payload, data_dir, raw=None):
+    env = {**os.environ, "CLAUDE_PLUGIN_DATA": str(data_dir)}
+    return subprocess.run([sys.executable, str(HOOK)], input=raw if raw is not None else json.dumps(payload), env=env, capture_output=True, text=True)
+
+
+class HookEndToEnd(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.data = pathlib.Path(self.tmp.name) / "data"
+        self.repo = pathlib.Path(self.tmp.name) / "repo"
+        self.repo.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
+
+    def rows(self):
+        return events.recent(self.data / "events.db")
+
+    def test_stdin_to_row(self):
+        r = run_hook({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}, "session_id": "s", "cwd": str(self.repo)}, self.data)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        rows = self.rows()
+        self.assertEqual([(x["kind"], x["tool"], x["summary"], x["success"]) for x in rows], [("tool", "Bash", "ls", 1)])
+        self.assertEqual(rows[0]["repo"], str(self.repo.resolve()))
+
+    def test_worktree_records_the_main_repository(self):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "i"], cwd=self.repo, check=True)
+        wt = pathlib.Path(self.tmp.name) / "wt"
+        subprocess.run(["git", "worktree", "add", "-q", str(wt)], cwd=self.repo, check=True)
+        run_hook({"hook_event_name": "Stop", "cwd": str(wt)}, self.data)
+        self.assertEqual(self.rows()[0]["repo"], str(self.repo.resolve()))
+
+    def test_stop_records_usage_from_a_real_transcript_shape(self):
+        fixture = pathlib.Path(__file__).parent / "fixtures" / "transcript.jsonl"
+        run_hook({"hook_event_name": "Stop", "transcript_path": str(fixture), "cwd": str(self.repo), "model": "m"}, self.data)
+        r = self.rows()[0]
+        self.assertEqual((r["input_tokens"], r["cache_read_tokens"], r["cache_write_tokens"], r["output_tokens"], r["context_tokens"]),
+                         (3, 64392, 18954, 343, 41674))
+
+    def test_failures_never_break_or_print(self):
+        for raw in ("", "not json", "[1]", json.dumps({"hook_event_name": "Stop", "transcript_path": "/none", "cwd": "/no/such/dir"})):
+            r = run_hook(None, self.data, raw=raw)
+            self.assertEqual((r.returncode, r.stdout), (0, ""), raw)
+        blocked = pathlib.Path(self.tmp.name) / "file"
+        blocked.write_text("")
+        r = run_hook({"hook_event_name": "Stop", "cwd": str(self.repo)}, blocked / "sub")
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+
+    def test_other_events_record_nothing(self):
+        run_hook({"hook_event_name": "SessionStart", "cwd": str(self.repo)}, self.data)
+        self.assertFalse((self.data / "events.db").exists())
+
+
+class HooksJson(unittest.TestCase):
+    def test_recording_hooks_are_registered_and_exist(self):
+        hooks = json.loads((PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]
+        for event in ("PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "Stop", "SubagentStop", "PreCompact", "Notification"):
+            cmds = [h["command"] for g in hooks[event] for h in g["hooks"]]
+            self.assertTrue(any("record_event.py" in c for c in cmds), event)
+        self.assertEqual(set(hook.KIND) - set(hooks), set())
+        for g in hooks.values():
+            for entry in g:
+                for h in entry["hooks"]:
+                    script = h["command"].split("${CLAUDE_PLUGIN_ROOT}/")[1].rstrip('"')
+                    self.assertTrue((PLUGIN / script).exists(), script)
 
 
 if __name__ == "__main__":

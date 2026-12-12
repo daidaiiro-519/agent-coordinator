@@ -1,0 +1,4 @@
+{"type": "assistant", "message": {"id": "msg_011ChwfjJW55kRvKDBh4UvxR", "role": "assistant", "usage": {"input_tokens": 2, "cache_creation_input_tokens": 18954, "cache_read_input_tokens": 22719, "output_tokens": 293, "cache_creation": {"ephemeral_1h_input_tokens": 18954, "ephemeral_5m_input_tokens": 0}}}}
+{"type": "assistant", "message": {"id": "msg_011ChwfjJW55kRvKDBh4UvxR", "role": "assistant", "usage": {"input_tokens": 2, "cache_creation_input_tokens": 18954, "cache_read_input_tokens": 22719, "output_tokens": 293, "cache_creation": {"ephemeral_1h_input_tokens": 18954, "ephemeral_5m_input_tokens": 0}}}}
+{"type": "user", "message": {"role": "user", "content": "x"}}
+{"type": "assistant", "message": {"id": "msg_B", "role": "assistant", "usage": {"input_tokens": 1, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 41673, "output_tokens": 50}}}
