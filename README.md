@@ -7,17 +7,17 @@
 - コーディネーターが利用者に上げるのは、3つのときだけです。ゴールに関わるとき（ゴールから逸れる、ゴールを変えた方が良い、プロジェクトの目標や進め方が変わる）、取り消せない操作やほかの人に影響が出る操作（main へのマージ、公開、削除など。自動レビューが通ったスレッドのプルリクエストのマージは含めない）、行き詰まったときです。ほかは、ゴールと要点に沿って自分で決め、決めたことと理由を伝えます。
 - スレッドは、渡された目的を、完了条件を満たすまで受け持ちます。コーディネーターに上げるのは、目的や前提の変更、トレードオフ、取り消せない操作やほかの人に影響が出る操作、スレッドの Agent の定義が求める承認、行き詰まり、完成した結果のレビューだけです。
 - スレッドは、既定では `agent-coordinator:thread` で立てます。目的に合う Agent があり、その定義の道具に `Skill` と `SendMessage` があれば（`tools` が無ければ満たす）、その Agent で立てます。選んだ Agent と理由は、タスクの説明に残ります。
-- プロジェクトの要点は1か所に置き、コーディネーターだけが書き換えます。ローカルでは、起動したリポジトリの直下の CLAUDE.local.md（コミットしない）の「## プロジェクトの要点」の節です。Claude Projects では、プロジェクトの指示の「## プロジェクトの要点」です。スレッドは要点を書かず、返事に「要点の変更」を書きます。どちらも古い行を残しません。
+- プロジェクトの要点は1か所に置き、コーディネーターだけが書き換えます。ローカルでは、memory（auto memory）の MEMORY.md の「## プロジェクトの要点」の節です（リポジトリには残りません）。Claude Projects では、プロジェクトの指示の「## プロジェクトの要点」です。スレッドは要点を書かず、返事に「要点の変更」を書きます。どちらも古い行を残しません。
 - 渡した目的は、共有のタスク一覧に残ります。タスクの題名が「スレッドの名前: 目的」の形でなければ、フックがタスクの作成を取り消します。
 
 ### CLAUDE.md と要点の置き場所の違い
 
-| | リポジトリの CLAUDE.md | 要点の置き場所（ローカルは CLAUDE.local.md、Claude Projects はプロジェクトの指示） |
+| | リポジトリの CLAUDE.md | 要点の置き場所（ローカルは memory の MEMORY.md、Claude Projects はプロジェクトの指示） |
 |---|---|---|
 | 書くこと | そのリポジトリで作業するときの決まり（ビルド・テスト・書き方） | プロジェクトの要点（ゴール・リポジトリごとの役割・CLAUDE.md の場所） |
 | 書かないこと | 要点、作業の進み具合 | 決まりの本文、作業の進み具合 |
 | 書く人 | スレッド（コーディネーターが頼み、PR にする） | コーディネーター |
-| コミット | する | しない |
+| コミット | する | しない（リポジトリに置かない） |
 
 ## インストール
 
@@ -68,7 +68,7 @@ claude plugin install agent-coordinator@agent-coordinator --scope project
 }
 ```
 
-4. リポジトリの `.gitignore` に、`.claude/settings.local.json` と `CLAUDE.local.md` を足します。
+4. リポジトリの `.gitignore` に、`.claude/settings.local.json` を足します。
 
 | 項目 | 置き場所 | 役割 |
 |---|---|---|
@@ -115,7 +115,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `.claude-plugin/marketplace.json` | マーケットプレイスの定義 |
 | `plugins/agent-coordinator/.claude-plugin/plugin.json` | プラグインの定義 |
 | `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターの決まり。役割、言葉の意味（プロジェクトの要点・計画・優先順の基準）、判断、依頼文に書くこと、スレッドからの上げの受け方。場所に依らない |
-| `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい CLAUDE.local.md に書く手順、スレッドのコマンド（`thread.py`）で立てる・再開する・一覧にする・片づける手順、止まった知らせを受けてプルリクエストか報告のファイルを読む手順、自動レビューが通ったプルリクエストをマージする手順、背景に移った後に知らせを張り直す手順 |
+| `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい memory の MEMORY.md に書く手順、スレッドのコマンド（`thread.py`）で立てる・再開する・一覧にする・片づける手順、止まった知らせを受けてプルリクエストか報告のファイルを読む手順、自動レビューが通ったプルリクエストをマージする手順、背景に移った後に知らせを張り直す手順 |
 | `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、プロジェクトの指示に書く手順、スレッドの結果をプルリクエストで受け取る手順 |
 | `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。上げる場合、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト）、結果の書き方 |
 | `plugins/agent-coordinator/skills/repo-setup/SKILL.md` | リポジトリに agent-coordinator を入れる手順。「既存のリポジトリに入れる」の手順 1〜4 を行い、変えたファイル、コミットが要るもの、タスク一覧の名前、起動し直すとコーディネーターになることを返信に書き、PR の自動レビューも入れるかを聞く |

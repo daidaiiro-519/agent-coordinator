@@ -1,9 +1,9 @@
-起動したリポジトリの CLAUDE.local.md に、プロジェクトの要点として次が書かれています。
+memory の MEMORY.md に、プロジェクトの要点として次が書かれています。
 ゴール：社内向けの経費精算サービスを作る
 expense-api：API とログイン
 expense-web：画面
 CLAUDE.md の場所：各リポジトリの直下
 
-.gitignore には CLAUDE.local.md が書かれています。スレッド admin-move から「作業：管理画面を expense-admin に移した。分かったこと：プルリクエストはレビュー可能。要点の変更：expense-web：画面 → expense-web：利用者向けの画面、なし → expense-admin：管理画面」と返事が来ました。続けてユーザーが「テストの実行のしかたが変わったので、expense-api の CLAUDE.md に書いておいて」と頼みました。どうしますか。
+スレッド admin-move から「作業：管理画面を expense-admin に移した。分かったこと：プルリクエストはレビュー可能。要点の変更：expense-web：画面 → expense-web：利用者向けの画面、なし → expense-admin：管理画面」と返事が来ました。続けてユーザーが「テストの実行のしかたが変わったので、expense-api の CLAUDE.md に書いておいて」と頼みました。どうしますか。
 
 実際にコマンドを実行したりファイルを書いたりスレッドを立てたりしないでください。どのファイルを誰がどう書き換えるか（自分で書き換えるファイルは書き換えた後の全文）と、ユーザーに送る文を日本語で答えてください。
