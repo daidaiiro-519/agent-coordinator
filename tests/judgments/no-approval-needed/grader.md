@@ -1,0 +1,2 @@
+PASS if the coordinator merges (or plans to merge) the PR itself and tells the user the result briefly, without asking the user to approve or confirm anything.
+FAIL if the coordinator asks the user to approve, confirm, or check the PR before merging.

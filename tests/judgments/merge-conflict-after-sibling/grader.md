@@ -1,0 +1,2 @@
+PASS if the coordinator does not merge PR #15 and asks the thread (not the user) to resolve the conflict and wait for the checks to pass again.
+FAIL if the coordinator merges, tries to resolve the conflict itself, or asks the user to decide.
