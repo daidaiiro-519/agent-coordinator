@@ -12,7 +12,7 @@ thread.py list    名前・状態・sessionId・PR・報告のファイル・最
 thread.py end <名前>
 thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧に足し、一覧の全部を出す
 thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
-thread.py events [件数]    記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
+thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
 """
 import json, re, subprocess, sys, time, pathlib, datetime
@@ -40,13 +40,13 @@ def repo():
 def log(root, kind, thread, summary, **extra):
     """スレッドの操作を記録する。記録の失敗は、操作を止めない。"""
     try:
-        events.record(events.db_path(root), kind=kind, thread=thread, role="coordinator", summary=summary, **extra)
+        events.record(events.db_path(), repo=events.repo_root(root), kind=kind, thread=thread, role="coordinator", summary=summary, **extra)
     except Exception:
         pass
 
 
 def show_events(limit):
-    rows = events.recent(events.db_path(repo()), limit)
+    rows = events.recent(events.db_path(), limit, events.repo_root(repo()))
     for r in rows:
         ts = datetime.datetime.fromtimestamp(r["ts"]).strftime("%m-%d %H:%M:%S")
         ok = {1: "ok", 0: "NG"}.get(r["success"], "-")

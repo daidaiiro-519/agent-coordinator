@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """イベントの記録のフック（PostToolUse・PostToolUseFailure・UserPromptSubmit・Stop・SubagentStop・PreCompact・Notification）。
 
-入力を events.db に 1 行にして足す。記録の失敗では、何も返さず、作業を止めない。
+入力を、プラグインの保存場所の events.db に 1 行にして足す。記録の失敗では、何も返さず、作業を止めない。
 ツールの出力や、プロンプトの全文は、保存しない（要約は 200 文字まで）。
 Stop と SubagentStop では、transcript の usage から、その時点までのトークンの合計と文脈の大きさを足す（合計は累積で、差を取って使う）。
 """
@@ -62,7 +62,7 @@ def main():
         data = json.loads(sys.stdin.read())
         fields = row(data) if isinstance(data, dict) else None
         if fields:
-            events.record(events.db_path(data.get("cwd") or os.getcwd()), **fields)
+            events.record(events.db_path(), repo=events.repo_root(data.get("cwd") or os.getcwd()), **fields)
     except Exception:
         pass
     return 0

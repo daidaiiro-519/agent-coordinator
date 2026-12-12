@@ -29,6 +29,29 @@ class Events(unittest.TestCase):
         self.assertEqual([r["kind"] for r in events.recent(self.db)], ["tool", "stop"])
         self.assertEqual([r["kind"] for r in events.recent(self.db, 1)], ["stop"])
 
+    def test_recent_filters_by_repo(self):
+        events.record(self.db, kind="a", repo="/r1")
+        events.record(self.db, kind="b", repo="/r2")
+        self.assertEqual([r["kind"] for r in events.recent(self.db, 30, "/r2")], ["b"])
+
+    def test_db_path_env_then_newest_then_default(self):
+        import os
+        home = pathlib.Path(self.tmp.name) / "home"
+        old = {k: os.environ.pop(k, None) for k in ("CLAUDE_PLUGIN_DATA", "HOME")}
+        os.environ["HOME"] = str(home)
+        try:
+            self.assertTrue(str(events.db_path()).endswith("data/agent-coordinator-agent-coordinator/events.db"))
+            for n, age in (("agent-coordinator-inline", 0), ("agent-coordinator-synced", 100)):
+                d = home / ".claude/plugins/data" / n; d.mkdir(parents=True); f = d / "events.db"; f.write_text("")
+                os.utime(f, (1000 + age, 1000 + age))
+            self.assertTrue(str(events.db_path()).endswith("agent-coordinator-synced/events.db"))
+            os.environ["CLAUDE_PLUGIN_DATA"] = "/x/y"
+            self.assertEqual(str(events.db_path()), "/x/y/events.db")
+        finally:
+            for k, v in old.items():
+                os.environ.pop(k, None)
+                if v is not None: os.environ[k] = v
+
     def test_append_only(self):
         events.record(self.db, kind="tool")
         con = sqlite3.connect(self.db)

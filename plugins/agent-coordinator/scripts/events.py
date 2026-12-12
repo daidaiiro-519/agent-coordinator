@@ -1,10 +1,12 @@
 """イベントの記録（SQLite、追記のみ）。hooks/record_event.py と scripts/thread.py が使う。
 
 記録は、回し方の改善（トークン量、性能）のために残す。分析はここではしない。
-置き場所は、リポジトリの `.claude/coordinator/events.db`。worktree のスレッドも、同じリポジトリの 1 つの DB に書く。
+置き場所は、プラグインの保存場所（公式の `${CLAUDE_PLUGIN_DATA}` = `~/.claude/plugins/data/<プラグインの id>/`）の `events.db` 1 つ。
+リポジトリごとの区別は `repo` 列（worktree は本体のリポジトリの絶対パス）で行う。hook には CLAUDE_PLUGIN_DATA が渡るが、Bash には渡らないので、無いときは同じパスを組み立てる。
 記録の失敗は、本来の作業を止めない（呼び出し側が握りつぶす）。
 """
 import json
+import os
 import pathlib
 import sqlite3
 import subprocess
@@ -16,6 +18,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts REAL NOT NULL,
+  repo TEXT,
   session TEXT,
   role TEXT,
   agent_id TEXT,
@@ -36,15 +39,27 @@ CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events BEGIN SELE
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
 """
 
-COLUMNS = ("session", "role", "agent_id", "thread", "kind", "tool", "summary", "success", "duration_ms", "model",
+COLUMNS = ("repo", "session", "role", "agent_id", "thread", "kind", "tool", "summary", "success", "duration_ms", "model",
            "input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens", "context_tokens")
 
 
-def db_path(cwd):
-    """cwd のリポジトリ（worktree なら本体）の events.db のパス。git の外なら cwd の下。"""
+PLUGIN_DATA_ID = "agent-coordinator-agent-coordinator"
+
+
+def repo_root(cwd):
+    """cwd のリポジトリ（worktree なら本体）の絶対パス。git の外なら cwd。"""
     r = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=cwd, capture_output=True, text=True)
-    base = pathlib.Path(r.stdout.strip()).parent if r.returncode == 0 and r.stdout.strip() else pathlib.Path(cwd)
-    return base / ".claude" / "coordinator" / "events.db"
+    return str(pathlib.Path(r.stdout.strip()).parent) if r.returncode == 0 and r.stdout.strip() else str(pathlib.Path(cwd).resolve())
+
+
+def db_path():
+    """hook は CLAUDE_PLUGIN_DATA（プラグインの入れ方で id が変わる）を使う。Bash の thread.py には渡らないので、
+    保存場所の下の events.db のうち、最後に書かれたものを使う。無ければ既定の id の場所。"""
+    if os.environ.get("CLAUDE_PLUGIN_DATA"):
+        return pathlib.Path(os.environ["CLAUDE_PLUGIN_DATA"]) / "events.db"
+    root = pathlib.Path.home() / ".claude" / "plugins" / "data"
+    found = sorted(root.glob("agent-coordinator-*/events.db"), key=lambda p: p.stat().st_mtime)
+    return found[-1] if found else root / PLUGIN_DATA_ID / "events.db"
 
 
 def connect(path):
@@ -75,13 +90,14 @@ def record(path, **fields):
         con.close()
 
 
-def recent(path, limit=30):
+def recent(path, limit=30, repo=None):
     if not pathlib.Path(path).exists():
         return []
     con = connect(path)
     try:
         con.row_factory = sqlite3.Row
-        rows = con.execute("SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        where, args = ("WHERE repo = ?", [repo]) if repo else ("", [])
+        rows = con.execute(f"SELECT * FROM events {where} ORDER BY id DESC LIMIT ?", args + [limit]).fetchall()
     finally:
         con.close()
     return [dict(r) for r in reversed(rows)]
