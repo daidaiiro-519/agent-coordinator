@@ -8,10 +8,13 @@
 
 thread.py start <名前> <Agent> <モデル> <依頼文>
 thread.py resume <名前> <続きの依頼>
-thread.py list
+thread.py list    名前・状態・sessionId・PR・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか
 thread.py end <名前>
+thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧に足し、一覧の全部を出す
+thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
+thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
 """
-import json, re, subprocess, sys, time, pathlib
+import json, re, subprocess, sys, time, pathlib, datetime
 
 FIRST_LINE = "作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。"
 SETTINGS = json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread"}})
@@ -71,7 +74,11 @@ def resume(name, body):
     r = subprocess.run(["claude", "--bg", "--resume", row["sessionId"], body], cwd=root, capture_output=True, text=True)
     print(r.stdout + r.stderr)
     m = re.search(r"started a copy as ([0-9a-f]+)", r.stdout + r.stderr)
-    print(f"session: {m.group(1) if m else row['sessionId']}")
+    if m:
+        for cmd in (["claude", "stop", m.group(1)], ["claude", "rm", m.group(1)]):
+            subprocess.run(cmd, capture_output=True, text=True)
+        fail(f"スレッド「{name}」は動いていたので、写し {m.group(1)} ができました。写しを止めて消しました。SendMessage でスレッドの名前あてに、notify_when_idle: true で頼んでください。")
+    print(f"session: {row['sessionId']}")
 
 
 def pr(name):
@@ -89,10 +96,143 @@ def report(row):
     return str(path) if path.exists() else "-"
 
 
+def transcript(session_id):
+    for path in (pathlib.Path.home() / ".claude" / "projects").glob(f"*/{session_id}.jsonl"):
+        return path
+    return None
+
+
+def activity(session_id, now=None):
+    """会話の記録の終わりから、最後の動きの時刻（UTC の epoch 秒）・文脈の大きさ・キャッシュの有効時間（秒）を返す。読めなければ None。"""
+    path = transcript(session_id)
+    if not path:
+        return None
+    size = path.stat().st_size
+    with open(path, "rb") as f:
+        f.seek(max(0, size - 400000))
+        lines = f.read().decode("utf-8", "replace").splitlines()
+    last = ttl = None
+    for line in reversed(lines):
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        u = (d.get("message") or {}).get("usage")
+        if d.get("type") != "assistant" or not u:
+            continue
+        if last is None:
+            ts = datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
+            ctx = u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
+            last = (ts, ctx)
+        c = u.get("cache_creation") or {}
+        if ttl is None and c.get("ephemeral_1h_input_tokens"):
+            ttl = 3600
+        elif ttl is None and c.get("ephemeral_5m_input_tokens"):
+            ttl = 300
+        if last and ttl:
+            break
+    if not last:
+        return None
+    return last[0], last[1], ttl or 300
+
+
+def activity_columns(session_id, now=None):
+    a = activity(session_id)
+    if not a:
+        return "経過 -\t文脈 -\tキャッシュ -"
+    ts, ctx, ttl = a
+    age = (now if now is not None else time.time()) - ts
+    return f"経過 {int(age // 60)}分\t文脈 {ctx // 1000}k\tキャッシュ {'有' if age < ttl else '無'}"
+
+
 def list_threads():
     for row in sessions(repo()):
         if row.get("name"):
-            print(f"{row['name']}\t{row.get('state')}\t{row.get('sessionId')}\tPR {pr(row['name'])}\t報告 {report(row)}")
+            print(f"{row['name']}\t{row.get('state')}\t{row.get('sessionId')}\tPR {pr(row['name'])}\t報告 {report(row)}\t{activity_columns(row['sessionId'])}")
+
+
+def accept_file(root, name):
+    return root / ".claude" / "coordinator" / "acceptance" / f"{name}.md"
+
+
+def accept(name, text):
+    root = repo()
+    if not find(root, name):
+        fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
+    path = accept_file(root, name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(f"- [ ] {text}\n")
+    print(path.read_text(encoding="utf-8"), end="")
+
+
+def pr_info(name):
+    r = subprocess.run(["gh", "pr", "list", "--head", f"worktree-{name}", "--state", "all", "--json", "url,state", "--limit", "1"],
+                       capture_output=True, text=True)
+    try:
+        rows = json.loads(r.stdout)
+    except ValueError:
+        return None
+    return rows[0] if rows else None
+
+
+def needs_approval(body):
+    m = re.search(r"人の承認が要るか[\s:：#*]*(要らない|要る)", body or "")
+    return None if not m else m.group(1) == "要る"
+
+
+def merge(name, approved=False):
+    root = repo()
+    info = pr_info(name)
+    if not info or info["state"] != "OPEN":
+        fail(f"スレッド「{name}」に、開いている PR がありません。thread.py list で確かめてください。")
+    url = info["url"]
+    r = subprocess.run(["gh", "pr", "view", url, "--json", "body,mergeable,statusCheckRollup"], capture_output=True, text=True)
+    try:
+        v = json.loads(r.stdout)
+    except ValueError:
+        fail(f"PR を読めませんでした。{r.stdout}{r.stderr}")
+    need = needs_approval(v.get("body"))
+    if need is None:
+        fail("PR の説明文に「人の承認が要るか」がありません。スレッドに書き足すよう頼んでください。マージしません。")
+    if need and not approved:
+        fail("人の承認が要る PR です。承認の証拠の URL を返事の先頭 1 行にして、利用者に承認を頼んでください。承認が返ったら --approved を付けて再実行します。マージしません。")
+    if v.get("mergeable") == "CONFLICTING":
+        fail("食い違い（CONFLICTING）があります。スレッドに解消を頼み、チェックが通り直すのを待ってください。マージしません。")
+    if v.get("mergeable") != "MERGEABLE":
+        fail("mergeable がまだ決まっていません。少し待って再実行してください。マージしません。")
+    bad = [c.get("name") or c.get("context") for c in v.get("statusCheckRollup") or []
+           if (c.get("conclusion") or c.get("state")) not in ("SUCCESS", "NEUTRAL", "SKIPPED")]
+    if bad:
+        fail(f"チェックが通っていません：{', '.join(map(str, bad))}。マージしません。")
+    r = subprocess.run(["gh", "pr", "merge", url, "--squash", "--delete-branch"], capture_output=True, text=True)
+    print((r.stdout + r.stderr).strip())
+    if r.returncode:
+        fail("マージに失敗しました。直さずに、理由を利用者に伝えてください。")
+    r = subprocess.run(["git", "pull", "--ff-only"], cwd=root, capture_output=True, text=True)
+    print((r.stdout + r.stderr).strip())
+    if r.returncode:
+        fail("git pull --ff-only に失敗しました。直さずに、理由を利用者に伝えてください。")
+    print(f"merged: {url}")
+
+
+def sweep():
+    root = repo()
+    for row in sessions(root):
+        name = row.get("name")
+        if not name:
+            continue
+        info = pr_info(name)
+        if not info or info["state"] not in ("MERGED", "CLOSED"):
+            continue
+        tree = root / ".claude" / "worktrees" / name
+        if tree.exists():
+            s = subprocess.run(["git", "-C", str(tree), "status", "--porcelain"], capture_output=True, text=True)
+            if s.stdout.strip():
+                print(f"残す：{name}（PR は {info['state']} だが、worktree に変更が残っている）")
+                continue
+        print(f"片づける：{name}（PR は {info['state']}）")
+        end(name)
 
 
 def end(name):
@@ -117,6 +257,12 @@ def main(a):
         end(a[1])
     elif a == ["list"]:
         list_threads()
+    elif a[:1] == ["accept"] and len(a) == 3:
+        accept(a[1], a[2])
+    elif a[:1] == ["merge"] and len(a) in (2, 3) and a[2:] in ([], ["--approved"]):
+        merge(a[1], bool(a[2:]))
+    elif a == ["sweep"]:
+        sweep()
     else:
         fail(__doc__)
 

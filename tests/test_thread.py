@@ -2,6 +2,7 @@ import importlib.util
 import json
 import pathlib
 import subprocess
+import tempfile
 import unittest
 from unittest import mock
 
@@ -20,8 +21,11 @@ def row(name, sid, started, cwd=ROOT, **extra):
 class Fake:
     """subprocess.run の代わり。呼ばれたコマンドを記録し、決めた出力を返す。"""
 
-    def __init__(self, rows, bg_out="backgrounded · 1234abcd · x\n", after_start=None):
+    def __init__(self, rows, bg_out="backgrounded · 1234abcd · x\n", after_start=None, pr_list="[]", pr_view="{}", merge_rc=0):
         self.rows = rows
+        self.pr_list = pr_list
+        self.pr_view = pr_view
+        self.merge_rc = merge_rc
         self.after_start = after_start
         self.bg_out = bg_out
         self.calls = []
@@ -36,8 +40,12 @@ class Fake:
             if self.after_start:
                 self.rows = self.rows + [self.after_start]
             return subprocess.CompletedProcess(cmd, 0, self.bg_out, "")
-        if cmd[:2] == ["gh", "pr"]:
-            return subprocess.CompletedProcess(cmd, 0, "[]", "")
+        if cmd[:3] == ["gh", "pr", "list"]:
+            return subprocess.CompletedProcess(cmd, 0, self.pr_list, "")
+        if cmd[:3] == ["gh", "pr", "view"]:
+            return subprocess.CompletedProcess(cmd, 0, self.pr_view, "")
+        if cmd[:3] == ["gh", "pr", "merge"]:
+            return subprocess.CompletedProcess(cmd, self.merge_rc, "", "" if not self.merge_rc else "failed")
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
 
@@ -101,11 +109,15 @@ class ThreadCommand(unittest.TestCase):
         self.assertIn("SendMessage", err)
         self.assertFalse([c for c in fake.calls if c[:2] == ["claude", "--bg"]])
 
-    def test_resume_reports_copy(self):
+    def test_resume_stops_the_copy_and_fails(self):
         out_text = "note: session s-1 is already running in the background, so this started a copy as fdf6cda0. `claude attach s-1` opens the original.\n"
         fake = Fake([row("csv-reader", "s-1", 1)], bg_out=out_text)
-        code, out, _ = self.run_main(fake, "resume", "csv-reader", "続き")
-        self.assertIn("session: fdf6cda0", out)
+        code, out, err = self.run_main(fake, "resume", "csv-reader", "続き")
+        self.assertEqual(code, 1)
+        self.assertIn(["claude", "stop", "fdf6cda0"], fake.calls)
+        self.assertIn(["claude", "rm", "fdf6cda0"], fake.calls)
+        self.assertIn("SendMessage", err)
+        self.assertNotIn("session: fdf6cda0", out)
 
     def test_resume_unknown_name(self):
         code, _, err = self.run_main(Fake([]), "resume", "nothing", "続き")
@@ -118,6 +130,108 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(out.count("\n"), 1)
         self.assertIn("csv-reader\tdone\ts-1\tPR -\t報告 -", out)
+
+    def test_list_adds_age_context_and_cache(self):
+        fake = Fake([row("csv-reader", "s-1", 1)])
+        with mock.patch.object(thread, "activity", return_value=(1000.0, 180000, 3600)), mock.patch.object(thread.time, "time", return_value=1000.0 + 600):
+            code, out, _ = self.run_main(fake, "list")
+        self.assertIn("経過 10分\t文脈 180k\tキャッシュ 有", out)
+        with mock.patch.object(thread, "activity", return_value=(1000.0, 180000, 3600)), mock.patch.object(thread.time, "time", return_value=1000.0 + 7200):
+            code, out, _ = self.run_main(fake, "list")
+        self.assertIn("経過 120分\t文脈 180k\tキャッシュ 無", out)
+
+    def test_activity_reads_last_usage_and_cache_tier(self):
+        with tempfile.TemporaryDirectory() as home:
+            d = pathlib.Path(home) / ".claude" / "projects" / "-x"
+            d.mkdir(parents=True)
+            lines = [
+                {"type": "assistant", "timestamp": "2026-12-12T10:00:00Z", "message": {"usage": {"input_tokens": 1, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 9, "cache_creation": {"ephemeral_1h_input_tokens": 9, "ephemeral_5m_input_tokens": 0}}}},
+                {"type": "user", "timestamp": "2026-12-12T10:05:00Z", "message": {"content": "x"}},
+                {"type": "assistant", "timestamp": "2026-12-12T10:10:00Z", "message": {"usage": {"input_tokens": 2, "cache_read_input_tokens": 200, "cache_creation_input_tokens": 0, "cache_creation": {"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0}}}},
+            ]
+            (d / "s-1.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
+            with mock.patch.object(thread.pathlib.Path, "home", return_value=pathlib.Path(home)):
+                ts, ctx, ttl = thread.activity("s-1")
+        self.assertEqual(ctx, 202)
+        self.assertEqual(ttl, 3600)
+        self.assertEqual(ts, 1797070200.0)
+
+    def test_accept_appends_and_prints_whole_list(self):
+        with tempfile.TemporaryDirectory() as root:
+            fake = Fake([row("csv-reader", "s-1", 1, cwd=root)])
+            with mock.patch.object(thread, "repo", return_value=pathlib.Path(root)):
+                self.run_main(fake, "accept", "csv-reader", "矢印が箱に届く")
+                code, out, _ = self.run_main(fake, "accept", "csv-reader", "余白を揃える")
+            self.assertEqual(code, 0)
+            self.assertEqual(out, "- [ ] 矢印が箱に届く\n- [ ] 余白を揃える\n")
+
+    def merge_fake(self, body, mergeable="MERGEABLE", checks=None, state="OPEN", **kw):
+        view = json.dumps({"body": body, "mergeable": mergeable, "statusCheckRollup": checks if checks is not None else [{"name": "review", "conclusion": "SUCCESS"}]})
+        return Fake([row("csv-reader", "s-1", 1)], pr_list=json.dumps([{"url": "https://github.com/o/r/pull/1", "state": state}]), pr_view=view, **kw)
+
+    def test_merge_merges_when_no_approval_no_conflict_and_checks_pass(self):
+        fake = self.merge_fake("## 人の承認が要るか\n要らない")
+        code, out, _ = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 0)
+        self.assertIn(["gh", "pr", "merge", "https://github.com/o/r/pull/1", "--squash", "--delete-branch"], fake.calls)
+        self.assertIn(["git", "pull", "--ff-only"], fake.calls)
+
+    def test_merge_stops_when_approval_needed_unless_approved(self):
+        fake = self.merge_fake("人の承認が要るか：要る（動いた振る舞いの受け入れ）")
+        code, _, err = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("承認", err)
+        self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
+        code, _, _ = self.run_main(fake, "merge", "csv-reader", "--approved")
+        self.assertEqual(code, 0)
+        self.assertTrue([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
+
+    def test_merge_stops_without_approval_section(self):
+        fake = self.merge_fake("作業だけ")
+        code, _, err = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("人の承認が要るか", err)
+
+    def test_merge_stops_on_conflict(self):
+        fake = self.merge_fake("人の承認が要るか：要らない", mergeable="CONFLICTING")
+        code, _, err = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("スレッドに解消を頼み", err)
+        self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
+
+    def test_merge_stops_when_checks_fail(self):
+        fake = self.merge_fake("人の承認が要るか：要らない", checks=[{"name": "review", "conclusion": "FAILURE"}])
+        code, _, err = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("review", err)
+
+    def test_merge_without_open_pr(self):
+        fake = self.merge_fake("x", state="MERGED")
+        code, _, err = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("開いている PR", err)
+
+    def test_sweep_ends_merged_threads_and_keeps_dirty_worktrees(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = pathlib.Path(root)
+            (root / ".claude" / "worktrees" / "dirty").mkdir(parents=True)
+            (root / ".claude" / "worktrees" / "clean").mkdir(parents=True)
+            fake_rows = [row("clean", "c-1111", 1, cwd=str(root)), row("dirty", "d-2222", 2, cwd=str(root))]
+            base = Fake(fake_rows, pr_list=json.dumps([{"url": "u", "state": "MERGED"}]))
+
+            def run(cmd, **kw):
+                if cmd[:3] == ["git", "-C", str(root / ".claude" / "worktrees" / "dirty")]:
+                    return subprocess.CompletedProcess(cmd, 0, " M a.py\n", "")
+                if cmd[:2] == ["git", "-C"]:
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+                return base(cmd, **kw)
+            with mock.patch.object(thread, "repo", return_value=root):
+                code, out, _ = self.run_main(run, "sweep")
+            self.assertEqual(code, 0)
+            self.assertIn("残す：dirty", out)
+            self.assertIn("片づける：clean", out)
+            self.assertIn(["claude", "stop", "c-1111"], base.calls)
+            self.assertNotIn(["claude", "stop", "d-2222"], base.calls)
 
     def test_end_stops_and_removes(self):
         fake = Fake([row("csv-reader", "s-1", 1)])
