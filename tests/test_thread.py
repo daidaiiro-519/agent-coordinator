@@ -50,6 +50,14 @@ class Fake:
 
 
 class ThreadCommand(unittest.TestCase):
+    def setUp(self):
+        # 記録は、利用者の events.db ではなく、試験用の場所に書く
+        self._data = tempfile.TemporaryDirectory()
+        self.addCleanup(self._data.cleanup)
+        patcher = mock.patch.dict("os.environ", {"CLAUDE_PLUGIN_DATA": self._data.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def run_main(self, fake, *args):
         with mock.patch.object(thread.subprocess, "run", fake), mock.patch.object(thread.time, "sleep"), \
                 mock.patch("sys.stdout") as out, mock.patch("sys.stderr") as err:
