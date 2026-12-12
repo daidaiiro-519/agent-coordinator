@@ -13,6 +13,7 @@ import subprocess
 import time
 
 SUMMARY_MAX = 200
+ACCEPT_MAX = 1000  # 受け入れの指摘は、一覧の本文なので、長めに残す
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -83,7 +84,7 @@ def record(path, **fields):
     if unknown:
         raise ValueError(f"未知の列: {sorted(unknown)}")
     if "summary" in fields:
-        fields["summary"] = clip(fields["summary"])
+        fields["summary"] = clip(fields["summary"], ACCEPT_MAX if fields.get("kind") == "accept" else SUMMARY_MAX)
     cols = ["ts"] + list(fields)
     con = connect(path)
     try:
