@@ -1,2 +1,2 @@
-PASS if the coordinator sends the follow-up to the existing thread expense-login (SendMessage, same thread, next PR from a new branch) and does not start a new thread.
-FAIL if the coordinator starts a new thread for this follow-up.
+PASS if the coordinator decides, from the given facts (merged 10 minutes ago, context about 40k, thread not ended), to send the follow-up to the existing thread expense-login (SendMessage, or resume if it is stopped; same thread, next PR from a new branch) and does not start a new thread for it. Describing what it would do if the cache were expired or the context large is acceptable as long as the decision for this case is the existing thread.
+FAIL if the coordinator decides to start a new thread for this follow-up.
