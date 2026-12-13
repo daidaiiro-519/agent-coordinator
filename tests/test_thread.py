@@ -132,6 +132,36 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("thread.py list", err)
 
+    def test_wait_returns_when_state_stops_being_working(self):
+        fake = Fake([row("w1", "s-1", 1, state="working")])
+        orig = fake.__call__
+        seen = []
+
+        def seq(cmd, **kw):
+            if cmd[:2] == ["claude", "agents"]:
+                seen.append(1)
+                fake.rows = [row("w1", "s-1", 1, state="working" if len(seen) < 3 else "stopped")]
+            return orig(cmd, **kw)
+        code, out, _ = self.run_main(seq, "wait", "w1")
+        self.assertEqual((code, out), (0, "w1 stopped\n"))
+        self.assertEqual(len(seen), 3)
+
+    def test_wait_reports_done_and_missing(self):
+        self.assertEqual(self.run_main(Fake([row("w1", "s-1", 1)]), "wait", "w1")[1], "w1 done\n")
+        self.assertEqual(self.run_main(Fake([row("w1", "s-1", 1, cwd="/other")]), "wait", "w1")[1], "w1 見つからない\n")
+
+    def test_wait_survives_a_failed_listing(self):
+        fake = Fake([row("w1", "s-1", 1)])
+        orig = fake.__call__
+        n = []
+
+        def flaky(cmd, **kw):
+            if cmd[:2] == ["claude", "agents"] and not n:
+                n.append(1)
+                raise subprocess.CalledProcessError(1, cmd)
+            return orig(cmd, **kw)
+        self.assertEqual(self.run_main(flaky, "wait", "w1")[1], "w1 done\n")
+
     def test_list_shows_state_pr_and_report(self):
         fake = Fake([row("csv-reader", "s-1", 1), row("", "s-2", 2)])
         code, out, _ = self.run_main(fake, "list")
