@@ -334,9 +334,12 @@ class InjectRules(unittest.TestCase):
     def test_coordinator_startup_and_compact_get_no_moved_message(self):
         markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
         path = transcript(self, [text_line(m) for m in markers])
-        for source in ("startup", "compact", "clear"):
+        for source in ("startup", "clear"):
             raw = event(source, agent_type="agent-coordinator:coordinator", transcript_path=path)
             self.assertEqual(run({}, raw), (0, ""), source)
+        raw = event("compact", agent_type="agent-coordinator:coordinator", transcript_path=path)
+        text = json.loads(run({}, raw)[1])["hookSpecificOutput"]["additionalContext"]
+        self.assertNotIn(hook.MOVED_MESSAGE, text)
 
     def test_coordinator_prompt_gets_no_moved_message(self):
         markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
@@ -503,3 +506,46 @@ class HookLimit(unittest.TestCase):
 
     def test_fit_events_keeps_short_text(self):
         self.assertEqual(hook.fit_events("- 行", 100), "- 行")
+
+
+class CompactBoundaryNotYetWritten(unittest.TestCase):
+    """実機では、SessionStart の compact の時点で、会話の記録に新しい compact_boundary の行が、まだ無い。"""
+
+    def setUp(self):
+        self.markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
+        self.state_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.state_dir.cleanup)
+        self.env = {"TMPDIR": self.state_dir.name}
+
+    def raw(self, source, path, session="s1"):
+        return event(source, agent_type="agent-coordinator:coordinator", transcript_path=path, session_id=session)
+
+    def context(self, source, path):
+        code, out = run(self.env, self.raw(source, path))
+        self.assertEqual(code, 0)
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+    def test_compact_reinjects_rules_although_the_old_body_is_still_in_the_transcript(self):
+        path = transcript(self, [text_line(m) for m in self.markers])
+        text = self.context("compact", path)
+        self.assertIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], text)
+        self.assertIn(hook.skill_body(PLUGIN, "coordinator-local")[0], text)
+
+    def test_next_prompt_after_the_boundary_and_injection_does_not_inject_again(self):
+        path = transcript(self, [text_line(m) for m in self.markers])
+        self.context("compact", path)
+        after = transcript(self, [text_line(m) for m in self.markers] + [BOUNDARY, text_line("要約")] + [text_line(m) for m in self.markers])
+        prompt = json.dumps({"hook_event_name": "UserPromptSubmit", "agent_type": "agent-coordinator:coordinator", "transcript_path": after, "session_id": "s1"})
+        self.assertEqual(run(self.env, prompt), (0, ""))
+
+    def test_second_compact_reinjects_again_even_with_state_from_the_first(self):
+        first = transcript(self, [text_line(m) for m in self.markers])
+        self.context("compact", first)
+        second = transcript(self, [text_line(m) for m in self.markers] + [BOUNDARY, text_line("要約")] + [text_line(m) for m in self.markers])
+        text = self.context("compact", second)
+        self.assertIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], text)
+
+    def test_resume_without_a_new_boundary_still_does_not_inject(self):
+        path = transcript(self, [text_line(m) for m in self.markers])
+        text = self.context("resume", path)
+        self.assertNotIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], text)

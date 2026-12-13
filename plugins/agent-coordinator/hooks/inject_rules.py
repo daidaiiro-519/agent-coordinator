@@ -151,10 +151,12 @@ def save_state(path, state):
         pass
 
 
-def refresh_text(entries, plugin_root, state=None, role=None):
+def refresh_text(entries, plugin_root, state=None, role=None, compact=False):
     """入れる本文の文章と、入れた skill の記録を返す。入れるものが無ければ (None, {})。
 
     呼び済みの skill と、役割の skill が対象。state にある同じ版の印と同じ compact の境目の skill は、入れない。
+    compact=True（SessionStart の compact）では、会話の記録に、新しい compact_boundary の行が、まだ書かれていない（実機で確かめた）。
+    境目が無い、または state の境目と同じなら、新しい境目は、記録の末尾にあるものとして扱い、前の本文が残っていても入れる。
     """
     state = state or {}
     invoked = set(ROLE_SKILLS.get(role, ()))
@@ -163,15 +165,18 @@ def refresh_text(entries, plugin_root, state=None, role=None):
         invoked |= invoked_skill(entry)
         if isinstance(entry, dict) and entry.get("subtype") == "compact_boundary":
             last_boundary = i
-    after = [line for line, _ in entries[last_boundary + 1:]]
     sections = []
     for name in SKILLS:
         if name not in invoked:
             continue
         body, marker = skill_body(plugin_root, name)
+        boundary = last_boundary
+        if compact and (last_boundary == -1 or (state.get(name) or {}).get("boundary") == last_boundary):
+            boundary = len(entries)
+        after = [line for line, _ in entries[boundary + 1:]]
         if marker is None or any(marker in line for line in after):
             continue
-        if state.get(name) == {"marker": marker, "boundary": last_boundary}:
+        if state.get(name) == {"marker": marker, "boundary": boundary}:
             continue
         sections.append((name, body, marker))
     if not sections:
@@ -182,7 +187,7 @@ def refresh_text(entries, plugin_root, state=None, role=None):
         head = f"\n\n--- skill「{PLUGIN_NAME}:{name}」 ---\n"
         if len(text) + len(head) + len(body) <= MAX_CHARS:
             text += head + body
-            inserted[name] = {"marker": marker, "boundary": last_boundary}
+            inserted[name] = {"marker": marker, "boundary": boundary}
         else:
             text += f"\n\nSkill「{PLUGIN_NAME}:{name}」を呼んで、その決まりに従ってください。"
     return text, inserted
@@ -233,14 +238,15 @@ def inject(env, raw_input, stdout, plugin_root=None):
         spath = state_path(env, data.get("session_id"))
         state = load_state(spath) if spath else {}
         transcript = data.get("transcript_path")
+        compact = event_name == "SessionStart" and data.get("source") == "compact"
         role = session_role(env, data)
         entries = []
         if isinstance(transcript, str) and transcript:
             entries = read_lines(transcript)
             if entries is not None:
-                text, inserted = refresh_text(entries, plugin_root, state, role)
+                text, inserted = refresh_text(entries, plugin_root, state, role, compact)
         if text is None and role and not entries:
-            text, inserted = refresh_text([], plugin_root, state, role)
+            text, inserted = refresh_text([], plugin_root, state, role, compact)
         if role == "coordinator" and event_name == "SessionStart" and data.get("source") in ("fork", "resume"):
             text = MOVED_MESSAGE if text is None else MOVED_MESSAGE + "\n\n" + text
         if text is None and env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
