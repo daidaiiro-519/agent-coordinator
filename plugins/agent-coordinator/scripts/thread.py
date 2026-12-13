@@ -14,6 +14,7 @@ thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧
 thread.py accept <名前> --done <番号>    その番号の指摘を確かめ済みにし、一覧の全部を出す
 thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
+thread.py cost    このリポジトリのスレッドごとの実績（トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
 """
 import json, re, subprocess, sys, time, pathlib, datetime
@@ -22,7 +23,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import events
 
 FIRST_LINE = "作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。"
-SETTINGS = json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread"}})
+def settings(name):
+    """スレッドの設定。AGENT_COORDINATOR_THREAD で、記録の行にスレッドの名前が付く。"""
+    return json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}})
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
 
@@ -44,6 +47,21 @@ def log(root, kind, thread, summary, **extra):
         events.record(events.db_path(), repo=events.repo_root(root), kind=kind, thread=thread, role="coordinator", summary=summary, **extra)
     except Exception:
         pass
+
+
+def show_cost():
+    rep = events.cost_report(events.db_path(), events.repo_root(repo()))
+    if not rep["threads"]:
+        print("記録がありません（スレッドの停止の記録が、まだ無い）。")
+        return
+    print("スレッド\tモデル\tセッション\tPR\t受け入れの指摘\t入力\t読み\t書き\t出力\t費用の目安(k)\t初回の書き(k)")
+    for t in rep["threads"]:
+        i, r, w, o = t["tokens"]
+        print(f"{t['name']}\t{t['model'] or '-'}\t{t['sessions']}\t{t['prs']}\t{t['accepts']}\t{i}\t{r}\t{w}\t{o}\t{t['cost'] / 1000:.0f}\t{t['first_write'] / 1000:.0f}")
+    total, first = rep["total_cost"], rep["first_write_cost"]
+    print(f"合計 費用の目安 {total / 1000:.0f}k（基準入力トークン換算：読み 0.1、書き 2、出力 5）。初回の文脈の書き込みは {first / 1000:.0f}k（{first / total:.0%}）" if total else "合計 0")
+    for name, prev, gap in rep["reused"]:
+        print(f"終わった直後に新しく始めた：{name}（{prev} の終わりから {gap // 60} 分後）")
 
 
 def show_events(limit):
@@ -72,7 +90,7 @@ def start(name, agent, model, body):
     if find(root, name):
         fail(f"名前「{name}」のスレッドがすでにあります。続きなら resume、新しい目的なら別の名前で start してください。")
     cmd = ["claude", "--bg", "--agent", agent, "-n", name, "--worktree", name, "--model", model,
-           "--settings", SETTINGS, FIRST_LINE + "\n\n" + body]
+           "--settings", settings(name), FIRST_LINE + "\n\n" + body]
     r = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
     if r.returncode:
         fail(r.stdout + r.stderr)
@@ -294,6 +312,8 @@ def main(a):
         merge(a[1], bool(a[2:]))
     elif a[:1] == ["events"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
         show_events(int(a[1]) if len(a) == 2 else 30)
+    elif a == ["cost"]:
+        show_cost()
     elif a == ["sweep"]:
         sweep()
     else:

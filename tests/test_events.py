@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 PLUGIN = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator"
 sys.path.insert(0, str(PLUGIN / "scripts"))
@@ -167,9 +168,70 @@ class HookEndToEnd(unittest.TestCase):
         r = run_hook({"hook_event_name": "Stop", "cwd": str(self.repo)}, blocked / "sub")
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 
+    def test_thread_name_comes_from_env(self):
+        env = {**os.environ, "CLAUDE_PLUGIN_DATA": str(self.data), "AGENT_COORDINATOR_THREAD": "csv-reader"}
+        subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "Stop", "cwd": str(self.repo)}), env=env, text=True)
+        self.assertEqual(self.rows()[0]["thread"], "csv-reader")
+
     def test_other_events_record_nothing(self):
         run_hook({"hook_event_name": "SessionStart", "cwd": str(self.repo)}, self.data)
         self.assertFalse((self.data / "events.db").exists())
+
+
+class CostReport(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.db = pathlib.Path(self.tmp.name) / "events.db"
+        self.t0 = 1_000_000.0
+
+    def rec(self, ts, **kw):
+        import time
+        with mock.patch.object(events.time, "time", return_value=self.t0 + ts):
+            events.record(self.db, repo="/r", **kw)
+
+    def stop(self, ts, session, thread, i, r, w, o, kind="stop", **kw):
+        self.rec(ts, kind=kind, session=session, thread=thread, model="m", input_tokens=i, cache_read_tokens=r, cache_write_tokens=w, output_tokens=o, **kw)
+
+    def test_empty_database(self):
+        rep = events.cost_report(self.db, "/r")
+        self.assertEqual((rep["threads"], rep["total_cost"], rep["reused"]), ([], 0.0, []))
+
+    def test_cost_uses_last_cumulative_stop_per_session_and_weights(self):
+        self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")
+        self.stop(10, "s1", "a", 1, 100, 1000, 10)
+        self.stop(20, "s1", "a", 3, 400, 1000, 30)
+        rep = events.cost_report(self.db, "/r")
+        t = rep["threads"][0]
+        self.assertEqual((t["name"], t["sessions"], t["tokens"]), ("a", 1, [3, 400, 1000, 30]))
+        self.assertAlmostEqual(t["cost"], 3 + 40 + 2000 + 150)
+        self.assertAlmostEqual(t["first_write"], 2000)
+        self.assertAlmostEqual(rep["first_write_cost"] / rep["total_cost"], 2000 / 2193)
+
+    def test_threads_without_name_are_joined_by_session_and_subagents_are_added(self):
+        self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")
+        self.stop(10, "s1", None, 1, 0, 100, 1)
+        self.stop(11, "s1", None, 1, 0, 50, 1, kind="subagent_stop", agent_id="g1")
+        self.stop(12, "s1", None, 2, 0, 150, 2)
+        t = events.cost_report(self.db, "/r")["threads"][0]
+        self.assertEqual(t["tokens"], [3, 0, 200, 3])
+
+    def test_prs_and_accepts_are_counted_and_other_repos_ignored(self):
+        self.rec(0, kind="thread_start", thread="a", summary="session=s1")
+        self.stop(5, "s1", "a", 1, 0, 10, 1)
+        self.rec(6, kind="accept", thread="a", summary="x")
+        self.rec(7, kind="thread_merge", thread="a")
+        events.record(self.db, repo="/else", kind="thread_start", thread="zz", summary="session=s9")
+        rep = events.cost_report(self.db, "/r")
+        self.assertEqual([(t["name"], t["prs"], t["accepts"]) for t in rep["threads"]], [("a", 1, 1)])
+
+    def test_new_thread_right_after_another_ended_is_reported(self):
+        self.rec(0, kind="thread_start", thread="a")
+        self.rec(100, kind="thread_merge", thread="a")
+        self.rec(700, kind="thread_start", thread="b")
+        self.rec(100 + 4000, kind="thread_start", thread="c")
+        rep = events.cost_report(self.db, "/r")
+        self.assertEqual(rep["reused"], [("b", "a", 600)])
 
 
 class Concurrency(unittest.TestCase):
