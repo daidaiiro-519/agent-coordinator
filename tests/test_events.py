@@ -172,6 +172,27 @@ class HookEndToEnd(unittest.TestCase):
         self.assertFalse((self.data / "events.db").exists())
 
 
+class Concurrency(unittest.TestCase):
+    def test_parallel_hook_processes_lose_no_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {**os.environ, "AGENT_COORDINATOR_DATA": tmp}
+            procs = [subprocess.Popen([sys.executable, str(HOOK)], stdin=subprocess.PIPE, env=env, text=True) for _ in range(30)]
+            for i, p in enumerate(procs):
+                p.stdin.write(json.dumps({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": f"c{i}"}, "cwd": tmp}))
+                p.stdin.close()
+            self.assertEqual({p.wait() for p in procs}, {0})
+            self.assertEqual(len(events.recent(pathlib.Path(tmp) / "events.db", 100)), 30)
+
+    def test_parallel_writers_lose_no_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = pathlib.Path(tmp) / "events.db"
+            code = ("import sys, pathlib; sys.path.insert(0, %r); import events\n"
+                    "for k in range(40): events.record(pathlib.Path(sys.argv[1]), kind='tool', summary=sys.argv[2] + str(k))\n") % str(PLUGIN / "scripts")
+            procs = [subprocess.Popen([sys.executable, "-c", code, str(db), f"p{i}-"]) for i in range(6)]
+            self.assertEqual({p.wait() for p in procs}, {0})
+            self.assertEqual(len(events.recent(db, 1000)), 240)
+
+
 class HooksJson(unittest.TestCase):
     def test_recording_hooks_are_registered_and_exist(self):
         hooks = json.loads((PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]
