@@ -22,6 +22,19 @@ THREAD_MARKER = hook.skill_body(PLUGIN, "thread-rules")[1]
 PROJECTS_ENV = {"CLAUDE_CODE_PROJECTS_SESSION": "1"}
 
 
+_DATA = tempfile.TemporaryDirectory()
+
+
+def setUpModule():
+    """全部の試験で、記録の置き場所を、空の一時のものにする。本物の events.db を読むと、記録の節が付いて、結果が変わる。"""
+    os.environ["AGENT_COORDINATOR_DATA"] = _DATA.name
+
+
+def tearDownModule():
+    os.environ.pop("AGENT_COORDINATOR_DATA", None)
+    _DATA.cleanup()
+
+
 def run(env, raw_input):
     out = io.StringIO()
     code = hook.inject(env, raw_input, out, PLUGIN)
