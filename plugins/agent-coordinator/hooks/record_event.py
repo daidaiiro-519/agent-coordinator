@@ -45,6 +45,7 @@ def row(data):
         session=data.get("session_id"),
         role=os.environ.get("AGENT_COORDINATOR_ROLE") or data.get("agent_type"),
         agent_id=data.get("agent_id"),
+        thread=os.environ.get("AGENT_COORDINATOR_THREAD") or None,
         kind=KIND[event],
         model=data.get("model") if isinstance(data.get("model"), str) else None,
     )

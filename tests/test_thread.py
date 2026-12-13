@@ -76,8 +76,8 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(code, 0)
         bg = [c for c in fake.calls if c[:2] == ["claude", "--bg"]][0]
         self.assertEqual(bg[2:12], ["--agent", "agent-coordinator:thread", "-n", "csv-reader", "--worktree", "csv-reader",
-                                    "--model", "sonnet", "--settings", thread.SETTINGS])
-        self.assertEqual(json.loads(thread.SETTINGS), {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread"}})
+                                    "--model", "sonnet", "--settings", thread.settings("csv-reader")])
+        self.assertEqual(json.loads(thread.settings("csv-reader")), {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": "csv-reader"}})
         self.assertTrue(bg[12].startswith("作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで"))
         self.assertTrue(bg[12].endswith("目的：CSV を読む"))
         self.assertIn("session: s-1", out)
@@ -352,6 +352,26 @@ class ThreadCommand(unittest.TestCase):
             code, _, _ = self.run_main(fake, "end", "csv-reader")
         self.assertEqual(code, 0)
         self.assertIn(["claude", "rm", "s-1"], fake.calls)
+
+    def test_cost_command_prints_threads_total_and_reuse(self):
+        db = thread.events.db_path()
+        for kw in (dict(kind="thread_start", thread="a", summary="session=s1"),
+                   dict(kind="stop", session="s1", thread="a", model="m", input_tokens=1, cache_read_tokens=1000, cache_write_tokens=500, output_tokens=10),
+                   dict(kind="thread_merge", thread="a"),
+                   dict(kind="thread_start", thread="b", summary="session=s2")):
+            thread.events.record(db, repo="/work", **kw)
+        with mock.patch.object(thread.events, "repo_root", return_value="/work"):
+            code, out, _ = self.run_main(Fake([]), "cost")
+        self.assertEqual(code, 0)
+        self.assertIn("a\tm\t1\t1\t0\t1\t1000\t500\t10\t", out)
+        self.assertIn("合計 費用の目安", out)
+        self.assertIn("終わった直後に新しく始めた：b（a の終わりから", out)
+
+    def test_cost_command_without_records(self):
+        with mock.patch.object(thread.events, "repo_root", return_value="/work"):
+            code, out, _ = self.run_main(Fake([]), "cost")
+        self.assertEqual(code, 0)
+        self.assertIn("記録がありません", out)
 
     def test_events_command_prints_this_repository_only(self):
         thread.events.record(thread.events.db_path(), kind="tool", tool="Bash", summary="mine", repo="/work")

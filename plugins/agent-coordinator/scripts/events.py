@@ -196,3 +196,79 @@ def context_text(path, repo, now=None, rows=20, width=80, threads_max=10):
             when = time.strftime("%m-%d %H:%M", time.localtime(r["ts"]))
             lines.append(f"- {when} {r['kind']} {r['thread'] or '-'} {clip(r['summary'], width)}")
     return "\n".join(lines)
+
+
+# 費用の換算（基準入力トークン。読み 0.1、書き 2（1 時間のキャッシュ）、出力 5）。実測と公式の料金比に基づく目安。
+COST_WEIGHT = dict(input=1.0, read=0.1, write=2.0, output=5.0)
+
+
+def _cost(i, r, w, o):
+    return i * COST_WEIGHT["input"] + r * COST_WEIGHT["read"] + w * COST_WEIGHT["write"] + o * COST_WEIGHT["output"]
+
+
+def cost_report(path, repo, reuse_window=3600):
+    """スレッドごとの実績。トークンは、セッションごとの最後の停止の累積と、サブエージェントごとの最後の停止の累積を足す。
+
+    戻り値: {"threads": [{name, model, sessions, prs, accepts, tokens(i, r, w, o), cost, first_write}], "total_cost", "first_write_cost",
+             "reused": [(新しく始めたスレッド, 前のスレッド, 間隔の秒)]}
+    first_write は、各セッションの最初の停止で書いたキャッシュ（初回の文脈を読み込ませた分）。
+    reused は、あるスレッドの merge か end から reuse_window 秒以内に、別のスレッドを新しく始めた組（同じ文脈を読み直した可能性がある）。
+    """
+    if not pathlib.Path(path).exists():
+        return {"threads": [], "total_cost": 0.0, "first_write_cost": 0.0, "reused": []}
+    con = connect(path)
+    try:
+        con.row_factory = sqlite3.Row
+        rows = [dict(r) for r in con.execute("SELECT * FROM events WHERE repo = ? ORDER BY id", [repo])]
+    finally:
+        con.close()
+    session_thread = {}
+    for r in rows:
+        if r["thread"] and r["kind"] in ("thread_start", "thread_resume") and r["summary"]:
+            for part in r["summary"].split():
+                if part.startswith("session="):
+                    session_thread[part[8:]] = r["thread"]
+    for r in rows:
+        if r["thread"] and r["session"]:
+            session_thread.setdefault(r["session"], r["thread"])
+    last, first = {}, {}
+    for r in rows:
+        if r["kind"] not in ("stop", "subagent_stop") or r["input_tokens"] is None:
+            continue
+        key = ("a", r["agent_id"]) if r["kind"] == "subagent_stop" else ("s", r["session"])
+        r = dict(r, thread=r["thread"] or session_thread.get(r["session"]))
+        last[key] = r
+        first.setdefault(key, r)
+    threads = {}
+    for key, r in last.items():
+        name = r["thread"]
+        if not name:
+            continue
+        th = threads.setdefault(name, dict(name=name, model=None, sessions=0, prs=0, accepts=0, tokens=[0, 0, 0, 0], cost=0.0, first_write=0.0))
+        vals = [r["input_tokens"] or 0, r["cache_read_tokens"] or 0, r["cache_write_tokens"] or 0, r["output_tokens"] or 0]
+        th["tokens"] = [a + b for a, b in zip(th["tokens"], vals)]
+        th["cost"] += _cost(*vals)
+        if key[0] == "s":
+            th["sessions"] += 1
+            th["model"] = th["model"] or r["model"]
+            th["first_write"] += (first[key]["cache_write_tokens"] or 0) * COST_WEIGHT["write"]
+    for r in rows:
+        if r["thread"] in threads:
+            if r["kind"] == "thread_merge":
+                threads[r["thread"]]["prs"] += 1
+            elif r["kind"] == "accept":
+                threads[r["thread"]]["accepts"] += 1
+    ended, reused, started = {}, [], {}
+    for r in rows:
+        if not r["thread"]:
+            continue
+        if r["kind"] in ("thread_merge", "thread_end"):
+            ended[r["thread"]] = r["ts"]
+        elif r["kind"] == "thread_start" and r["thread"] not in started:
+            started[r["thread"]] = r["ts"]
+            prior = [(n, ts) for n, ts in ended.items() if n != r["thread"] and 0 <= r["ts"] - ts <= reuse_window]
+            if prior:
+                n, ts = max(prior, key=lambda x: x[1])
+                reused.append((r["thread"], n, int(r["ts"] - ts)))
+    ordered = sorted(threads.values(), key=lambda x: -x["cost"])
+    return {"threads": ordered, "total_cost": sum(x["cost"] for x in ordered), "first_write_cost": sum(x["first_write"] for x in ordered), "reused": reused}
