@@ -1,3 +1,4 @@
+import datetime
 import importlib.util
 import json
 import os
@@ -238,6 +239,38 @@ class CostReport(unittest.TestCase):
 
     def test_session_id_with_a_slash_is_not_looked_up(self):
         self.assertIsNone(events.first_turn_write("../x", pathlib.Path(self.tmp.name)))
+
+    def timed_transcript(self, session, steps, project="p1"):
+        """steps: [(秒, 書き込み)]。応答の時刻を、基準から秒でずらして書く。"""
+        d = pathlib.Path(self.tmp.name) / "projects" / project
+        d.mkdir(parents=True, exist_ok=True)
+        base = datetime.datetime(2026, 12, 13, 0, 0, 0, tzinfo=datetime.timezone.utc)
+        lines = []
+        for n, (sec, w) in enumerate(steps):
+            at = (base + datetime.timedelta(seconds=sec)).isoformat().replace("+00:00", "Z")
+            lines.append({"type": "assistant", "timestamp": at, "message": {"id": f"m{n}", "role": "assistant", "usage": {"input_tokens": 1, "cache_creation_input_tokens": w, "cache_read_input_tokens": 0, "output_tokens": 1}}})
+        (d / f"{session}.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
+
+    def test_expired_rewrites_count_only_gaps_over_the_cache_ttl(self):
+        projects = pathlib.Path(self.tmp.name) / "projects"
+        self.timed_transcript("s1", [(0, 9000), (60, 100), (60 + 3601, 8000), (60 + 3601 + 10, 50), (60 + 3601 + 10 + 3601, 7000)])
+        self.assertEqual(events.expired_rewrites("s1", projects), (2, (8000 + 1) + (7000 + 1)))
+
+    def test_exactly_one_hour_is_not_expired_and_unreadable_is_none(self):
+        projects = pathlib.Path(self.tmp.name) / "projects"
+        self.timed_transcript("s1", [(0, 9000), (3600, 100)])
+        self.assertEqual(events.expired_rewrites("s1", projects), (0, 0))
+        self.assertIsNone(events.expired_rewrites("nothing", projects))
+        self.assertIsNone(events.expired_rewrites("../x", projects))
+
+    def test_cost_report_adds_expired_rewrites_per_thread(self):
+        self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")
+        self.stop(10, "s1", "a", 3, 400, 20000, 30)
+        self.timed_transcript("s1", [(0, 9000), (7200, 8000)])
+        rep = self.report()
+        t = rep["threads"][0]
+        self.assertEqual((t["expired"], rep["expired"]), (1, 1))
+        self.assertAlmostEqual(t["expired_write"], (8000 + 1) * 2)
 
     def test_threads_without_name_are_joined_by_session_and_subagents_are_added(self):
         self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")

@@ -5,6 +5,7 @@
 リポジトリごとの区別は `repo` 列（worktree は本体のリポジトリの絶対パス）で行う。hook には CLAUDE_PLUGIN_DATA が渡るが、Bash には渡らないので、無いときは同じパスを組み立てる。
 記録の失敗は、本来の作業を止めない（呼び出し側が握りつぶす）。
 """
+import datetime
 import json
 import os
 import pathlib
@@ -234,17 +235,54 @@ def first_turn_write(session, projects=None):
     return None
 
 
+def expired_rewrites(session, projects=None, ttl=3600):
+    """セッションの会話の記録で、前の応答から ttl 秒（キャッシュの期限。実測で 1 時間）を超えてあいた後の、最初の応答が書いたキャッシュ。
+
+    再開や、長い待ちの後に、同じ文脈を読み直した量にあたる。戻り値は (回数, 書き込みトークン数)。記録が読めなければ None。
+    """
+    if not session or "/" in session:
+        return None
+    for path in (projects or projects_dir()).glob(f"*/{session}.jsonl"):
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (OSError, ValueError):
+            return None
+        count, written, prev = 0, 0, None
+        seen = set()
+        for line in lines:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            m = d.get("message") or {}
+            u = m.get("usage")
+            if m.get("role") != "assistant" or not isinstance(u, dict) or m.get("id") in seen:
+                continue
+            seen.add(m.get("id"))
+            try:
+                at = datetime.datetime.fromisoformat(str(d.get("timestamp")).replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                continue
+            if prev is not None and at - prev > ttl:
+                count += 1
+                written += (u.get("cache_creation_input_tokens") or 0) + (u.get("input_tokens") or 0)
+            prev = at
+        return count, written
+    return None
+
+
 def cost_report(path, repo, reuse_window=3600, projects=None):
     """スレッドごとの実績。トークンは、セッションごとの最後の停止の累積と、サブエージェントごとの最後の停止の累積を足す。
 
     戻り値: {"threads": [{name, model, sessions, prs, accepts, tokens(i, r, w, o), cost, first_write}], "total_cost", "first_write_cost",
              "reused": [(新しく始めたスレッド, 前のスレッド, 間隔の秒)]}
+    expired は、前の応答から 1 時間を超えてあいた後の最初の応答の数（キャッシュの期限切れで、文脈を読み直した回数）、expired_write は、その書き込み。
     first_write は、各セッションの最初の応答が書いたキャッシュ（初回の文脈を読み込ませた分。会話の記録から読む）。読めないセッションは数えず、
     first_base は、読めたセッションの費用（割合の分母）。unknown は、読めなかったセッション数。
     reused は、あるスレッドの merge か end から reuse_window 秒以内に、別のスレッドを新しく始めた組（同じ文脈を読み直した可能性がある）。
     """
     if not pathlib.Path(path).exists():
-        return {"threads": [], "total_cost": 0.0, "first_write_cost": 0.0, "first_base_cost": 0.0, "unknown": 0, "reused": []}
+        return {"threads": [], "total_cost": 0.0, "first_write_cost": 0.0, "first_base_cost": 0.0, "unknown": 0, "reused": [], "expired": 0, "expired_write_cost": 0.0}
     con = connect(path)
     try:
         con.row_factory = sqlite3.Row
@@ -273,13 +311,17 @@ def cost_report(path, repo, reuse_window=3600, projects=None):
         name = r["thread"]
         if not name:
             continue
-        th = threads.setdefault(name, dict(name=name, model=None, sessions=0, prs=0, accepts=0, tokens=[0, 0, 0, 0], cost=0.0, first_write=None, first_base=0.0, unknown=0))
+        th = threads.setdefault(name, dict(name=name, model=None, sessions=0, prs=0, accepts=0, tokens=[0, 0, 0, 0], cost=0.0, first_write=None, first_base=0.0, unknown=0, expired=0, expired_write=0.0))
         vals = [r["input_tokens"] or 0, r["cache_read_tokens"] or 0, r["cache_write_tokens"] or 0, r["output_tokens"] or 0]
         th["tokens"] = [a + b for a, b in zip(th["tokens"], vals)]
         th["cost"] += _cost(*vals)
         if key[0] == "s":
             th["sessions"] += 1
             th["model"] = th["model"] or r["model"]
+            ex = expired_rewrites(key[1], projects)
+            if ex is not None:
+                th["expired"] += ex[0]
+                th["expired_write"] += ex[1] * COST_WEIGHT["write"]
             written = first_turn_write(key[1], projects)
             if written is None:
                 th["unknown"] += 1
@@ -307,4 +349,5 @@ def cost_report(path, repo, reuse_window=3600, projects=None):
     ordered = sorted(threads.values(), key=lambda x: -x["cost"])
     return {"threads": ordered, "total_cost": sum(x["cost"] for x in ordered),
             "first_write_cost": sum(x["first_write"] or 0.0 for x in ordered), "first_base_cost": sum(x["first_base"] for x in ordered),
-            "unknown": sum(x["unknown"] for x in ordered), "reused": reused}
+            "unknown": sum(x["unknown"] for x in ordered), "reused": reused,
+            "expired": sum(x["expired"] for x in ordered), "expired_write_cost": sum(x["expired_write"] for x in ordered)}
