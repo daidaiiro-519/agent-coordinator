@@ -16,7 +16,7 @@ thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェッ�
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
 """
-import json, os, re, subprocess, sys, time, pathlib, datetime
+import json, re, subprocess, sys, time, pathlib, datetime
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import events
@@ -159,26 +159,13 @@ def activity(session_id, now=None):
     return last[0], last[1], ttl or 300
 
 
-# 文脈がこの大きさ以上なら「大」。同じスレッドで続けるより、PR と報告を添えて新しいスレッドで始めるほうが安い目安。
-# 過去の会話 482 本の実測から（スレッドの初回の文脈の中央値 49k、ターン数の中央値 18。続けると 1 ターンごとに文脈に比例して費用が増える）。
-CONTEXT_LARGE = 100_000
-
-
-def context_large():
-    try:
-        return int(os.environ.get("AGENT_COORDINATOR_CONTEXT_LARGE") or CONTEXT_LARGE)
-    except ValueError:
-        return CONTEXT_LARGE
-
-
 def activity_columns(session_id, now=None):
     a = activity(session_id)
     if not a:
         return "経過 -\t文脈 -\tキャッシュ -"
     ts, ctx, ttl = a
     age = (now if now is not None else time.time()) - ts
-    large = "（大）" if ctx >= context_large() else ""
-    return f"経過 {int(age // 60)}分\t文脈 {ctx // 1000}k{large}\tキャッシュ {'有' if age < ttl else '無'}"
+    return f"経過 {int(age // 60)}分\t文脈 {ctx // 1000}k\tキャッシュ {'有' if age < ttl else '無'}"
 
 
 def list_threads():
