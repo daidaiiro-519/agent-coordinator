@@ -206,16 +206,45 @@ def _cost(i, r, w, o):
     return i * COST_WEIGHT["input"] + r * COST_WEIGHT["read"] + w * COST_WEIGHT["write"] + o * COST_WEIGHT["output"]
 
 
-def cost_report(path, repo, reuse_window=3600):
+def projects_dir():
+    """Claude Code の会話の記録の置き場所。"""
+    root = os.environ.get("CLAUDE_CONFIG_DIR")
+    return pathlib.Path(root) / "projects" if root else pathlib.Path.home() / ".claude" / "projects"
+
+
+def first_turn_write(session, projects=None):
+    """セッションの会話の記録で、最初の応答が書いたキャッシュ（初回の文脈を読み込ませた分）のトークン数。記録が読めなければ None。
+
+    停止の記録は、スレッドが 1 回のターンで終わると 1 件しか無く、「初回」と「全体」を分けられない。そのため、会話の記録から読む。
+    """
+    if not session or "/" in session:
+        return None
+    for path in (projects or projects_dir()).glob(f"*/{session}.jsonl"):
+        try:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                try:
+                    m = json.loads(line).get("message") or {}
+                except ValueError:
+                    continue
+                u = m.get("usage")
+                if m.get("role") == "assistant" and isinstance(u, dict):
+                    return (u.get("cache_creation_input_tokens") or 0) + (u.get("input_tokens") or 0)
+        except (OSError, ValueError):
+            return None
+    return None
+
+
+def cost_report(path, repo, reuse_window=3600, projects=None):
     """スレッドごとの実績。トークンは、セッションごとの最後の停止の累積と、サブエージェントごとの最後の停止の累積を足す。
 
     戻り値: {"threads": [{name, model, sessions, prs, accepts, tokens(i, r, w, o), cost, first_write}], "total_cost", "first_write_cost",
              "reused": [(新しく始めたスレッド, 前のスレッド, 間隔の秒)]}
-    first_write は、各セッションの最初の停止で書いたキャッシュ（初回の文脈を読み込ませた分）。
+    first_write は、各セッションの最初の応答が書いたキャッシュ（初回の文脈を読み込ませた分。会話の記録から読む）。読めないセッションは数えず、
+    first_base は、読めたセッションの費用（割合の分母）。unknown は、読めなかったセッション数。
     reused は、あるスレッドの merge か end から reuse_window 秒以内に、別のスレッドを新しく始めた組（同じ文脈を読み直した可能性がある）。
     """
     if not pathlib.Path(path).exists():
-        return {"threads": [], "total_cost": 0.0, "first_write_cost": 0.0, "reused": []}
+        return {"threads": [], "total_cost": 0.0, "first_write_cost": 0.0, "first_base_cost": 0.0, "unknown": 0, "reused": []}
     con = connect(path)
     try:
         con.row_factory = sqlite3.Row
@@ -244,14 +273,19 @@ def cost_report(path, repo, reuse_window=3600):
         name = r["thread"]
         if not name:
             continue
-        th = threads.setdefault(name, dict(name=name, model=None, sessions=0, prs=0, accepts=0, tokens=[0, 0, 0, 0], cost=0.0, first_write=0.0))
+        th = threads.setdefault(name, dict(name=name, model=None, sessions=0, prs=0, accepts=0, tokens=[0, 0, 0, 0], cost=0.0, first_write=None, first_base=0.0, unknown=0))
         vals = [r["input_tokens"] or 0, r["cache_read_tokens"] or 0, r["cache_write_tokens"] or 0, r["output_tokens"] or 0]
         th["tokens"] = [a + b for a, b in zip(th["tokens"], vals)]
         th["cost"] += _cost(*vals)
         if key[0] == "s":
             th["sessions"] += 1
             th["model"] = th["model"] or r["model"]
-            th["first_write"] += (first[key]["cache_write_tokens"] or 0) * COST_WEIGHT["write"]
+            written = first_turn_write(key[1], projects)
+            if written is None:
+                th["unknown"] += 1
+            else:
+                th["first_write"] = (th["first_write"] or 0.0) + written * COST_WEIGHT["write"]
+                th["first_base"] += _cost(*vals)
     for r in rows:
         if r["thread"] in threads:
             if r["kind"] == "thread_merge":
@@ -271,4 +305,6 @@ def cost_report(path, repo, reuse_window=3600):
                 n, ts = max(prior, key=lambda x: x[1])
                 reused.append((r["thread"], n, int(r["ts"] - ts)))
     ordered = sorted(threads.values(), key=lambda x: -x["cost"])
-    return {"threads": ordered, "total_cost": sum(x["cost"] for x in ordered), "first_write_cost": sum(x["first_write"] for x in ordered), "reused": reused}
+    return {"threads": ordered, "total_cost": sum(x["cost"] for x in ordered),
+            "first_write_cost": sum(x["first_write"] or 0.0 for x in ordered), "first_base_cost": sum(x["first_base"] for x in ordered),
+            "unknown": sum(x["unknown"] for x in ordered), "reused": reused}

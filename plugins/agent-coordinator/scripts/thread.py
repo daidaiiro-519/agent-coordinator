@@ -54,12 +54,16 @@ def show_cost():
     if not rep["threads"]:
         print("記録がありません（スレッドの停止の記録が、まだ無い）。")
         return
-    print("スレッド\tモデル\tセッション\tPR\t受け入れの指摘\t入力\t読み\t書き\t出力\t費用の目安(k)\t初回の書き(k)")
+    print("スレッド\tモデル\tセッション\tマージ\t受け入れの指摘\t入力\t読み\t書き\t出力\t費用の目安(k)\t初回の書き(k)")
     for t in rep["threads"]:
         i, r, w, o = t["tokens"]
-        print(f"{t['name']}\t{t['model'] or '-'}\t{t['sessions']}\t{t['prs']}\t{t['accepts']}\t{i}\t{r}\t{w}\t{o}\t{t['cost'] / 1000:.0f}\t{t['first_write'] / 1000:.0f}")
-    total, first = rep["total_cost"], rep["first_write_cost"]
-    print(f"合計 費用の目安 {total / 1000:.0f}k（基準入力トークン換算：読み 0.1、書き 2、出力 5）。初回の文脈の書き込みは {first / 1000:.0f}k（{first / total:.0%}）" if total else "合計 0")
+        print(f"{t['name']}\t{t['model'] or '-'}\t{t['sessions']}\t{t['prs']}\t{t['accepts']}\t{i}\t{r}\t{w}\t{o}\t{t['cost'] / 1000:.0f}\t{'-' if t['first_write'] is None else format(t['first_write'] / 1000, '.0f')}")
+    total, first, base = rep["total_cost"], rep["first_write_cost"], rep["first_base_cost"]
+    print(f"合計 費用の目安 {total / 1000:.0f}k（基準入力トークン換算：読み 0.1、書き 2、出力 5）" if total else "合計 0")
+    if base:
+        print(f"初回の文脈の書き込みは {first / 1000:.0f}k（会話の記録を読めたセッションの費用 {base / 1000:.0f}k の {first / base:.0%}）")
+    if rep["unknown"]:
+        print(f"会話の記録が読めず、初回の書き込みを数えなかったセッション：{rep['unknown']} 件")
     for name, prev, gap in rep["reused"]:
         print(f"終わった直後に新しく始めた：{name}（{prev} の終わりから {gap // 60} 分後）")
 
