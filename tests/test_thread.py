@@ -143,10 +143,22 @@ class ThreadCommand(unittest.TestCase):
         fake = Fake([row("csv-reader", "s-1", 1)])
         with mock.patch.object(thread, "activity", return_value=(1000.0, 180000, 3600)), mock.patch.object(thread.time, "time", return_value=1000.0 + 600):
             code, out, _ = self.run_main(fake, "list")
-        self.assertIn("経過 10分\t文脈 180k\tキャッシュ 有", out)
+        self.assertIn("経過 10分\t文脈 180k（大）\tキャッシュ 有", out)
         with mock.patch.object(thread, "activity", return_value=(1000.0, 180000, 3600)), mock.patch.object(thread.time, "time", return_value=1000.0 + 7200):
             code, out, _ = self.run_main(fake, "list")
-        self.assertIn("経過 120分\t文脈 180k\tキャッシュ 無", out)
+        self.assertIn("経過 120分\t文脈 180k（大）\tキャッシュ 無", out)
+
+    def test_context_flag_large_at_100k_and_env_override(self):
+        def cols(ctx):
+            with mock.patch.object(thread, "activity", return_value=(1000.0, ctx, 3600)):
+                return thread.activity_columns("s", now=1060.0)
+        self.assertIn("文脈 99k\t", cols(99_999))
+        self.assertIn("文脈 100k（大）\t", cols(100_000))
+        with mock.patch.dict("os.environ", {"AGENT_COORDINATOR_CONTEXT_LARGE": "150000"}):
+            self.assertIn("文脈 120k\t", cols(120_000))
+            self.assertIn("文脈 150k（大）\t", cols(150_000))
+        with mock.patch.dict("os.environ", {"AGENT_COORDINATOR_CONTEXT_LARGE": "abc"}):
+            self.assertIn("文脈 100k（大）\t", cols(100_000))
 
     def test_activity_reads_last_usage_and_cache_tier(self):
         with tempfile.TemporaryDirectory() as home:
