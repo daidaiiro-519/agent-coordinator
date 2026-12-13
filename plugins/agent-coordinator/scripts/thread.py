@@ -9,6 +9,9 @@
 thread.py start <名前> <Agent> <モデル> <依頼文>
 thread.py resume <名前> <続きの依頼>
 thread.py list    名前・状態・sessionId・PR・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか
+thread.py wait <名前>    スレッドの状態が working でなくなるまで 5 秒おきに見て、変わったら「<名前> <状態>」を 1 行出して終わる（claude agents を見るだけで、モデルは呼ばない）。
+    状態は done（終わった）・blocked（承認などで止まった）・stopped・failed など。claude agents に出なくなったときは「<名前> 見つからない」。
+    立てた直後に Monitor（timeout_ms は 1800000）で張る。Monitor が時間で切れて、出力が無かったときは、張り直す。スレッドに次の作業を頼んだ後も、張り直す。
 thread.py end <名前>
 thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧に足し、一覧の全部を出す
 thread.py accept <名前> --done <番号>    その番号の指摘を確かめ済みにし、一覧の全部を出す
@@ -116,16 +119,34 @@ def resume(name, body):
     if not row:
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
     if row.get("pid"):
-        fail(f"スレッド「{name}」は動いています。SendMessage でスレッドの名前あてに、notify_when_idle: true で頼んでください。")
+        fail(f"スレッド「{name}」は動いています。SendMessage でスレッドの名前あてに頼み、thread.py wait を Monitor で張ってください。")
     r = subprocess.run(["claude", "--bg", "--resume", row["sessionId"], body], cwd=root, capture_output=True, text=True)
     print(r.stdout + r.stderr)
     m = re.search(r"started a copy as ([0-9a-f]+)", r.stdout + r.stderr)
     if m:
         for cmd in (["claude", "stop", m.group(1)], ["claude", "rm", m.group(1)]):
             subprocess.run(cmd, capture_output=True, text=True)
-        fail(f"スレッド「{name}」は動いていたので、写し {m.group(1)} ができました。写しを止めて消しました。SendMessage でスレッドの名前あてに、notify_when_idle: true で頼んでください。")
+        fail(f"スレッド「{name}」は動いていたので、写し {m.group(1)} ができました。写しを止めて消しました。SendMessage でスレッドの名前あてに頼み、thread.py wait を Monitor で張ってください。")
     print(f"session: {row['sessionId']}")
     log(root, "thread_resume", name, f"session={row['sessionId']}")
+
+
+def wait(name, interval=5):
+    """state が working でなくなったら「<名前> <state>」を出して終わる。一時的な失敗では終わらず、次の回で見直す。"""
+    root = repo()
+    while True:
+        try:
+            rows = [r for r in sessions(root) if r.get("name") == name]
+        except (subprocess.CalledProcessError, ValueError):
+            time.sleep(interval)
+            continue
+        if not rows:
+            print(f"{name} 見つからない", flush=True)
+            return
+        if rows[-1].get("state") != "working":
+            print(f"{name} {rows[-1].get('state')}", flush=True)
+            return
+        time.sleep(interval)
 
 
 def pr(name):
@@ -306,6 +327,8 @@ def main(a):
         start(*a[1:])
     elif a[:1] == ["resume"] and len(a) == 3:
         resume(*a[1:])
+    elif a[:1] == ["wait"] and len(a) == 2:
+        wait(a[1])
     elif a[:1] == ["end"] and len(a) == 2:
         end(a[1])
     elif a == ["list"]:

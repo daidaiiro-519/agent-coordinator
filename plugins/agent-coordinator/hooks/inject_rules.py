@@ -40,7 +40,7 @@ LEAD_ROLE = {
 }
 
 MOVED_MESSAGE = (
-    "この会話は背景に移ったか開き直したので、名前とプロセスが変わり、前に張った notify_when_idle は届きません。"
+    "この会話は背景に移ったか開き直したので、名前とプロセスが変わり、前に張った見張りは届きません。"
     "Skill「agent-coordinator:coordinator-local」の「背景に移った後」を行ってください。"
 )
 
