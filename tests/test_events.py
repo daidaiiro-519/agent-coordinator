@@ -197,16 +197,47 @@ class CostReport(unittest.TestCase):
         rep = events.cost_report(self.db, "/r")
         self.assertEqual((rep["threads"], rep["total_cost"], rep["reused"]), ([], 0.0, []))
 
+    def transcript(self, session, first_write, project="p1"):
+        d = pathlib.Path(self.tmp.name) / "projects" / project
+        d.mkdir(parents=True, exist_ok=True)
+        lines = [{"type": "user", "message": {"role": "user", "content": "x"}},
+                 {"type": "assistant", "message": {"id": "m1", "role": "assistant", "usage": {"input_tokens": 2, "cache_creation_input_tokens": first_write, "cache_read_input_tokens": 0, "output_tokens": 5}}},
+                 {"type": "assistant", "message": {"id": "m2", "role": "assistant", "usage": {"input_tokens": 1, "cache_creation_input_tokens": 999, "cache_read_input_tokens": 5, "output_tokens": 5}}}]
+        (d / f"{session}.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
+
+    def report(self):
+        return events.cost_report(self.db, "/r", projects=pathlib.Path(self.tmp.name) / "projects")
+
     def test_cost_uses_last_cumulative_stop_per_session_and_weights(self):
         self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")
         self.stop(10, "s1", "a", 1, 100, 1000, 10)
         self.stop(20, "s1", "a", 3, 400, 1000, 30)
-        rep = events.cost_report(self.db, "/r")
+        self.transcript("s1", 400)
+        rep = self.report()
         t = rep["threads"][0]
         self.assertEqual((t["name"], t["sessions"], t["tokens"]), ("a", 1, [3, 400, 1000, 30]))
         self.assertAlmostEqual(t["cost"], 3 + 40 + 2000 + 150)
-        self.assertAlmostEqual(t["first_write"], 2000)
-        self.assertAlmostEqual(rep["first_write_cost"] / rep["total_cost"], 2000 / 2193)
+
+    def test_first_write_comes_from_the_first_response_even_with_one_stop(self):
+        """停止が 1 件しか無いスレッドでも、「初回」と「全体」を分ける。停止の累積を初回として数えない。"""
+        self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")
+        self.stop(10, "s1", "a", 3, 400, 1000, 30)
+        self.transcript("s1", 400)
+        rep = self.report()
+        t = rep["threads"][0]
+        self.assertAlmostEqual(t["first_write"], (400 + 2) * 2)
+        self.assertAlmostEqual(rep["first_write_cost"] / rep["first_base_cost"], 804 / 2193)
+        self.assertEqual(rep["unknown"], 0)
+
+    def test_session_without_a_readable_transcript_is_counted_as_unknown(self):
+        self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")
+        self.stop(10, "s1", "a", 3, 400, 1000, 30)
+        rep = self.report()
+        self.assertIsNone(rep["threads"][0]["first_write"])
+        self.assertEqual((rep["unknown"], rep["first_base_cost"]), (1, 0.0))
+
+    def test_session_id_with_a_slash_is_not_looked_up(self):
+        self.assertIsNone(events.first_turn_write("../x", pathlib.Path(self.tmp.name)))
 
     def test_threads_without_name_are_joined_by_session_and_subagents_are_added(self):
         self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")

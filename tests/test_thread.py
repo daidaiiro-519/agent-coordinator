@@ -353,6 +353,7 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("a\tm\t1\t1\t0\t1\t1000\t500\t10\t", out)
         self.assertIn("合計 費用の目安", out)
+        self.assertIn("会話の記録が読めず", out)
         self.assertIn("終わった直後に新しく始めた：b（a の終わりから", out)
 
     def test_cost_command_without_records(self):
