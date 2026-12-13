@@ -334,9 +334,12 @@ class InjectRules(unittest.TestCase):
     def test_coordinator_startup_and_compact_get_no_moved_message(self):
         markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
         path = transcript(self, [text_line(m) for m in markers])
-        for source in ("startup", "compact", "clear"):
+        for source in ("startup", "clear"):
             raw = event(source, agent_type="agent-coordinator:coordinator", transcript_path=path)
             self.assertEqual(run({}, raw), (0, ""), source)
+        raw = event("compact", agent_type="agent-coordinator:coordinator", transcript_path=path)
+        text = json.loads(run({}, raw)[1])["hookSpecificOutput"]["additionalContext"]
+        self.assertNotIn(hook.MOVED_MESSAGE, text)
 
     def test_coordinator_prompt_gets_no_moved_message(self):
         markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
@@ -503,3 +506,67 @@ class HookLimit(unittest.TestCase):
 
     def test_fit_events_keeps_short_text(self):
         self.assertEqual(hook.fit_events("- 行", 100), "- 行")
+
+
+class CompactBoundaryNotYetWritten(unittest.TestCase):
+    """実機では、SessionStart の compact の時点で、会話の記録に新しい compact_boundary の行が、まだ無い。"""
+
+    def setUp(self):
+        self.markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
+        self.state_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.state_dir.cleanup)
+        self.env = {"TMPDIR": self.state_dir.name}
+
+    def raw(self, source, path, session="s1"):
+        return event(source, agent_type="agent-coordinator:coordinator", transcript_path=path, session_id=session)
+
+    def context(self, source, path):
+        code, out = run(self.env, self.raw(source, path))
+        self.assertEqual(code, 0)
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+    def test_compact_reinjects_rules_although_the_old_body_is_still_in_the_transcript(self):
+        path = transcript(self, [text_line(m) for m in self.markers])
+        text = self.context("compact", path)
+        self.assertIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], text)
+        self.assertIn(hook.skill_body(PLUGIN, "coordinator-local")[0], text)
+
+    def test_next_prompt_after_the_boundary_and_injection_does_not_inject_again(self):
+        path = transcript(self, [text_line(m) for m in self.markers])
+        self.context("compact", path)
+        after = transcript(self, [text_line(m) for m in self.markers] + [BOUNDARY, text_line("要約")] + [text_line(m) for m in self.markers])
+        prompt = json.dumps({"hook_event_name": "UserPromptSubmit", "agent_type": "agent-coordinator:coordinator", "transcript_path": after, "session_id": "s1"})
+        self.assertEqual(run(self.env, prompt), (0, ""))
+
+    def test_second_compact_reinjects_again_even_when_the_boundary_position_differs_from_the_recorded_one(self):
+        """実機では、1 回目に記録した位置（62）と、実際の境目の位置（63）が、ずれた。位置が違っても、2 回目で入れる。"""
+        first = transcript(self, [text_line(m) for m in self.markers])
+        self.context("compact", first)
+        for offset in (0, 1, 5):
+            with self.subTest(offset=offset):
+                second = transcript(self, [text_line(m) for m in self.markers] + [text_line("途中")] * offset + [BOUNDARY, text_line("要約")] + [text_line(m) for m in self.markers])
+                spath = hook.state_path(self.env, "s1")
+                saved = json.loads(spath.read_text(encoding="utf-8"))
+                text = self.context("compact", second)
+                self.assertIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], text)
+                spath.write_text(json.dumps(saved), encoding="utf-8")
+
+    def test_three_compacts_in_a_row_each_reinject(self):
+        entries = [text_line(m) for m in self.markers]
+        for n in range(3):
+            path = transcript(self, entries)
+            text = self.context("compact", path)
+            self.assertIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], text, n)
+            entries = entries + [BOUNDARY, text_line("要約")] + [text_line(m) for m in self.markers]
+
+    def test_compact_without_injection_still_counts_the_compact(self):
+        """境目が先に書かれ、本文が境目の後にあって入れないときも、回数を数える。次の compact で、入れ損なわない。"""
+        written = transcript(self, [text_line(m) for m in self.markers] + [BOUNDARY] + [text_line(m) for m in self.markers])
+        self.assertEqual(self.context("compact", written), "")
+        later = transcript(self, [text_line(m) for m in self.markers] + [BOUNDARY] + [text_line(m) for m in self.markers] + [BOUNDARY, text_line("要約")])
+        self.assertIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], self.context("compact", later))
+
+    def test_resume_without_a_new_boundary_still_does_not_inject(self):
+        path = transcript(self, [text_line(m) for m in self.markers])
+        text = self.context("resume", path)
+        self.assertNotIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], text)

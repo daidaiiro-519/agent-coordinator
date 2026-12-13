@@ -51,6 +51,7 @@ LEAD = (
 )
 
 PLUGIN_NAME = "agent-coordinator"
+COMPACTS = "_compacts"  # state に数える、この会話で見た compact の回数
 SKILLS = ("coordinator-rules", "coordinator-local", "coordinator-projects", "thread-rules")
 MAX_CHARS = 9000
 # hook が返す追加の文脈は、10,000 文字を超えると、ファイルに保存され、先頭 2,000 文字のプレビューしか渡らない（公式文書）。
@@ -151,27 +152,41 @@ def save_state(path, state):
         pass
 
 
-def refresh_text(entries, plugin_root, state=None, role=None):
+def count_boundaries(entries):
+    return sum(1 for _, e in entries or [] if isinstance(e, dict) and e.get("subtype") == "compact_boundary")
+
+
+def refresh_text(entries, plugin_root, state=None, role=None, compact=False):
     """入れる本文の文章と、入れた skill の記録を返す。入れるものが無ければ (None, {})。
 
     呼び済みの skill と、役割の skill が対象。state にある同じ版の印と同じ compact の境目の skill は、入れない。
+    compact=True（SessionStart の compact）では、会話の記録に、新しい compact_boundary の行が、まだ書かれていない（実機で確かめた）。
+    記録にある境目の数が、state に数えた compact の回数以下なら、新しい境目は、記録の末尾にあるものとして扱い、前の本文が残っていても入れる。
+    （境目の行の位置は、記録した値と実際の値が、ずれる。実機で 62 と 63 だった。位置では比べない）
     """
     state = state or {}
     invoked = set(ROLE_SKILLS.get(role, ()))
     last_boundary = -1
+    boundaries = 0
     for i, (_, entry) in enumerate(entries):
         invoked |= invoked_skill(entry)
         if isinstance(entry, dict) and entry.get("subtype") == "compact_boundary":
             last_boundary = i
-    after = [line for line, _ in entries[last_boundary + 1:]]
+            boundaries += 1
+    compacts = state.get(COMPACTS, 0)
+    if not isinstance(compacts, int):
+        compacts = 0
     sections = []
     for name in SKILLS:
         if name not in invoked:
             continue
         body, marker = skill_body(plugin_root, name)
+        boundary = len(entries) if compact and boundaries <= compacts else last_boundary
+        after = [line for line, _ in entries[boundary + 1:]]
         if marker is None or any(marker in line for line in after):
             continue
-        if state.get(name) == {"marker": marker, "boundary": last_boundary}:
+        prev = state.get(name)
+        if isinstance(prev, dict) and prev.get("marker") == marker and prev.get("boundary") == boundary:
             continue
         sections.append((name, body, marker))
     if not sections:
@@ -182,7 +197,7 @@ def refresh_text(entries, plugin_root, state=None, role=None):
         head = f"\n\n--- skill「{PLUGIN_NAME}:{name}」 ---\n"
         if len(text) + len(head) + len(body) <= MAX_CHARS:
             text += head + body
-            inserted[name] = {"marker": marker, "boundary": last_boundary}
+            inserted[name] = {"marker": marker, "boundary": boundary}
         else:
             text += f"\n\nSkill「{PLUGIN_NAME}:{name}」を呼んで、その決まりに従ってください。"
     return text, inserted
@@ -233,14 +248,15 @@ def inject(env, raw_input, stdout, plugin_root=None):
         spath = state_path(env, data.get("session_id"))
         state = load_state(spath) if spath else {}
         transcript = data.get("transcript_path")
+        compact = event_name == "SessionStart" and data.get("source") == "compact"
         role = session_role(env, data)
         entries = []
         if isinstance(transcript, str) and transcript:
             entries = read_lines(transcript)
             if entries is not None:
-                text, inserted = refresh_text(entries, plugin_root, state, role)
+                text, inserted = refresh_text(entries, plugin_root, state, role, compact)
         if text is None and role and not entries:
-            text, inserted = refresh_text([], plugin_root, state, role)
+            text, inserted = refresh_text([], plugin_root, state, role, compact)
         if role == "coordinator" and event_name == "SessionStart" and data.get("source") in ("fork", "resume"):
             text = MOVED_MESSAGE if text is None else MOVED_MESSAGE + "\n\n" + text
         if text is None and env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
@@ -252,12 +268,15 @@ def inject(env, raw_input, stdout, plugin_root=None):
             events_text = fit_events(events_context(plugin_root, data.get("cwd")), len(text or ""))
             if events_text:
                 text = events_text if text is None else text + "\n\n" + events_text
-        if text is None:
-            return 0
-        output = {"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}}
-        print(json.dumps(output, ensure_ascii=False), file=stdout)
-        if inserted and spath:
-            save_state(spath, {**state, **inserted})
+        if text is not None:
+            output = {"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}}
+            print(json.dumps(output, ensure_ascii=False), file=stdout)
+        if spath and (inserted or compact):
+            new = {**state, **inserted}
+            if compact:
+                before = state.get(COMPACTS)
+                new[COMPACTS] = max(count_boundaries(entries), (before if isinstance(before, int) else 0) + 1)
+            save_state(spath, new)
     except Exception:
         return 0
     return 0
