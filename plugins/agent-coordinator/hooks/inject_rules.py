@@ -53,6 +53,10 @@ LEAD = (
 PLUGIN_NAME = "agent-coordinator"
 SKILLS = ("coordinator-rules", "coordinator-local", "coordinator-projects", "thread-rules")
 MAX_CHARS = 9000
+# hook が返す追加の文脈は、10,000 文字を超えると、ファイルに保存され、先頭 2,000 文字のプレビューしか渡らない（公式文書）。
+# 規則が切られないよう、記録の節は、余裕（500 文字）を残した残りに収める。
+HOOK_LIMIT = 10_000
+HOOK_MARGIN = 500
 ROLE_SKILLS = {
     "coordinator": ("coordinator-rules", "coordinator-local"),
     "thread": ("thread-rules",),
@@ -195,6 +199,22 @@ def events_context(plugin_root, cwd):
         return ""
 
 
+def fit_events(events_text, used):
+    """記録の節を、規則の長さ（used 文字）を引いた残りに収める。行の途中では切らない。"""
+    budget = HOOK_LIMIT - HOOK_MARGIN - used - 2
+    if len(events_text) <= budget:
+        return events_text
+    note = "\n（長いので、残りは省略。thread.py list と events で読める）"
+    kept = []
+    size = len(note)
+    for line in events_text.splitlines():
+        if size + len(line) + 1 > budget:
+            break
+        kept.append(line)
+        size += len(line) + 1
+    return "\n".join(kept) + note if kept and budget > len(note) else ""
+
+
 def inject(env, raw_input, stdout, plugin_root=None):
     """終了コードを返す。常に 0。"""
     try:
@@ -229,7 +249,7 @@ def inject(env, raw_input, stdout, plugin_root=None):
             elif not any(invoked_skill(entry) for _, entry in entries or []):
                 text = START_MESSAGE
         if role == "coordinator" and event_name == "SessionStart":
-            events_text = events_context(plugin_root, data.get("cwd"))
+            events_text = fit_events(events_context(plugin_root, data.get("cwd")), len(text or ""))
             if events_text:
                 text = events_text if text is None else text + "\n\n" + events_text
         if text is None:

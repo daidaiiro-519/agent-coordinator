@@ -427,7 +427,9 @@ class EventsContext(unittest.TestCase):
         text = self.events.context_text(self.events.db_path(), self.key)
         self.assertLess(len(text), 3500)
         self.assertIn("ほか 50 件", text)
-        self.assertIn(text, self.context(self.start_event()))
+        injected = self.context(self.start_event())
+        self.assertIn("ほか 50 件", injected)
+        self.assertLessEqual(len(injected), hook.HOOK_LIMIT - hook.HOOK_MARGIN)
 
     def test_acceptance_numbers_and_done(self):
         self.log("thread_start", "a")
@@ -446,3 +448,58 @@ class EventsContext(unittest.TestCase):
     def test_env_override_wins_over_plugin_data(self):
         with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": "/x/y"}):
             self.assertEqual(str(self.events.db_path()), str(pathlib.Path(self._data.name) / "events.db"))
+
+
+class HookLimit(unittest.TestCase):
+    """hook が返す追加の文脈は、10,000 文字を超えると規則が切られる。実物の規則と、最悪の長さの記録で確かめる。"""
+
+    def setUp(self):
+        self._data = tempfile.TemporaryDirectory()
+        self.addCleanup(self._data.cleanup)
+        patcher = mock.patch.dict(os.environ, {"AGENT_COORDINATOR_DATA": self._data.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.repo = pathlib.Path(self._data.name) / "repo"
+        self.repo.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
+        sys.path.insert(0, str(PLUGIN / "scripts"))
+        import events
+        self.events = events
+        self.key = events.repo_root(self.repo)
+
+    def context(self):
+        raw = event("compact", agent_type="agent-coordinator:coordinator", cwd=str(self.repo))
+        code, out = run({}, raw)
+        self.assertEqual(code, 0)
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+    def test_real_rules_leave_room_for_records(self):
+        """記録が無いときの長さ。記録の節に、1,500 文字は残す。"""
+        for i in range(3):
+            self.events.record(self.events.db_path(), repo="/else", kind="thread_start", thread=f"t{i}")
+        self.assertLessEqual(len(self.context()), hook.HOOK_LIMIT - 1500)
+
+    def test_worst_case_records_stay_within_the_hook_limit_with_margin(self):
+        db = self.events.db_path()
+        for i in range(40):
+            name = ("long-thread-name-" * 4 + str(i))
+            self.events.record(db, repo=self.key, kind="thread_start", thread=name, summary="agent=x")
+            self.events.record(db, repo=self.key, kind="accept", thread=name, summary="あ" * 300)
+        for i in range(60):
+            self.events.record(db, repo=self.key, kind="tool", thread="long-thread-name-" * 4 + "0", summary="あ" * 300)
+        text = self.context()
+        self.assertLessEqual(len(text), hook.HOOK_LIMIT - hook.HOOK_MARGIN)
+        self.assertIn("未完のスレッド", text)
+
+    def test_fit_events_cuts_at_line_boundaries_and_notes_it(self):
+        lines = "\n".join(f"- 行 {i} " + "あ" * 50 for i in range(100))
+        out = hook.fit_events(lines, hook.HOOK_LIMIT - hook.HOOK_MARGIN - 1000)
+        self.assertLessEqual(len(out), 1000)
+        self.assertIn("省略", out)
+        self.assertTrue(all(l.startswith("- 行") or "省略" in l for l in out.splitlines()))
+
+    def test_fit_events_returns_empty_when_there_is_no_room(self):
+        self.assertEqual(hook.fit_events("- 行\n" * 50, hook.HOOK_LIMIT), "")
+
+    def test_fit_events_keeps_short_text(self):
+        self.assertEqual(hook.fit_events("- 行", 100), "- 行")
