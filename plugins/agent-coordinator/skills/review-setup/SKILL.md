@@ -7,14 +7,14 @@ description: 利用者が、リポジトリに PR の自動レビュー（PR を
 
 | 手順 | すること |
 |---|---|
-| 1 置く | この skill のフォルダにある `claude-review.yml` を、対象のリポジトリの `.github/workflows/claude-review.yml` に、中身を変えずに置く。同じパスに中身の違うファイルがあれば、上書きせずに、違いを返信に書いて、利用者に、どう扱うかを聞く |
+| 1 置く | この skill のフォルダにある `claude-review.yml` を、対象のリポジトリの `.github/workflows/claude-review.yml` に、中身を変えずに置く。同じパスに中身の違うファイルがあれば、上書きせずに、違いを返事に書いて、利用者に扱いを聞く |
 | 2 PR にする | ブランチを切って、置いたファイルを PR にする。main（既定のブランチ）には push しない |
-| 3 返信に書く（利用者がすること） | 下の 3 つを、この順に書く |
-| 4 返信に書く（知らせること） | 下の 3 つの知らせを書く |
+| 3 返事に書く（利用者がすること） | 下の 3 つを、この順に書く |
+| 4 返事に書く（知らせること） | 下の 3 つの知らせを書く |
 
 ## 手順 3：利用者がすること
 
-1. Claude の GitHub App（https://github.com/apps/claude）が、このリポジトリに入っているか確かめる。https://github.com/settings/installations の Claude の Configure で、Repository access が All repositories か、このリポジトリを含む設定になっているか確かめる。
+1. Claude の GitHub App（https://github.com/apps/claude）が、このリポジトリに入っているか確かめる。https://github.com/settings/installations の Claude の Configure で、Repository access が All repositories か、このリポジトリを含むこと。
 2. secret を置く。手元で `claude setup-token` を実行する。別の端末で、次を打つ。
 
 ```

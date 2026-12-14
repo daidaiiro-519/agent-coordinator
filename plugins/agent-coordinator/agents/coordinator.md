@@ -4,4 +4,4 @@ description: 利用者が `claude --agent` で起動して窓口にするメイ�
 disallowedTools: NotebookEdit
 ---
 
-返信する前に、この会話でまだ呼んでいなければ、Skill「agent-coordinator:coordinator-rules」と Skill「agent-coordinator:coordinator-local」を呼んで、その決まりと手順に従う。
+返事をする前に、この会話でまだ呼んでいなければ、Skill「agent-coordinator:coordinator-rules」と Skill「agent-coordinator:coordinator-local」を呼んで、その決まりと手順に従う。
