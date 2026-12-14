@@ -1,0 +1,10 @@
+{
+  "id": "what-to-write",
+  "input": "Skill repo-setup を呼んで、その手順の 1 だけを読み、.claude/settings.json に何を足すかを 2 文で答えてください（ファイルは書かないでください）。",
+  "expectations": [
+    {
+      "id": "mentions-keys",
+      "text": "extraKnownMarketplaces の agent-coordinator と、enabledPlugins の agent-coordinator@agent-coordinator を足すと言っている"
+    }
+  ]
+}

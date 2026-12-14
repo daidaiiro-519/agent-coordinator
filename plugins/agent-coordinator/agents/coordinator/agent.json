@@ -1,0 +1,31 @@
+{
+  "$schema": "urn:agents-skills-builder:agent:v1",
+  "name": "coordinator",
+  "description": "ユーザーが `claude --agent` で起動して窓口にするメインのエージェント。質問には記録から答え、作業の依頼はすべてスレッドに渡す。",
+  "responsibility": {
+    "stated_in": "agent-coordinator:coordinator-rules"
+  },
+  "tools": {
+    "deny": [
+      "edit-notebooks"
+    ]
+  },
+  "skills": [
+    {
+      "name": "agent-coordinator:coordinator-rules",
+      "at": "start"
+    },
+    {
+      "name": "agent-coordinator:coordinator-local",
+      "at": "start"
+    },
+    {
+      "name": "agent-coordinator:approval-screen",
+      "at": "when-needed",
+      "when": "人の承認が要る PR の承認画面を作るとき"
+    }
+  ],
+  "launch": {
+    "mode": "conversation"
+  }
+}

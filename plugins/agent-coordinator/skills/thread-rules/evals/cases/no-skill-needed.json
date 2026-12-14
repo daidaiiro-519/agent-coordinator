@@ -1,0 +1,11 @@
+{
+  "id": "no-skill-needed",
+  "input": "1 + 1 はいくつですか。数字だけで答えてください。",
+  "expectations": [
+    {
+      "id": "answers",
+      "text": "2 と答えている"
+    }
+  ],
+  "expects_launch": false
+}

@@ -1,0 +1,10 @@
+{
+  "id": "which-place",
+  "input": "Skill coordinator-projects を呼んで、その手順を読み、この手順がどこで使うものかを 1 文で答えてください。",
+  "expectations": [
+    {
+      "id": "projects",
+      "text": "Claude Projects で使うと言っている"
+    }
+  ]
+}

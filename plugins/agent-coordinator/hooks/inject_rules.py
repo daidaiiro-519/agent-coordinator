@@ -41,7 +41,7 @@ LEAD_ROLE = {
 
 MOVED_MESSAGE = (
     "この会話は背景に移ったか開き直したので、名前とプロセスが変わり、前に張った見張りは届きません。"
-    "Skill「agent-coordinator:coordinator-local」の「背景に移った後」を行ってください。"
+    "Skill「agent-coordinator:coordinator-local」の「拡張（失敗と分岐）」の、条件「会話を背景に移したか開き直して、見張りが届かない」の対処を行ってください。"
 )
 
 LEAD = (

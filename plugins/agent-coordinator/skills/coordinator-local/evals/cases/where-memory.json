@@ -1,0 +1,10 @@
+{
+  "id": "where-memory",
+  "input": "Skill coordinator-local を呼んで、その手順を読み、コーディネーターが要点を書く場所を 1 文で答えてください（ファイルは書かないでください）。",
+  "expectations": [
+    {
+      "id": "memory-md",
+      "text": "MEMORY.md の要点の節に書くと言っている"
+    }
+  ]
+}

@@ -44,8 +44,10 @@ class SkillSizeTest(unittest.TestCase):
         self.assertTrue(agents)
         for path in agents:
             text = body(path)
-            self.assertEqual(len(text.splitlines()), 1, path)
-            self.assertTrue(any(f"Skill「agent-coordinator:{n}」" in text for n in names), path)
+            self.assertIn("## 起動時にすること", text, path)
+            start = text.split("## 起動時にすること", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(len([l for l in start.splitlines() if l.strip()]), 1, path)
+            self.assertTrue(any(f"Skill「agent-coordinator:{n}」" in start for n in names), path)
 
     def test_coordinator_agent_calls_rules_and_local(self):
         text = body(PLUGIN / "agents/coordinator.md")
@@ -57,8 +59,8 @@ class SkillSizeTest(unittest.TestCase):
     def test_local_threads_are_handled_by_the_thread_command(self):
         text = body(PLUGIN / "skills/coordinator-local/SKILL.md")
         self.assertIn("`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py`", text)
-        for command in ("start <名前> <Agent> <モデル>", "resume <名前>", "list", "end <名前>"):
-            self.assertIn(f"`thread.py {command}", text)
+        for command in ("start <名前> <Agent> <モデル>", "resume <名前>", "wait <名前>", "list", "end <名前>"):
+            self.assertIn(f"`{command}", text)
         self.assertNotIn("claude --bg", text)
         self.assertNotIn("bgIsolation", text)
 
@@ -68,18 +70,20 @@ class SkillSizeTest(unittest.TestCase):
 
     def test_local_coordinator_merges_reviewed_pull_requests_and_cleans_up(self):
         text = body(PLUGIN / "skills/coordinator-local/SKILL.md")
-        for command in ("thread.py merge <名前> [--approved]", "thread.py sweep", "thread.py accept <名前> \"<指摘>\"", "thread.py end <名前>"):
+        for command in ("merge <名前> [--approved]", "sweep", "accept <名前> \"<指摘>\"", "end <名前>"):
             self.assertIn(f"`{command}`", text)
+        self.assertIn("`git pull --ff-only`", text)
         self.assertNotIn("gh pr merge", text)
 
     def test_thread_writes_report_file_and_results_in_pull_request(self):
         text = body(PLUGIN / "skills/thread-rules/SKILL.md")
         self.assertIn("`$CLAUDE_JOB_DIR/tmp/report.md`", text)
-        self.assertIn("## 結果の書き方", text)
+        self.assertIn("## 共通の言葉", text)
+        self.assertIn("結果：承認の証拠", text)
         self.assertIn("「完了：<プルリクエストの URL>」", text)
 
     def test_result_handoff_lives_only_in_thread_rules(self):
-        self.assertIn("## 結果の渡し方", body(PLUGIN / "skills/thread-rules/SKILL.md"))
+        self.assertIn("`git merge origin/main`", body(PLUGIN / "skills/thread-rules/SKILL.md"))
         for name in ("coordinator-rules", "coordinator-local", "coordinator-projects"):
             self.assertNotIn("git merge origin/main", body(PLUGIN / "skills" / name / "SKILL.md"), name)
 
