@@ -7,7 +7,8 @@
   "side_effects": true,
   "goal": "そのリポジトリで、PR を開いたときと push したときに、GitHub Actions で Claude が PR をレビューするようにする。",
   "preconditions": [
-    "対象のリポジトリの中で行う。"
+    "対象のリポジトリの中で行う。",
+    "secret を置くコマンドは、`tr -d '\\r\\n ' | gh secret set CLAUDE_CODE_OAUTH_TOKEN -R <owner>/<repo>`。改行を取り除いてから、`CLAUDE_CODE_OAUTH_TOKEN` に置く。"
   ],
   "main_success_scenario": [
     {
@@ -20,7 +21,7 @@
     },
     {
       "name": "返信に書く（利用者がすること）",
-      "action": "次の 3 つを、この順に書く。<br>1. Claude の GitHub App（https://github.com/apps/claude）が、このリポジトリに入っているか確かめる。https://github.com/settings/installations の Claude の Configure で、Repository access が All repositories か、このリポジトリを含むこと。<br>2. secret を置く。手元で `claude setup-token` を実行する。別の端末で、`tr -d '\\r\\n ' \\| gh secret set CLAUDE_CODE_OAUTH_TOKEN -R <owner>/<repo>` を打つ。トークンを貼り付けて Enter を押し、Ctrl+D を押す。トークンをコピーすると、端末の折り返しで改行が入ることがあり、改行が入ったトークンは使えない。このコマンドは改行を取り除く。Claude Code の `!` からは入力できないので、別の端末で打つ。<br>3. PR をマージする"
+      "action": "次の 3 つを、この順に書く。<br>1. Claude の GitHub App（https://github.com/apps/claude）が、このリポジトリに入っているか確かめる。https://github.com/settings/installations の Claude の Configure で、Repository access が All repositories か、このリポジトリを含むこと。<br>2. secret を置く。手元で `claude setup-token` を実行する。別の端末で、事前条件に書いたコマンドを打つ。トークンを貼り付けて Enter を押し、Ctrl+D を押す。トークンをコピーすると、端末の折り返しで改行が入ることがあり、改行が入ったトークンは使えない。このコマンドは改行を取り除く。Claude Code の `!` からは入力できないので、別の端末で打つ。<br>3. PR をマージする"
     },
     {
       "name": "返信に書く（知らせること）",
