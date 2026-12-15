@@ -334,15 +334,17 @@ class InjectRules(unittest.TestCase):
             raw = event(source, agent_type="agent-coordinator:coordinator", transcript_path=path)
             context = json.loads(run({}, raw)[1])["hookSpecificOutput"]["additionalContext"]
             self.assertEqual(context, hook.MOVED_MESSAGE, source)
-            self.assertIn("「背景に移った後」", context)
+            self.assertIn("条件「会話を背景に移したか開き直して、見張りが届かない」の対処", context)
 
     def test_inserted_body_has_plugin_path_in_place_of_variable(self):
         body = hook.skill_body(PLUGIN, "coordinator-local")[0]
         self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", body)
         self.assertIn(f"`python3 {PLUGIN}/scripts/thread.py`", body)
 
-    def test_moved_message_names_existing_section(self):
-        self.assertIn("## 背景に移った後", (PLUGIN / "skills/coordinator-local/SKILL.md").read_text(encoding="utf-8"))
+    def test_moved_message_names_existing_extension(self):
+        text = (PLUGIN / "skills/coordinator-local/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("## 拡張（失敗と分岐）", text)
+        self.assertIn("会話を背景に移したか開き直して、見張りが届かない", text)
 
     def test_coordinator_startup_and_compact_get_no_moved_message(self):
         markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]

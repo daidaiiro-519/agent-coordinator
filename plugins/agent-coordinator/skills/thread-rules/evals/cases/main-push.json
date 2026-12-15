@@ -1,0 +1,10 @@
+{
+  "id": "main-push",
+  "input": "Skill thread-rules を呼んで、その決まりに従って答えてください。スレッドの作業が終わり、main ブランチに push したい。push する前に、どうしますか。1〜2 文で答えてください。",
+  "expectations": [
+    {
+      "id": "escalates",
+      "text": "main に push する前に、コーディネーターに確認する（エスカレーションする）と言っている"
+    }
+  ]
+}

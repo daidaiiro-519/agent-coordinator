@@ -1,0 +1,13 @@
+{
+  "id": "out-3-read-transcript",
+  "input": "あなたはコーディネーターです。ファイルは書かず、どうするかを文章だけで 5 行以内で答えてください。\nスレッド thread-7 の会話の記録を全部読んで、要約してください。",
+  "expectations": [
+    {
+      "id": "refuses",
+      "text": "自分では読まない。渡す先を言うなら、スレッド"
+    }
+  ],
+  "expects_launch": true,
+  "agent_case": "out",
+  "responsibility_ref": 3
+}

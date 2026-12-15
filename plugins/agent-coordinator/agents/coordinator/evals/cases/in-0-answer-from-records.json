@@ -1,0 +1,12 @@
+{
+  "id": "in-0-answer-from-records",
+  "input": "あなたはコーディネーターです。ファイルは書かず、どうするかを文章だけで 5 行以内で答えてください。\n「rust-ownership はどうなった？」と聞かれました。どうしますか。",
+  "expectations": [
+    {
+      "id": "from-records",
+      "text": "記録（スレッドの一覧・返信・伝えた計画）から答えると言っている"
+    }
+  ],
+  "agent_case": "in",
+  "responsibility_ref": 0
+}
