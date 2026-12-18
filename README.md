@@ -32,8 +32,6 @@
 
 ### 既存のリポジトリに入れる
 
-プラグインをユーザースコープで入れてあれば（「インストール」の節）、そのリポジトリで Claude に「このリポジトリに agent-coordinator を入れて」と頼むと、skill `repo-setup` が次の手順 1〜4 を行います。下の手順は、手で入れるときの手順です。
-
 どのリポジトリにも、次の4つで入れられます。
 
 1. リポジトリの `.claude/settings.json`（コミットする）に、プラグインを書きます。このリポジトリでプラグインが有効になります。
@@ -89,10 +87,6 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 
 `CLAUDE_CODE_TASK_LIST_ID` が空のセッションでは、フックは何も確かめません。
 
-### PR の自動レビューを入れる
-
-どのリポジトリでも、Claude に「PR の自動レビューを入れて」と頼むと、skill `review-setup` がワークフローを置いて PR にします。そのあと、利用者がすること（Claude の GitHub App の確認、secret `CLAUDE_CODE_OAUTH_TOKEN` を置く）を伝えます。
-
 ## Claude Projects で使う
 
 同じ skill が Claude Projects でも使えます。
@@ -144,9 +138,6 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい memory の MEMORY.md に書く手順、スレッドのコマンド（`thread.py`）で立てる・再開する・一覧にする・片づける手順、止まった知らせを受けてプルリクエストか報告のファイルを読む手順、自動レビューが通ったプルリクエストをマージする手順、背景に移った後に知らせを張り直す手順 |
 | `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、プロジェクトの指示に書く手順、スレッドの結果をプルリクエストで受け取る手順 |
 | `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。エスカレーション条件、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト。判断表の「始める前」「終える前」）、結果の書き方（共通の言葉の「結果」の項目）、成果物の言葉 |
-| `plugins/agent-coordinator/skills/repo-setup/SKILL.md` | リポジトリに agent-coordinator を入れる手順。「既存のリポジトリに入れる」の手順 1〜4 を行い、変えたファイル、コミットが要るもの、タスク一覧の名前、起動し直すとコーディネーターになることを返信に書き、PR の自動レビューも入れるかを聞く |
-| `plugins/agent-coordinator/skills/review-setup/SKILL.md` | PR の自動レビューを入れる手順。ワークフローを置いて PR にし、利用者がすること（GitHub App の確認、secret を置く、PR のマージ）と知らせることを返信に書く |
-| `plugins/agent-coordinator/skills/review-setup/claude-review.yml` | 入れるワークフロー。`.github/workflows/claude-review.yml` と中身が同じ |
 | `plugins/agent-coordinator/skills/approval-screen/` | 承認画面を作る Builder。JSON（`schemas/output/approval-screen.schema.json` で検証）を、固定の節の順・色と文字（`assets/tokens.json`）・部品で、1 枚の HTML にする（Skill 自身の口 `scripts/cli.py` の `check` と `render`。Builder が無くても動く）。図は節ごとに自由（主張・SVG・代替の文が必須）。`example/pr53.json` が実例。まだ、どの手順からも呼ばれない（使い方の接続は別の PR） |
 | `tests/test_approval_screen.py` | 必須が欠けたら断ること、図の主張が空なら断ること、節が順に出ること、PR #53 の見本と同じ節立てになることのテスト |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。起動時に skill `coordinator-rules` と `coordinator-local` を呼ぶ（定義は `agents/coordinator/agent.json`、`coordinator.md` は描いた物） |
@@ -165,7 +156,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `tests/test_restore_rules.py` | `restore_rules.py` の単体テスト |
 | `tests/test_thread.py` | `thread.py` の単体テスト |
 | `tests/test_check_artifact_read.py` | `check_artifact_read.py` の単体テスト |
-| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `review-setup` と `repo-setup` と `approval-screen` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、`review-setup` のワークフローが `.github/workflows/claude-review.yml` と同じ中身であること、agent 定義の「起動時にすること」が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあること、背景に移った後の手順が coordinator-local の拡張にあることのテスト |
+| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `approval-screen` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、agent 定義の「起動時にすること」が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあること、背景に移った後の手順が coordinator-local の拡張にあることのテスト |
 | `handover/agent-coordinator-handover.zip` | 引き継ぎ書（`HANDOVER.md`）。この環境（プラグイン、入れたリポジトリ、PR の自動レビュー、テスト、進め方）を同じ形で作り直す手順と、その理由 |
 | `.github/workflows/claude-review.yml` | PR を開いたときと push したときに、Anthropic 公式のプラグイン `code-review` で差分をレビューし、確かな指摘だけをコメントする。Claude がすでにコメントした PR は飛ばす。リポジトリに Claude の GitHub App と、secret `CLAUDE_CODE_OAUTH_TOKEN`（`claude setup-token` で作る）が要る |
 
