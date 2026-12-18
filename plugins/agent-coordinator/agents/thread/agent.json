@@ -2,9 +2,6 @@
   "$schema": "urn:agents-skills-builder:agent:v1",
   "name": "thread",
   "description": "コーディネーターから渡された1つの目的を、完了条件を満たすまで受け持つエージェント。`claude --bg --agent` で起動される。",
-  "responsibility": {
-    "stated_in": "agent-coordinator:thread-rules"
-  },
   "skills": [
     {
       "name": "agent-coordinator:thread-rules",

@@ -1,4 +1,4 @@
-"""形の検証：出力の JSON を、skill.json の outputs の宣言で決まるスキーマに、標準の検証器（jsonschema）でかける。"""
+"""形の検証：出力の JSON を、出力の名前（schemas/output/<名前>.schema.json）で決まるスキーマに、標準の検証器（jsonschema）でかける。"""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ def _pointer(parts) -> str:
 def check(root: Path, name: str, file: str | Path, tool: str = "check") -> dict:
     """{"ok": 真偽, "violations": [{"location", "reason"}...]} を返す。location は JSON Pointer（根は /）。reason は、外れた理由と、外れたスキーマの規則の位置。"""
     jsonschema = declaration.load_jsonschema()
-    declaration.require_declared(root, name)
+    declaration.require_output(root, name)
     schema = declaration.read_json(declaration.schema_path(root, name), "スキーマ")
     instance = declaration.read_json(Path(file), "出力の JSON")
     try:

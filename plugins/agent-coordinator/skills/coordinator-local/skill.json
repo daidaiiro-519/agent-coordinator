@@ -4,9 +4,8 @@
   "description": "コーディネーターのローカル（Claude Code CLI）での手順。agent 定義に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。",
   "kind": "procedure",
   "title": "コーディネーターのローカルの手順",
-  "side_effects": true,
   "goal": "ローカル（Claude Code CLI）で、coordinator-rules の役割と判断を行うための手順。スレッドの操作は、`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py` で行う。フラグ、依頼文の1行目、名前の確認、sessionId の読み書きは、このコマンドが行う。失敗したら、出力の次の手を行う。",
-  "main_success_scenario": [
+  "steps": [
     {
       "name": "探す",
       "action": "`TaskList` で未完了のタスクを見て、`thread.py list` でスレッドを見る"
@@ -32,7 +31,7 @@
       "action": "タスクの status を completed にする（終わったスレッドの片づけは、`thread.py merge` が行う）"
     }
   ],
-  "extensions": [
+  "branches": [
     {
       "at": 1,
       "condition": "同じ目的のスレッドがある",
@@ -64,18 +63,14 @@
       "handling": "順を決め直す"
     }
   ],
-  "quality_gates": [
-    "タスクの説明に `agent: <Agent の名前>（<選んだ理由>）` が書かれている。",
-    "立てたスレッドのタスクの status が completed になっている。"
-  ],
+  "version": "0.37.0",
   "guardrails": [
-    "`MEMORY.md` の節の中だけを書き換える。節が無ければ足す。memory のファイルは増やさない。リポジトリの決まりは CLAUDE.md に置き、要点は置かない。"
-  ],
-  "preconditions": [
-    "要点は、会話に入っている memory（auto memory）の `MEMORY.md` の「## プロジェクトの要点」の節にある。起動したときに会話に読み込まれ、リポジトリには残らない。自分で書き換えた後は、書き換えた内容で振り分ける（会話の途中では読み込み直されないため）。",
-    "共有のタスク一覧（`TaskList`）は、動いている作業と、依存（`TaskUpdate` の `addBlockedBy`）の確認にだけ使う。完了したタスクは、対話のセッションでは一覧から消えることがある。",
-    "コマンドと引数は、`thread.py help` で出る。`thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で張るのが「見張り」。",
-    "依頼文の返信先は、このエージェント自身の名前（`ListAgents` に出る名前）。返信は `SendMessage` で送るよう書く。"
-  ],
-  "version": "0.37.0"
+    "要点は、memory（auto memory）の `MEMORY.md` の「## プロジェクトの要点」の節で読み書きする。節の中だけを書き換え、節が無ければ足す。memory のファイルは増やさない。",
+    "要点を自分で書き換えた後は、書き換えた内容で振り分ける（`MEMORY.md` は、会話の途中では読み込み直されないため）。",
+    "リポジトリの決まりは CLAUDE.md に置き、要点には置かない。",
+    "共有のタスク一覧（`TaskList`）は、動いている作業と、依存（`TaskUpdate` の `addBlockedBy`）の確認にだけ使う（完了したタスクは、一覧から消えることがあるため）。",
+    "コマンドと引数は、`thread.py help` で確認する。見張りは、`thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で実行する。",
+    "依頼文の返信先には、このエージェント自身の名前（`ListAgents` に出る名前）を書き、返信は `SendMessage` で送るよう書く。",
+    "タスクの説明に、`agent: <Agent の名前>（<選んだ理由>）` を書く。"
+  ]
 }
