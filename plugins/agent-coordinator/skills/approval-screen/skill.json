@@ -38,7 +38,7 @@
     },
     {
       "name": "開く",
-      "action": "出力の HTML を、Artifact で開く。承認を求める返事は、証拠の URL を先頭の 1 行に置く"
+      "action": "出力の HTML を、Artifact で開く"
     }
   ],
   "extensions": [
@@ -55,12 +55,11 @@
     {
       "at": 7,
       "condition": "Artifact で開けない",
-      "handling": "出力の HTML の場所を、返事の先頭の 1 行にする"
+      "handling": "出力の HTML の場所で、承認を頼む"
     }
   ],
   "quality_gates": [
     "出力の HTML は、節が固定の順に並んでいる。",
-    "承認を求める返事の先頭の 1 行に、証拠の URL（開けないときは HTML の場所）がある。",
     "`python3 -m unittest tests.test_approval_screen` が通る（断る物、節の順、図の枠、PR #53 の見本との節立ての一致を見る）。"
   ],
   "guardrails": [

@@ -26,7 +26,7 @@ compatibility: "出力を確かめて描く scripts は jsonschema（4.24 以上
 | 4 危うさと、確かめた物・確かめていない物を書く | 危うさが無ければ、`items` も `ok_checked` も空でよい。確かめていない物が無ければ、`unchecked` を空にする |
 | 5 証拠を書く | PR・自動レビュー・試験の結果を、開ける URL つきで書く |
 | 6 確かめて描く | `uv run ${CLAUDE_SKILL_DIR}/scripts/cli.py render approval-screen 入力.json --out 出力.html` を実行する（MCP の `render` でもよい）。形に合わなければ、描かずに違反が返る。節の順は固定で、見出し、利用者に見える変化、振る舞いの変化、構造の変化、危うさ、確かめた物と確かめていない物、証拠の順に出る |
-| 7 開く | 出力の HTML を、Artifact で開く。承認を求める返事は、証拠の URL を先頭の 1 行に置く |
+| 7 開く | 出力の HTML を、Artifact で開く |
 
 ## 拡張（失敗と分岐）
 
@@ -34,12 +34,11 @@ compatibility: "出力を確かめて描く scripts は jsonschema（4.24 以上
 |---|---|---|
 | 1 | 承認の表に当たらない PR（承認が要らない PR）である | 承認画面を作らない |
 | 6 | 入力の JSON が、スキーマの形に合わない（必須の項目が欠けている、図の `claim` が空、SVG に `script`・`on…=`・`javascript:` がある など） | 描かずに、違反（位置と理由）が返る。直して、もう一度描く |
-| 7 | Artifact で開けない | 出力の HTML の場所を、返事の先頭の 1 行にする |
+| 7 | Artifact で開けない | 出力の HTML の場所で、承認を頼む |
 
 ## 品質ゲート
 
 - 出力の HTML は、節が固定の順に並んでいる。
-- 承認を求める返事の先頭の 1 行に、証拠の URL（開けないときは HTML の場所）がある。
 - `python3 -m unittest tests.test_approval_screen` が通る（断る物、節の順、図の枠、PR #53 の見本との節立ての一致を見る）。
 
 ## ガードレール

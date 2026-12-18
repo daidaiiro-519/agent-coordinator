@@ -94,10 +94,49 @@ def find(root, name):
     return rows[-1] if rows else None
 
 
+def agent_tools(root, agent):
+    """Agent の定義ファイル（リポジトリか利用者の .claude/agents/<名前>.md）の frontmatter から、(tools, disallowedTools) を返す。見つからなければ None。"""
+    if ":" in agent:
+        return None
+    for base in (pathlib.Path(root), pathlib.Path.home()):
+        path = base / ".claude" / "agents" / f"{agent}.md"
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if not text.startswith("---"):
+            return None, []
+        out, key = {}, None
+        for line in text.split("---", 2)[1].splitlines():
+            m = re.match(r"^(tools|disallowedTools)\s*:\s*(.*)$", line)
+            if m:
+                key = m.group(1)
+                out[key] = [x.strip().strip("\"'") for x in m.group(2).strip("[]").split(",") if x.strip()]
+            elif key and re.match(r"^\s+-\s+", line):
+                out[key].append(line.split("-", 1)[1].strip().strip("\"'"))
+            elif line.strip() and not line.startswith(" "):
+                key = None
+        return out.get("tools"), out.get("disallowedTools") or []
+    return None
+
+
+def missing_tools(root, agent):
+    """スレッドに要る道具（Skill と SendMessage）のうち、その Agent が使えない物。定義が見つからなければ空。"""
+    found = agent_tools(root, agent)
+    if not found:
+        return []
+    tools, denied = found
+    base = lambda names: {n.split("(")[0] for n in names}
+    return [n for n in ("Skill", "SendMessage") if n in base(denied) or (tools is not None and n not in base(tools))]
+
+
 def start(name, agent, model, body):
     if not NAME.match(name):
         fail(f"名前「{name}」は使えません。小文字の英数字をハイフンでつないだ名前にしてください。")
     root = repo()
+    lack = missing_tools(root, agent)
+    if lack:
+        fail(f"Agent「{agent}」は、{' と '.join(lack)} を使えないので、スレッドにできません（決まりの skill を呼べず、返信も送れない）。"
+             f"agent-coordinator:thread で start し、依頼文に「{agent} をサブエージェントとして使う」と書いてください。")
     if find(root, name):
         fail(f"名前「{name}」のスレッドがすでにあります。続きなら resume、新しい目的なら別の名前で start してください。")
     cmd = ["claude", "--bg", "--agent", agent, "-n", name, "--worktree", name, "--model", model,
