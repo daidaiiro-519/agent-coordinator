@@ -77,7 +77,7 @@ class ThreadCommand(unittest.TestCase):
         bg = [c for c in fake.calls if c[:2] == ["claude", "--bg"]][0]
         self.assertEqual(bg[2:12], ["--agent", "agent-coordinator:thread", "-n", "csv-reader", "--worktree", "csv-reader",
                                     "--model", "sonnet", "--settings", thread.settings("csv-reader")])
-        self.assertEqual(json.loads(thread.settings("csv-reader")), {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": "csv-reader"}})
+        self.assertEqual(json.loads(thread.settings("csv-reader")), {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": "csv-reader"}, "permissions": {"deny": ["TaskCreate"]}})
         self.assertTrue(bg[12].startswith("作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで"))
         self.assertTrue(bg[12].endswith("目的：CSV を読む"))
         self.assertIn("session: s-1", out)
@@ -219,7 +219,9 @@ class ThreadCommand(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn("ありません", err)
 
-    def merge_fake(self, body, mergeable="MERGEABLE", checks=None, state="OPEN", **kw):
+    def merge_fake(self, body, mergeable="MERGEABLE", checks=None, state="OPEN", findings=True, **kw):
+        if findings:
+            body += "\n## 分かったこと\n特になし"
         view = json.dumps({"body": body, "mergeable": mergeable, "statusCheckRollup": checks if checks is not None else [{"name": "review", "conclusion": "SUCCESS"}]})
         return Fake([row("csv-reader", "s-1", 1)], pr_list=json.dumps([{"url": "https://github.com/o/r/pull/1", "state": state}]), pr_view=view, **kw)
 
@@ -245,6 +247,36 @@ class ThreadCommand(unittest.TestCase):
         code, _, err = self.run_main(fake, "merge", "csv-reader")
         self.assertEqual(code, 1)
         self.assertIn("人の承認が要るか", err)
+
+    def test_merge_stops_without_findings_section(self):
+        fake = self.merge_fake("人の承認が要るか：要らない", findings=False)
+        code, _, err = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("書き足す", err)
+        self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
+        fake = self.merge_fake("人の承認が要るか：要らない\n## 利用者に見える変化\nなし", findings=False)
+        self.assertEqual(self.run_main(fake, "merge", "csv-reader")[0], 0)
+
+    def follow_out(self, rows, activity_value, now=10000.0):
+        fake = Fake(rows)
+        with mock.patch.object(thread, "activity", return_value=activity_value), mock.patch.object(thread.time, "time", return_value=now):
+            code, out, _ = self.run_main(fake, "follow", "csv-reader")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count("\n"), 1)
+        return out.split("\t")[0], out
+
+    def test_follow_unknown_name_starts(self):
+        self.assertEqual(self.follow_out([], None)[0], "start")
+
+    def test_follow_with_live_cache_sends_when_running_and_resumes_when_stopped(self):
+        self.assertEqual(self.follow_out([row("csv-reader", "s-1", 1, pid=99)], (9000.0, 100, 3600))[0], "send")
+        self.assertEqual(self.follow_out([row("csv-reader", "s-1", 1)], (9000.0, 100, 3600))[0], "resume")
+
+    def test_follow_without_cache_starts_a_new_thread(self):
+        word, out = self.follow_out([row("csv-reader", "s-1", 1, pid=99)], (1000.0, 100, 300))
+        self.assertEqual(word, "new")
+        self.assertIn("PR と報告の場所", out)
+        self.assertEqual(self.follow_out([row("csv-reader", "s-1", 1)], None)[0], "new")
 
     def test_merge_stops_on_conflict(self):
         fake = self.merge_fake("人の承認が要るか：要らない", mergeable="CONFLICTING")

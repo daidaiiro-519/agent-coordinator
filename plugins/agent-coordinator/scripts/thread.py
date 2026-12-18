@@ -3,11 +3,13 @@
 
 立てるとき：
 - --worktree <名前>：スレッドは起動したときから .claude/worktrees/<名前>（ブランチ worktree-<名前>）で動き、元の作業コピーへの書き込みと git の操作を拒まれる。
+- --settings の permissions：TaskCreate を使えなくする（スレッドの作業の一覧は、スレッドの中だけの物で、共有しない）。
 - --settings の env：スレッドは常駐プロセスから環境変数を受け継ぐので env -u では外せない。CLAUDE_CODE_TASK_LIST_ID を空にして、スレッドの to-do を共有の一覧に入れない。AGENT_COORDINATOR_ROLE=thread で、どの Agent のスレッドにもフックが thread-rules の本文を入れる。
 再開するとき：フラグを付けずに sessionId で --resume する（フラグを付けると、設定を持たない写しが元の作業コピーで始まる）。名前では再開しない（名前の --resume は必ず写しを作る）。
 
 thread.py start <名前> <Agent> <モデル> <依頼文>
 thread.py resume <名前> <続きの依頼>
+thread.py follow <名前>    続きの頼み方を 1 行で出す（先頭の語、タブ、理由）。語は start（その名前のスレッドが無い）・send（キャッシュが有効で動いている）・resume（キャッシュが有効で止まっている）・new（キャッシュが無い。別の名前で新しく start し、前のスレッドの PR と報告の場所を依頼文に書く）。
 thread.py list    名前・状態・sessionId・PR・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか
 thread.py wait <名前>    スレッドの状態が working でなくなるまで 5 秒おきに見て、変わったら「<名前> <状態>」を 1 行出して終わる（claude agents を見るだけで、モデルは呼ばない）。
     状態は done（終わった）・blocked（承認などで止まった）・stopped・failed など。claude agents に出なくなったときは「<名前> 見つからない」。
@@ -28,7 +30,7 @@ import events
 FIRST_LINE = "作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。"
 def settings(name):
     """スレッドの設定。AGENT_COORDINATOR_THREAD で、記録の行にスレッドの名前が付く。"""
-    return json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}})
+    return json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}, "permissions": {"deny": ["TaskCreate"]}})
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
 
@@ -219,6 +221,24 @@ def list_threads():
             print(f"{row['name']}\t{row.get('state')}\t{row.get('sessionId')}\tPR {pr(row['name'])}\t報告 {report(row)}\t{activity_columns(row['sessionId'])}")
 
 
+def follow(name):
+    """続きの頼み方を 1 行（先頭の語、タブ、理由）で出す。"""
+    row = find(repo(), name)
+    if not row:
+        print("start\tその名前のスレッドが無いので、start で立てる。")
+        return
+    a = activity(row["sessionId"])
+    age = time.time() - a[0] if a else None
+    if a and age < a[2]:
+        if row.get("pid"):
+            print(f"send\tキャッシュが有効（経過 {int(age // 60)}分）で動いているので、SendMessage で頼む。")
+        else:
+            print(f"resume\tキャッシュが有効（経過 {int(age // 60)}分）で止まっているので、resume で頼む。")
+    else:
+        why = "会話の記録が読めない" if a is None else f"キャッシュが切れている（経過 {int(age // 60)}分）"
+        print(f"new\t{why}ので、別の名前で新しいスレッドを start し、前のスレッドの PR と報告の場所を依頼文に書く。")
+
+
 def accept(name, text, done=None):
     """受け入れの一覧に、利用者の指摘を足す（done があれば、その番号の指摘を確かめ済みにする）。一覧は、記録（events.db）から求める。"""
     root = repo()
@@ -267,6 +287,8 @@ def merge(name, approved=False):
     need = needs_approval(v.get("body"))
     if need is None:
         fail("PR の説明文に「人の承認が要るか」がありません。スレッドに書き足すよう頼んでください。マージしません。")
+    if not re.search(r"分かったこと|利用者に見える変化", v.get("body") or ""):
+        fail("PR の説明文に「分かったこと」か「利用者に見える変化」がありません。スレッドに書き足すよう頼んでください。マージしません。")
     if need and not approved:
         fail("人の承認が要る PR です。承認の証拠の URL を返事の先頭 1 行にして、利用者に承認を頼んでください。承認が返ったら --approved を付けて再実行します。マージしません。")
     if v.get("mergeable") == "CONFLICTING":
@@ -327,6 +349,8 @@ def main(a):
         start(*a[1:])
     elif a[:1] == ["resume"] and len(a) == 3:
         resume(*a[1:])
+    elif a[:1] == ["follow"] and len(a) == 2:
+        follow(a[1])
     elif a[:1] == ["wait"] and len(a) == 2:
         wait(a[1])
     elif a[:1] == ["end"] and len(a) == 2:
