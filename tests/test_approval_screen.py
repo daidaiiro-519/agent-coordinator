@@ -1,3 +1,4 @@
+import copy
 import json
 import pathlib
 import re
@@ -70,29 +71,35 @@ class RefuseTest(unittest.TestCase):
     def test_empty_diagram_claim_is_refused(self):
         for claim in ("", "  \n"):
             data = pr53()
-            data["visible_change"]["diagram"]["claim"] = claim
+            data["visible_change"]["diagrams"][0]["claim"] = claim
             self.assertTrue(any("claim" in str(v["location"]) for v in check(data)), claim)
 
     def test_diagram_needs_all_three_parts(self):
         for key in ("claim", "svg", "alt"):
             data = pr53()
-            del data["structure"]["diagram"][key]
+            del data["structure"]["diagrams"][0][key]
             self.assertTrue(any(key in str(v) for v in check(data)), key)
 
     def test_unsafe_svg_is_refused(self):
         for svg in ('<svg viewBox="0 0 1 1"><script>x()</script></svg>', '<svg viewBox="0 0 1 1" onload="x()"></svg>', "<svg><rect/></svg>"):
             data = pr53()
-            data["risks"]["diagram"]["svg"] = svg
+            data["risks"]["diagrams"][0]["svg"] = svg
             self.assertTrue(check(data), svg)
 
     def test_diagram_is_optional_in_every_section(self):
         data = pr53()
         for name in ("visible_change", "behavior", "structure", "risks"):
-            del data[name]["diagram"]
+            del data[name]["diagrams"]
         self.assertEqual(check(data), [])
         out = render(data)
         self.assertNotIn("<svg", out)
         self.assertEqual(re.findall(r"<h2>(.*?)</h2>", out), SECTIONS)
+
+    def test_a_section_takes_several_diagrams(self):
+        data = pr53()
+        data["structure"]["diagrams"].append(copy.deepcopy(data["structure"]["diagrams"][0]))
+        self.assertEqual(check(data), [])
+        self.assertEqual(render(data).count("<svg"), render(pr53()).count("<svg") + 1)
 
     def test_render_refuses_without_writing(self):
         with tempfile.TemporaryDirectory() as d:

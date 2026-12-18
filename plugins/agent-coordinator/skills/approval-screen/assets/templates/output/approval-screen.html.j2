@@ -3,7 +3,7 @@
 {%- macro rich(text) %}{% for part in text.split('`') %}{% if loop.index0 is odd and not loop.last %}<span class="mono">{{ part }}</span>{% else %}{{ part }}{% endif %}{% endfor %}{% endmacro %}
 {%- macro bars(n) %}<span class="ladder">{% for i in range(5) %}<i{% if i < n %} class="on"{% endif %}></i>{% endfor %}</span>{% endmacro %}
 {%- macro ul(items) %}<ul>{% for i in items %}<li>{{ rich(i) }}</li>{% endfor %}</ul>{% endmacro %}
-{%- macro fig(d) %}{% if d %}<figure class="fig" role="img" aria-label="{{ d.alt }}">{{ d.svg | trim | safe }}<figcaption class="muted small">{{ rich(d.claim) }}</figcaption></figure>{% endif %}{% endmacro %}
+{%- macro fig(ds) %}{% for d in ds or [] %}<figure class="fig" role="img" aria-label="{{ d.alt }}">{{ d.svg | trim | safe }}<figcaption class="muted small">{{ rich(d.claim) }}</figcaption></figure>{% endfor %}{% endmacro %}
 {%- macro section(label) %}<section aria-label="{{ label }}">
   <h2>{{ label }}</h2>
   {{ caller() }}
@@ -65,7 +65,7 @@ footer{color:var(--muted);font-size:.8rem}
 </header>
 
 {% call section(S.visible_change.title) %}<p>{{ rich(value.visible_change.summary) }}</p>
-  {{ fig(value.visible_change.diagram) }}{% endcall %}
+  {{ fig(value.visible_change.diagrams) }}{% endcall %}
 
 {% call section(S.behavior.title) %}<p class="muted small">{{ p.certainty_legend() }}<span class="ladder" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>{{ p.certainty_steps() }}</p>
   <div class="tw"><table>
@@ -73,23 +73,23 @@ footer{color:var(--muted);font-size:.8rem}
     <thead><tr><th>{{ R.scene.title }}</th><th>{{ R.before.title }}</th><th>{{ R.after.title }}</th><th>{{ R.certainty.title }}</th></tr></thead>
     <tbody>{% for r in value.behavior.rows %}<tr><td>{{ rich(r.scene) }}</td><td>{{ rich(r.before) }}</td><td>{{ rich(r.after) }}</td><td>{{ bars(r.certainty) }}{{ r.certainty }}</td></tr>{% endfor %}</tbody>
   </table></div>
-  {{ fig(value.behavior.diagram) }}{% endcall %}
+  {{ fig(value.behavior.diagrams) }}{% endcall %}
 
 {% call section(S.structure.title) %}<p>{{ rich(value.structure.summary) }}</p>
-  {{ fig(value.structure.diagram) }}
+  {{ fig(value.structure.diagrams) }}
   <div class="two">
     <div class="box"><h3>{{ S.structure.properties.changed.title }}</h3>{{ ul(value.structure.changed) }}</div>
     <div class="box"><h3>{{ S.structure.properties.unchanged.title }}</h3>{{ ul(value.structure.unchanged) }}</div>
   </div>{% endcall %}
 
-{% call section(S.risks.title) %}{{ fig(value.risks.diagram) }}
+{% call section(S.risks.title) %}{{ fig(value.risks.diagrams) }}
   {% if value.risks['items'] %}{% set K = S.risks.properties['items']['items'].properties %}<div class="tw"><table>
     <thead><tr><th>{{ K.what.title }}</th><th>{{ K.probability.title }}</th><th>{{ K.cost.title }}</th><th>{{ K.check.title }}</th></tr></thead>
     <tbody>{% for r in value.risks['items'] %}<tr><td>{{ rich(r.what) }}</td><td><span class="pill {{ ['p-mu', 'p-warn', 'p-bad'][K.probability.properties.level.enum.index(r.probability.level)] }}">{{ r.probability.level }}</span>{% if r.probability.note %} {{ rich(r.probability.note) }}{% endif %}</td><td>{{ rich(r.cost) }}</td><td><span class="pill {{ ['p-ok', 'p-warn', 'p-bad'][K.check.properties.status.enum.index(r.check.status)] }}">{{ r.check.text or r.check.status }}</span></td></tr>{% endfor %}</tbody>
   </table></div>{% else %}<p class="muted">{{ p.no_risks() }}</p>{% endif %}
   {% if value.risks.ok_checked %}<p class="muted small" style="margin-top:10px"><b>{{ p.ok_checked_label() }}</b>{% for i in value.risks.ok_checked %}{% if not loop.first %}／{% endif %}{{ rich(i) }}{% endfor %}</p>{% endif %}{% endcall %}
 
-{% call section(S.verification.title) %}{{ fig(value.verification.diagram) }}
+{% call section(S.verification.title) %}{{ fig(value.verification.diagrams) }}
   <div class="two">
     <div class="box"><h3><span class="pill p-ok">{{ S.verification.properties.checked.title }}</span></h3>{{ ul(value.verification.checked) }}</div>
     <div class="box"><h3><span class="pill p-warn">{{ S.verification.properties.unchecked.title }}</span></h3>{% if value.verification.unchecked %}{{ ul(value.verification.unchecked) }}{% else %}<p class="muted small">{{ p.nothing() }}</p>{% endif %}</div>

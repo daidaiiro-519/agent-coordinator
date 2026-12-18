@@ -298,19 +298,36 @@
             "principle": "要約は、読む人が、技術の言葉を介さずに、変化を掴むための文である"
           }
         },
-        "diagram": {
-          "$ref": "#/$defs/diagram",
-          "title": "図",
-          "description": "この節の内容を図で見せる枠。要らない節は省く",
-          "examples": [
-            {
-              "claim": "前は 2 段、後は 1 段になる",
-              "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
-              "alt": "箱 1 つの図"
+        "diagrams": {
+          "type": "array",
+          "title": "図の並び",
+          "description": "この節の内容を図で見せる、図の並び。何枚でもよい。要らない節は省く",
+          "items": {
+            "$ref": "#/$defs/diagram",
+            "title": "図",
+            "description": "図 1 枚",
+            "examples": [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ],
+            "x-semantics": {
+              "principle": "図の 1 枚は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
             }
+          },
+          "examples": [
+            [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ]
           ],
           "x-semantics": {
-            "principle": "節の図は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
+            "principle": "図の並びは、読む人が、節の内容を、必要なだけの図で掴めるようにするための物である"
           }
         }
       },
@@ -425,19 +442,36 @@
             "principle": "場面の行の並びは、読む人が、変わる動きを、場面ごとに洩れなく確かめるための物である"
           }
         },
-        "diagram": {
-          "$ref": "#/$defs/diagram",
-          "title": "図",
-          "description": "この節の内容を図で見せる枠。要らない節は省く",
-          "examples": [
-            {
-              "claim": "前は 2 段、後は 1 段になる",
-              "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
-              "alt": "箱 1 つの図"
+        "diagrams": {
+          "type": "array",
+          "title": "図の並び",
+          "description": "この節の内容を図で見せる、図の並び。何枚でもよい。要らない節は省く",
+          "items": {
+            "$ref": "#/$defs/diagram",
+            "title": "図",
+            "description": "図 1 枚",
+            "examples": [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ],
+            "x-semantics": {
+              "principle": "図の 1 枚は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
             }
+          },
+          "examples": [
+            [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ]
           ],
           "x-semantics": {
-            "principle": "節の図は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
+            "principle": "図の並びは、読む人が、節の内容を、必要なだけの図で掴めるようにするための物である"
           }
         }
       },
@@ -532,19 +566,36 @@
           },
           "minItems": 1
         },
-        "diagram": {
-          "$ref": "#/$defs/diagram",
-          "title": "図",
-          "description": "この節の内容を図で見せる枠。要らない節は省く",
-          "examples": [
-            {
-              "claim": "前は 2 段、後は 1 段になる",
-              "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
-              "alt": "箱 1 つの図"
+        "diagrams": {
+          "type": "array",
+          "title": "図の並び",
+          "description": "この節の内容を図で見せる、図の並び。何枚でもよい。要らない節は省く",
+          "items": {
+            "$ref": "#/$defs/diagram",
+            "title": "図",
+            "description": "図 1 枚",
+            "examples": [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ],
+            "x-semantics": {
+              "principle": "図の 1 枚は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
             }
+          },
+          "examples": [
+            [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ]
           ],
           "x-semantics": {
-            "principle": "節の図は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
+            "principle": "図の並びは、読む人が、節の内容を、必要なだけの図で掴めるようにするための物である"
           }
         }
       },
@@ -767,19 +818,36 @@
             "principle": "確かめて問題なかった物の並びは、読む人が、危うさの外の安全を知るための物である"
           }
         },
-        "diagram": {
-          "$ref": "#/$defs/diagram",
-          "title": "図",
-          "description": "この節の内容を図で見せる枠。要らない節は省く",
-          "examples": [
-            {
-              "claim": "前は 2 段、後は 1 段になる",
-              "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
-              "alt": "箱 1 つの図"
+        "diagrams": {
+          "type": "array",
+          "title": "図の並び",
+          "description": "この節の内容を図で見せる、図の並び。何枚でもよい。要らない節は省く",
+          "items": {
+            "$ref": "#/$defs/diagram",
+            "title": "図",
+            "description": "図 1 枚",
+            "examples": [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ],
+            "x-semantics": {
+              "principle": "図の 1 枚は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
             }
+          },
+          "examples": [
+            [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ]
           ],
           "x-semantics": {
-            "principle": "節の図は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
+            "principle": "図の並びは、読む人が、節の内容を、必要なだけの図で掴めるようにするための物である"
           }
         }
       },
@@ -867,19 +935,36 @@
             "principle": "確かめていない物の並びは、読む人が、承認の前に、自分で確かめる物を知るための物である"
           }
         },
-        "diagram": {
-          "$ref": "#/$defs/diagram",
-          "title": "図",
-          "description": "この節の内容を図で見せる枠。要らない節は省く",
-          "examples": [
-            {
-              "claim": "前は 2 段、後は 1 段になる",
-              "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
-              "alt": "箱 1 つの図"
+        "diagrams": {
+          "type": "array",
+          "title": "図の並び",
+          "description": "この節の内容を図で見せる、図の並び。何枚でもよい。要らない節は省く",
+          "items": {
+            "$ref": "#/$defs/diagram",
+            "title": "図",
+            "description": "図 1 枚",
+            "examples": [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ],
+            "x-semantics": {
+              "principle": "図の 1 枚は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
             }
+          },
+          "examples": [
+            [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ]
           ],
           "x-semantics": {
-            "principle": "節の図は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
+            "principle": "図の並びは、読む人が、節の内容を、必要なだけの図で掴めるようにするための物である"
           }
         }
       },
