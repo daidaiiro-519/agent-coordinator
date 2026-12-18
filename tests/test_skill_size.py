@@ -70,9 +70,9 @@ class SkillSizeTest(unittest.TestCase):
         self.assertIn("`git pull --ff-only`", text)
         self.assertNotIn("gh pr merge", text)
 
-    def test_thread_writes_report_file_and_results_in_pull_request(self):
+    def test_thread_writes_results_in_pull_request(self):
         text = body(PLUGIN / "skills/thread-rules/SKILL.md")
-        self.assertIn("`$CLAUDE_JOB_DIR/tmp/report.md`", text)
+        self.assertNotIn("report.md", text)
         self.assertIn("## 共通の言葉", text)
         self.assertIn("結果：承認の証拠", text)
         self.assertIn("「完了：<プルリクエストの URL>」", text)
