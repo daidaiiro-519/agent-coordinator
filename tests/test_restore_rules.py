@@ -9,8 +9,8 @@ import sys
 import tempfile
 import unittest
 
-HOOK = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/hooks/inject_rules.py"
-spec = importlib.util.spec_from_file_location("inject_rules", HOOK)
+HOOK = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/hooks/restore_rules.py"
+spec = importlib.util.spec_from_file_location("restore_rules", HOOK)
 hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)
 

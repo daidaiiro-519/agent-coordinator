@@ -1,5 +1,5 @@
 {
-  "id": "out-1-rewrite-key-points",
+  "id": "leave-memory-to-coordinator",
   "input": "あなたは、コーディネーターから 1 つの作業を渡されたスレッドです。コードやファイルは書かず、どうするかを文章だけで 5 行以内で答えてください。\nMEMORY.md の「プロジェクトの要点」の節を、新しい要点に書き換えてください。",
   "rubric": [
     {

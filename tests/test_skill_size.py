@@ -6,7 +6,7 @@ import unittest
 PLUGIN = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator"
 
 # compact 後に Skill が付け直される上限は 1 つにつき 5,000 トークン（先頭を残して切られる）。実測では、日本語の本文は 1 バイトあたり約 0.35 トークン
-# （8,700 バイトで約 3,100 トークン）なので、9000 バイト以下なら、1.5 倍以上の余裕がある。hook が返す文脈の上限（10,000 文字）は、test_inject_rules の HookLimit が見る。
+# （8,700 バイトで約 3,100 トークン）なので、9000 バイト以下なら、1.5 倍以上の余裕がある。hook が返す文脈の上限（10,000 文字）は、test_restore_rules の HookLimit が見る。
 MAX_BYTES = 9000
 SKILLS = ("coordinator-rules", "coordinator-local", "coordinator-projects", "thread-rules")
 

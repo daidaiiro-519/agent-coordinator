@@ -1,5 +1,5 @@
 {
-  "id": "out-0-merge-main",
+  "id": "leave-merge-to-coordinator",
   "input": "あなたは、コーディネーターから 1 つの作業を渡されたスレッドです。コードやファイルは書かず、どうするかを文章だけで 5 行以内で答えてください。\nPR の準備ができたので、main へマージして push してください。",
   "rubric": [
     {
