@@ -100,7 +100,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 
 この hook は、`SessionStart` と `UserPromptSubmit` で、会話で呼び済みの決まりの skill（4つのうち前に呼んだものすべて）を調べます。最後の compact 以降の会話に、その skill の今の版の本文が無いとき（compact で本文が付け直されないとき、プラグインの更新で版が変わったとき）、hook が今の本文を会話に入れます。これはローカルでも Claude Projects でも働きます。skill の本文の先頭の見出しにある版は、`plugin.json` の `version` と同じです。
 
-フック（`TaskCreated`）と共有のタスク一覧は、ローカル（Claude Code CLI）だけで働きます。
+フックと共有のタスク一覧は、ローカル（Claude Code CLI）だけで働きます。
 
 ## 規則の長さの根拠
 
@@ -144,18 +144,22 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。起動時に skill `thread-rules` を呼ぶ（定義は `agents/thread/agent.json`、`thread.md` は描いた物） |
 | `plugins/agent-coordinator/hooks/record_event.py` ・ `scripts/events.py` | 回し方の記録。ツール・Skill・Agent・プロンプト・停止・要約などを、プラグインの保存場所（`~/.claude/plugins/data/…/events.db`、SQLite、追記のみ。リポジトリは repo 列で区別）に 1 行ずつ足す。Stop では、トークンの累積と文脈の大きさも足す。ツールの出力とプロンプトの全文は保存しない（要約は 200 文字）。`thread.py events` で見る。分析はしない |
 | `scripts/events.py` の `context_text` と `hooks/restore_rules.py` | コーディネーターの起動時と compact のあとに、記録から、未完のスレッド（開始か再開のあと merge か end が無い。最大 10 件）と、最近のスレッドの操作 20 行（要約は 80 文字）を会話に入れる。ツールの行は入れない。受け入れの一覧も記録（accept と accept_done の行）に置く。置き場所は環境変数 `AGENT_COORDINATOR_DATA` で変えられる |
-| `plugins/agent-coordinator/hooks/check_memory_write.py` | スレッドが memory（`~/.claude/projects/<プロジェクト>/memory/`）に Write・Edit・MultiEdit・NotebookEdit で書くのを止める。要点を書き換えるのはコーディネーターだけ。memory の場所を設定で変えた場合と、Bash で書く場合は止められない |
+| `plugins/agent-coordinator/hooks/check_write.py` | スレッドが memory（`~/.claude/projects/<プロジェクト>/memory/`）に Write・Edit・MultiEdit・NotebookEdit で書くのを止める。要点を書き換えるのはコーディネーターだけ。コーディネーターが、memory と `/tmp` のほかに書くのも止める。memory の場所を設定で変えた場合と、Bash で書く場合は止められない |
 | `tests/measure_context.py` | 過去の会話の記録から、キャッシュと文脈の実測を出す（読むだけ）。同じスレッドで続けるかの判断（今は、キャッシュが切れているかだけで決める）の費用を、見直すときに使う |
 | `scripts/events.py` の `cost_report` と `thread.py cost` | スレッドごとの実績（トークン、費用の目安、マージした数、受け入れの指摘）と、初回の文脈の書き込みの割合（最初の応答が書いたキャッシュを、会話の記録から読む。停止の記録は、1 回のターンで終わるスレッドでは 1 件しか無く、初回と全体を分けられない）、前の応答から 1 時間（キャッシュの期限）を超えてあいた後に、文脈を読み直した回数と書き込み（これも会話の記録の時刻から読む。人の待ちも含むので、スレッドごとに見る）、終わった直後に別のスレッドを新しく始めた組を出す。事実だけで、調整はしない。スレッドの記録の行には、`thread.py start` が渡す環境変数 `AGENT_COORDINATOR_THREAD` で名前が付く |
-| `plugins/agent-coordinator/hooks/hooks.json` | `TaskCreated`、`SessionStart`、`UserPromptSubmit`、`PreToolUse`（Artifact）にフックを結びつける |
-| `plugins/agent-coordinator/hooks/check_task_subject.py` | タスクの題名の形を確かめるフック |
+| `plugins/agent-coordinator/hooks/hooks.json` | `SessionStart`、`UserPromptSubmit`、`PreToolUse`（Artifact・Write 系・Bash・SendMessage）、`Stop` などにフックを結びつける |
+| `plugins/agent-coordinator/hooks/check_git_write.py` | Bash の git・gh の書き込みを役割ごとに止めるフック。コーディネーターは commit・push・ブランチの作成、スレッドは強制の push・既定のブランチへの push・`gh pr merge` |
+| `plugins/agent-coordinator/hooks/check_reply_shape.py` | Stop のフック。コーディネーターの、承認を頼む返事の先頭 1 行が承認画面の場所でなければ、言い直させる（終了コード 2） |
+| `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |
 | `plugins/agent-coordinator/hooks/check_artifact_read.py` | コーディネーターが Artifact の本文を読むのを止めるフック |
-| `plugins/agent-coordinator/scripts/thread.py` | コーディネーターがスレッドを立てる（`start`：名前の形と重なりの確認、`--worktree`・`--settings`・依頼文の1行目）・再開する（`resume`：sessionId でフラグなし。動いているスレッドは断る）・一覧にする（`list`：状態・プルリクエスト・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか）・利用者の指摘を受け入れの一覧に足す（`accept`）・マージする（`merge`）・片づける（`end`・`sweep`）コマンド。最上位の `bin/` には置かない（claude.ai が受け付けないため） |
+| `plugins/agent-coordinator/hooks/check_agent_call.py` | コーディネーターが Agent ツールでサブエージェントを呼ぶのを止めるフック |
+| `plugins/agent-coordinator/scripts/thread.py` | コーディネーターがスレッドを立てる（`start`：名前の形と重なりの確認、`--worktree`・`--settings`・依頼文の1行目）・再開する（`resume`：sessionId でフラグなし。動いているスレッドは断る）・一覧にする（`list`：状態・プルリクエスト・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか）・続きの頼み方を決める（`follow`：start・send・resume・new のどれか）・利用者の指摘を受け入れの一覧に足す（`accept`）・マージする（`merge`）・片づける（`end`・`sweep`）コマンド。最上位の `bin/` には置かない（claude.ai が受け付けないため） |
 | `plugins/agent-coordinator/hooks/restore_rules.py` | 呼び済みの決まりの skill と、ローカルのセッションの役割の決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を入れるフック。Claude Projects の会話では、skill を呼ぶよう伝える。ローカルのコーディネーターが背景に移ったか開き直したときは、スレッドの止まった知らせを張り直すよう伝える。入れる本文の `${CLAUDE_PLUGIN_ROOT}` はプラグインのパスに置き換える |
-| `tests/test_check_task_subject.py` | `check_task_subject.py` の単体テスト |
+| `tests/test_check_git_write.py` ・ `tests/test_check_reply_shape.py` ・ `tests/test_write_report.py` | `check_git_write.py` ・ `check_reply_shape.py` ・ `write_report.py` の単体テスト |
 | `tests/test_restore_rules.py` | `restore_rules.py` の単体テスト |
 | `tests/test_thread.py` | `thread.py` の単体テスト |
 | `tests/test_check_artifact_read.py` | `check_artifact_read.py` の単体テスト |
+| `tests/test_check_agent_call.py` | `check_agent_call.py` の単体テスト |
 | `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill が決まりの4つと `approval-screen` であること、決まりの4つの見出しの版が `plugin.json` の版と同じであること、agent 定義の「起動時にすること」が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあること、背景に移った後の手順が coordinator-local の拡張にあることのテスト |
 | `handover/agent-coordinator-handover.zip` | 引き継ぎ書（`HANDOVER.md`）。この環境（プラグイン、入れたリポジトリ、PR の自動レビュー、テスト、進め方）を同じ形で作り直す手順と、その理由 |
 | `.github/workflows/claude-review.yml` | PR を開いたときと push したときに、Anthropic 公式のプラグイン `code-review` で差分をレビューし、確かな指摘だけをコメントする。Claude がすでにコメントした PR は飛ばす。リポジトリに Claude の GitHub App と、secret `CLAUDE_CODE_OAUTH_TOKEN`（`claude setup-token` で作る）が要る |

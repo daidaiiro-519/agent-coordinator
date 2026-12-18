@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""PreToolUse（Write・Edit・MultiEdit・NotebookEdit）のフック。役割ごとに、書いてはいけない場所への書き込みを止める。
+
+スレッド（入力の agent_type が agent-coordinator:thread か、環境変数 AGENT_COORDINATOR_ROLE=thread）：memory（~/.claude/projects/<プロジェクト>/memory/ の下）に書くのを止める。
+プロジェクトの要点は memory の MEMORY.md に置き、書き換えるのはコーディネーターだけ。スレッドは、返事に「要点の変更」を書く。
+コーディネーター（agent_type が agent-coordinator:coordinator）：memory と /tmp（承認画面の JSON・HTML）のほかに書くのを止める。ファイルを書くことは作業なので、スレッドに渡す。
+memory の場所を設定で変えている場合（autoMemoryDirectory）と、Bash で書く場合は、止められない。
+"""
+import json
+import os
+import re
+import sys
+
+MEMORY_PATH = re.compile(r"(^|/)\.claude/projects/[^/]+/memory(/|$)")
+COORDINATOR_MESSAGE = (
+    "コーディネーターが書くのは、memory の要点と、/tmp の下の承認画面だけです。"
+    "ほかのファイルを書くことは作業なので、スレッドに渡してください。"
+)
+MESSAGE = (
+    "スレッドは memory に書きません。プロジェクトの要点は、コーディネーターだけが書き換えます。"
+    "要点を直したいときは、返信に「要点の変更：〈前の行〉→〈後の行〉」と書いてください。"
+)
+
+
+def decide(raw_input, env=None):
+    """止めるときは、PreToolUse の deny を表す辞書を返す。止めないときは None。"""
+    env = os.environ if env is None else env
+    try:
+        data = json.loads(raw_input)
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    coordinator = data.get("agent_type") == "agent-coordinator:coordinator"
+    if not coordinator and data.get("agent_type") != "agent-coordinator:thread" and env.get("AGENT_COORDINATOR_ROLE") != "thread":
+        return None
+    tool_input = data.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return None
+    target = tool_input.get("file_path") or tool_input.get("notebook_path")
+    if not isinstance(target, str):
+        return None
+    path = os.path.normpath(target).replace("\\", "/")
+    memory = bool(MEMORY_PATH.search(path))
+    if coordinator:
+        if memory or path == "/tmp" or path.startswith("/tmp/"):
+            return None
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": COORDINATOR_MESSAGE}}
+    if not memory:
+        return None
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": MESSAGE}}
+
+
+def main():
+    try:
+        raw_input = sys.stdin.read()
+    except (OSError, UnicodeDecodeError):
+        return 0
+    result = decide(raw_input)
+    if result:
+        print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

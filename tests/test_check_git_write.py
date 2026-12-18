@@ -1,0 +1,105 @@
+import importlib.util
+import json
+import pathlib
+import unittest
+from unittest import mock
+
+HOOK = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/hooks/check_git_write.py"
+spec = importlib.util.spec_from_file_location("check_git_write", HOOK)
+hook = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(hook)
+
+COORDINATOR = "agent-coordinator:coordinator"
+THREAD = "agent-coordinator:thread"
+
+
+def call(command, agent_type=COORDINATOR, env=None, cwd="/work", branch="feature", default="main"):
+    """git の問い合わせは偽物に差し替える。branch は今のブランチ、default は origin/HEAD の指す先。"""
+    def fake_git(_cwd, *args):
+        if args[0] == "symbolic-ref" and "--short" in args:
+            return branch
+        if args[0] == "symbolic-ref":
+            return f"refs/remotes/origin/{default}" if default else None
+        return None
+    raw = json.dumps({"agent_type": agent_type, "tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}})
+    with mock.patch.object(hook, "run_git", fake_git):
+        return hook.decide(env or {}, raw)
+
+
+class Coordinator(unittest.TestCase):
+    def test_commit_push_and_branch_creation_are_denied(self):
+        for command in ["git commit -m x", "git push", "git push origin feature", "git checkout -b new", "git checkout -B new",
+                        "git switch -c new", "git switch -C new", "git branch new", "git branch new main"]:
+            with self.subTest(command=command):
+                out = call(command)
+                self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+                self.assertIn("thread.py merge", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_wrappers_and_chains_are_seen(self):
+        for command in ["git -C /x commit -m y", "git -c user.name=a commit -m y", "GIT_AUTHOR_NAME=a git commit -m y",
+                        "git add . && git commit -m y", "ls; git push", "echo a | git push", "git status\ngit commit -m y"]:
+            with self.subTest(command=command):
+                self.assertIsNotNone(call(command))
+
+    def test_reads_and_other_branch_operations_are_allowed(self):
+        for command in ["git status", "git log --oneline", "git diff", "git branch", "git branch -a", "git branch --list x", "git branch -d old",
+                        "git checkout main", "git switch main", "git pull --ff-only", "git fetch", "echo git commit", "gh pr view 1"]:
+            with self.subTest(command=command):
+                self.assertIsNone(call(command))
+
+    def test_unreadable_command_is_allowed(self):
+        self.assertIsNone(call("git commit -m 'unclosed"))
+
+
+class Thread(unittest.TestCase):
+    def test_force_push_is_denied(self):
+        for command in ["git push -f", "git push --force origin x", "git push --force-with-lease", "git push origin +x", "git push origin +x:y", "git push -fu origin x"]:
+            with self.subTest(command=command):
+                out = call(command, THREAD)
+                self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+                self.assertIn("コーディネーターに返信", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_push_to_default_branch_is_denied(self):
+        for command in ["git push origin main", "git push origin master", "git push origin HEAD:main", "git push origin x:refs/heads/main",
+                        "git -C /r push origin main"]:
+            with self.subTest(command=command):
+                self.assertIsNotNone(call(command, THREAD))
+        self.assertIsNotNone(call("git push origin trunk", THREAD, default="trunk"))
+
+    def test_push_without_refspec_depends_on_current_branch(self):
+        self.assertIsNotNone(call("git push", THREAD, branch="main"))
+        self.assertIsNotNone(call("git push origin", THREAD, branch="trunk", default="trunk"))
+        self.assertIsNotNone(call("git push origin HEAD", THREAD, branch="main"))
+        self.assertIsNone(call("git push", THREAD, branch="worktree-x"))
+        self.assertIsNone(call("git push -u origin HEAD", THREAD, branch="worktree-x"))
+
+    def test_work_branch_push_is_allowed(self):
+        for command in ["git push -u origin worktree-x", "git push origin worktree-x:worktree-x", "git commit -m x", "git checkout -b y"]:
+            with self.subTest(command=command):
+                self.assertIsNone(call(command, THREAD, default=None))
+
+    def test_gh_pr_merge_is_denied(self):
+        self.assertIsNotNone(call("gh pr merge 1 --squash", THREAD))
+        self.assertIsNone(call("gh pr create --fill", THREAD))
+        self.assertIsNone(call("gh pr merge 1", COORDINATOR))
+
+    def test_thread_is_found_by_env_too(self):
+        self.assertIsNotNone(call("git push -f", None, env={"AGENT_COORDINATOR_ROLE": "thread"}))
+
+
+class Others(unittest.TestCase):
+    def test_other_roles_and_tools_are_ignored(self):
+        self.assertIsNone(call("git commit -m x", None))
+        self.assertIsNone(call("git push -f", "other:agent"))
+        raw = json.dumps({"agent_type": COORDINATOR, "tool_name": "Write", "tool_input": {"command": "git commit"}})
+        self.assertIsNone(hook.decide({}, raw))
+
+    def test_bad_input_does_not_block(self):
+        for raw in ["not json", "[]", "null", "", json.dumps({"agent_type": COORDINATOR, "tool_name": "Bash", "tool_input": {}}),
+                    json.dumps({"agent_type": COORDINATOR, "tool_name": "Bash", "tool_input": {"command": 5}})]:
+            with self.subTest(raw=raw):
+                self.assertIsNone(hook.decide({}, raw))
+
+
+if __name__ == "__main__":
+    unittest.main()
