@@ -48,7 +48,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check_memory_write.py\""
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check_write.py\""
           }
         ]
       },

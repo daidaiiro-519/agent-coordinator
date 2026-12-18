@@ -7,8 +7,8 @@ import sys
 import tempfile
 import unittest
 
-SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/hooks/check_memory_write.py"
-spec = importlib.util.spec_from_file_location("check_memory_write", SCRIPT)
+SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/hooks/check_write.py"
+spec = importlib.util.spec_from_file_location("check_write", SCRIPT)
 hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)
 
@@ -53,7 +53,7 @@ class CheckMemoryWrite(unittest.TestCase):
 
     def test_registered_in_hooks_json(self):
         hooks = json.loads((SCRIPT.parent / "hooks.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
-        entry = [h for h in hooks if any("check_memory_write.py" in x["command"] for x in h["hooks"])]
+        entry = [h for h in hooks if any("check_write.py" in x["command"] for x in h["hooks"])]
         self.assertEqual(len(entry), 1)
         for tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
             self.assertIn(tool, entry[0]["matcher"].split("|"))
@@ -63,6 +63,25 @@ class CheckMemoryWrite(unittest.TestCase):
         r = subprocess.run([sys.executable, str(SCRIPT)], input=payload, capture_output=True, text=True, env={**os.environ, "AGENT_COORDINATOR_ROLE": ""})
         self.assertEqual(r.returncode, 0)
         self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+
+class CheckCoordinatorWrite(unittest.TestCase):
+    C = "agent-coordinator:coordinator"
+
+    def test_coordinator_may_write_memory_and_tmp(self):
+        self.assertIsNone(call(MEM, agent_type=self.C))
+        self.assertIsNone(call("/tmp/approval-1.html", agent_type=self.C))
+        self.assertIsNone(call("/tmp/claude-1000/s/1/scratchpad/approval.json", agent_type=self.C, tool="Edit"))
+
+    def test_coordinator_other_files_are_denied(self):
+        out = call("/home/u/repo/README.md", agent_type=self.C)
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn("スレッドに渡して", out["hookSpecificOutput"]["permissionDecisionReason"])
+        self.assertIsNotNone(call("/tmp/../home/u/repo/a.py", agent_type=self.C, tool="Edit"))
+        self.assertIsNotNone(call("/home/u/repo/n.ipynb", agent_type=self.C, tool="NotebookEdit", key="notebook_path"))
+
+    def test_other_sessions_are_not_limited(self):
+        self.assertIsNone(call("/home/u/repo/README.md", agent_type=None))
+        self.assertIsNone(call("/home/u/repo/README.md"))
 
 
 if __name__ == "__main__":

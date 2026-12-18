@@ -382,6 +382,26 @@ class ThreadCommand(unittest.TestCase):
         self.run_main(self.merge_fake("## 人の承認が要るか\n要らない", mergeable="CONFLICTING"), "merge", "csv-reader")
         self.assertEqual(self.logged(), [])
 
+    def test_sweep_keeps_threads_with_live_cache(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = pathlib.Path(root)
+            base = Fake([row("warm", "w-1111", 1, cwd=str(root)), row("cold", "c-2222", 2, cwd=str(root))], pr_list=json.dumps([{"url": "u", "state": "MERGED"}]))
+            now = thread.time.time()
+            acts = {"w-1111": (now - 60, 40000, 3600), "c-2222": (now - 7200, 40000, 3600)}
+            with mock.patch.object(thread, "repo", return_value=root), mock.patch.object(thread, "activity", side_effect=lambda sid, now=None: acts[sid]):
+                code, out, _ = self.run_main(base, "sweep")
+        self.assertEqual(code, 0)
+        self.assertIn("残す：warm", out)
+        self.assertIn("キャッシュが生きている", out)
+        self.assertEqual(self.logged(), [("thread_end", "cold")])
+
+    def test_merge_runs_sweep_after_merging(self):
+        fake = self.merge_fake("## 人の承認が要るか\n要らない")
+        with mock.patch.object(thread, "sweep") as sweep:
+            code, _, _ = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 0)
+        sweep.assert_called_once()
+
     def test_sweep_logs_end_for_cleaned_threads_only(self):
         with tempfile.TemporaryDirectory() as root:
             root = pathlib.Path(root)

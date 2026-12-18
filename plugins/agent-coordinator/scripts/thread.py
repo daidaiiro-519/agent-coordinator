@@ -331,6 +331,10 @@ def merge(name, approved=False):
     set_pending(root, name, False)
     print(f"merged: {url}")
     log(root, "thread_merge", name, f"{url} approved={bool(approved)}")
+    try:
+        sweep()
+    except Exception:
+        pass
 
 
 def sweep():
@@ -348,6 +352,10 @@ def sweep():
             if s.stdout.strip():
                 print(f"残す：{name}（PR は {info['state']} だが、worktree に変更が残っている）")
                 continue
+        act = activity(row["sessionId"]) if row.get("sessionId") else None
+        if act and time.time() - act[0] < act[2]:
+            print(f"残す：{name}（PR は {info['state']} だが、キャッシュが生きているので、続きを同じスレッドに頼める）")
+            continue
         print(f"片づける：{name}（PR は {info['state']}）")
         end(name)
 

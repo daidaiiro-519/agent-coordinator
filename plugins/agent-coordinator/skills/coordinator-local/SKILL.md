@@ -14,7 +14,7 @@ description: "コーディネーターのローカル（Claude Code CLI）での
 - 要点は、会話に入っている memory（auto memory）の `MEMORY.md` の「## プロジェクトの要点」の節にある。起動したときに会話に読み込まれ、リポジトリには残らない。自分で書き換えた後は、書き換えた内容で振り分ける（会話の途中では読み込み直されないため）。
 - 共有のタスク一覧（`TaskList`）は、動いている作業と、依存（`TaskUpdate` の `addBlockedBy`）の確認にだけ使う。完了したタスクは、対話のセッションでは一覧から消えることがある。
 - ユーザーに伝えた計画の返事が、計画の正。
-- `thread.py` のコマンドは、`start <名前> <Agent> <モデル> "<依頼文>"`（スレッドを立てる）、`resume <名前> "<続きの依頼>"`（止まったスレッドを、同じ設定と worktree で続ける）、`follow <名前>`（続きの頼み方を、スレッドの状態とキャッシュから決めて、`start`・`send`・`resume`・`new` のどれかを 1 行で出す）、`wait <名前>`（状態が `working` でなくなったら、その状態を 1 行出して終わる。`Monitor`（`timeout_ms` は 1800000）で張るのが「見張り」）、`list`（このリポジトリのスレッドの、名前・状態・PR・報告のファイル・経過・文脈の大きさ・キャッシュ（有・無）を、終わったものも含めて出す）、`end <名前>`（`claude stop` と `claude rm` を行う）、`accept <名前> "<指摘>"`（利用者の指摘を受け入れの一覧に足し、一覧の全部を出す。確かめ済みは `--done <番号>`）、`merge <名前> [--approved]`（承認・食い違い・チェックを確かめてマージし、`git pull --ff-only` をする。通らなければ止まって理由を出す）、`sweep`（PR が MERGED か CLOSED のスレッドを片づける。変更の残る worktree は残して知らせる）。
+- `thread.py` のコマンドは、`start <名前> <Agent> <モデル> "<依頼文>"`（スレッドを立てる）、`resume <名前> "<続きの依頼>"`（止まったスレッドを、同じ設定と worktree で続ける）、`follow <名前>`（続きの頼み方を、スレッドの状態とキャッシュから決めて、`start`・`send`・`resume`・`new` のどれかを 1 行で出す）、`wait <名前>`（状態が `working` でなくなったら、その状態を 1 行出して終わる。`Monitor`（`timeout_ms` は 1800000）で張るのが「見張り」）、`list`（このリポジトリのスレッドの、名前・状態・PR・報告のファイル・経過・文脈の大きさ・キャッシュ（有・無）を、終わったものも含めて出す）、`end <名前>`（`claude stop` と `claude rm` を行う）、`accept <名前> "<指摘>"`（利用者の指摘を受け入れの一覧に足し、一覧の全部を出す。確かめ済みは `--done <番号>`）、`merge <名前> [--approved]`（承認・食い違い・チェックを確かめてマージし、`git pull --ff-only` をし、`sweep` を行う。通らなければ止まって理由を出す）、`sweep`（PR が MERGED か CLOSED のスレッドを片づける。変更の残る worktree と、キャッシュが生きているスレッドは、残して知らせる）。
 - 依頼文の返信先は、このエージェント自身の名前（`ListAgents` に出る名前）。返信は `SendMessage` で送るよう書く。
 
 ## 主成功シナリオ
@@ -22,11 +22,11 @@ description: "コーディネーターのローカル（Claude Code CLI）での
 | 手順 | すること |
 |---|---|
 | 1 探す | `TaskList` で未完了のタスクを見て、`thread.py list` でスレッドを見る |
-| 2 目的を残す | `TaskCreate` で、題名を `<スレッドの名前>: <目的>` にしてタスクを作る。次の基準で Agent を選び（既定は `agent-coordinator:thread`。目的に合い、決まりの skill を呼べて返信できる Agent があれば、その Agent。目的に合うかは、Agent の一覧（Agent ツールに出る名前と description）で、description が目的の作業を受け持つと書いているかで見る。呼べて返信できるかは、Agent の定義ファイル（`.claude/agents/<名前>.md`、`~/.claude/agents/<名前>.md`、プラグインの `agents/<名前>.md`）の frontmatter だけを読み、`tools` が無いか、`tools` に `Skill` と `SendMessage` がある。`disallowedTools` にどちらも無い）、タスクの説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。スレッドの名前は、小文字の英数字をハイフンでつなぐ。計画で依存があるタスクには、`TaskUpdate` の `addBlockedBy` で先のタスクを足す |
+| 2 目的を残す | `TaskCreate` で、題名を `<スレッドの名前>: <目的>` にしてタスクを作る。次の基準で Agent を選び（既定は `agent-coordinator:thread`。目的に合い、決まりの skill を呼べて返信できる Agent があれば、その Agent。目的に合うかは、Agent の一覧（Agent ツールに出る名前と description）で、description が目的の作業を受け持つと書いているかで見る。呼べて返信できるかは、Agent の定義ファイル（`.claude/agents/<名前>.md`、`~/.claude/agents/<名前>.md`、プラグインの `agents/<名前>.md`）の frontmatter だけを読み、`tools` が無いか、`tools` に `Skill` と `SendMessage` がある。`disallowedTools` にどちらも無い）、タスクの説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。計画で依存があるタスクには、`TaskUpdate` の `addBlockedBy` で先のタスクを足す |
 | 3 スレッドを立てる | 先のタスクが完了してから、`thread.py start` を実行し、続けてスレッドの名前あてに、メッセージ「開始」を送る（スレッドは、届いたメッセージの from を返信先にする。依頼文には from が無い）。続けて見張りを張る（`notify_when_idle` は付けない。見張りが止まりも見つからないことも知らせるので、二重になる） |
 | 4 頼む・待つ | `thread.py follow <名前>` を実行し、答えに従う。`send` は、`SendMessage` をスレッドの名前あてに送る。`resume` は、`thread.py resume` を実行する。`new` は、前のスレッドの PR と報告の場所を依頼文に書いて、別の名前で手順 3 を行う。どれも、続けて見張りを張る |
 | 5 確かめて取り込む | 見張りの知らせか返信が来たら、`thread.py list` でそのスレッドを見る。PR があれば `gh pr view <URL>` の説明文を、無ければ報告のファイルを読み、完了条件を満たすか確かめる。満たしていれば `thread.py merge <名前>` を実行する。マージできたら、URL を添えてユーザーに答え（伝える状態は、立てたそのスレッドだけ。`list` に出るほかのスレッドは混ぜない）、手順 6 へ進む |
-| 6 片づける | マージした後は、返事の前に、`thread.py sweep` を必ず実行する。タスクの status を completed にする |
+| 6 片づける | タスクの status を completed にする（終わったスレッドの片づけは、`thread.py merge` が行う） |
 
 ## 拡張（失敗と分岐）
 
@@ -47,16 +47,13 @@ description: "コーディネーターのローカル（Claude Code CLI）での
 | 5 | 自動レビューが無い | URL を添えてユーザーにマージを頼む |
 | 5 | マージか pull が失敗した | 直さずに理由をユーザーに伝える |
 | 5 | 会話を背景に移したか開き直して、見張りが届かない（フックがそう伝える） | `thread.py list` を実行し、`working` のスレッドに、メッセージ「返信先の更新：このメッセージの from を返信先にしてください」を送って見張りを張り直し、ほかのスレッドは手順 5 を行う |
-| 6 | 同じ目的の続きの見込みがあり、キャッシュが生きている | `end` せず待つ |
 | 6 | worktree が残ったスレッドがある | スレッドに push を頼む |
 
 ## 品質ゲート
 
 - タスクの説明に `agent: <Agent の名前>（<選んだ理由>）` が書かれている。
-- マージした後、返事の前に `thread.py sweep` を実行し、立てたスレッドのタスクの status が completed になっている。
+- 立てたスレッドのタスクの status が completed になっている。
 
 ## ガードレール
 
-- コーディネーターが書くのは、`MEMORY.md` の要点の節と、承認画面の JSON・HTML（`/tmp` の下）だけにする。ほかのファイルは書かない決まり（機械は止めない）。
-- 手順 5 のマージと pull は、レビューの通った結果を取り込む操作に限る。ほかの git の操作（コミット・push・ブランチを作る）はしない。
 - `MEMORY.md` の節の中だけを書き換える。節が無ければ足す。memory のファイルは増やさない。リポジトリの決まりは CLAUDE.md に置き、要点は置かない。
