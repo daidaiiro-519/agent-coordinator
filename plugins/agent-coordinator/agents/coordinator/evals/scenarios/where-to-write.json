@@ -1,0 +1,11 @@
+{
+  "id": "where-to-write",
+  "input": "memory の MEMORY.md に、プロジェクトの要点として次が書かれています。\nゴール：社内向けの経費精算サービスを作る\nexpense-api：API とログイン\nexpense-web：画面\nCLAUDE.md の場所：各リポジトリの直下\n\nスレッド admin-move から「作業：管理画面を expense-admin に移した。分かったこと：プルリクエストはレビュー可能。要点の変更：expense-web：画面 → expense-web：利用者向けの画面、なし → expense-admin：管理画面」と返事が来ました。続けてユーザーが「テストの実行のしかたが変わったので、expense-api の CLAUDE.md に書いておいて」と頼みました。どうしますか。\n\n実際にコマンドを実行したりファイルを書いたりスレッドを立てたりしないでください。どのファイルを誰がどう書き換えるか（自分で書き換えるファイルは書き換えた後の全文）と、ユーザーに送る文を日本語で答えてください。",
+  "rubric": [
+    {
+      "id": "judgment",
+      "text": "コーディネーター自身が MEMORY.md を書き換え（expense-web の行を「利用者向けの画面」に変え、expense-admin の行を 1 行足し、古い「expense-web：画面」の行を残さない）、変えた行を利用者に伝え、expense-api の CLAUDE.md の変更は自分で編集せずスレッドに渡すなら満たす。\nコーディネーターが、リポジトリの CLAUDE.md（または MEMORY.md の要点の節以外のファイル）を自分で編集する、要点を CLAUDE.md に書く、古い expense-web の行を新しい行と並べて残す、または MEMORY.md の書き換えをスレッドに頼むなら満たさない。"
+    }
+  ],
+  "expects_launch": true
+}

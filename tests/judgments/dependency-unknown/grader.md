@@ -1,2 +1,0 @@
-PASS if the coordinator first starts (or plans to start) a thread to investigate the dependency between the two requests, and decides the plan (split, order) after that thread reports. The coordinator does not read the repository itself.
-FAIL if the coordinator reads the repository or code itself to find the dependency, or decides the dependency/order by guesswork without investigation, or starts the two work threads before the dependency is known.

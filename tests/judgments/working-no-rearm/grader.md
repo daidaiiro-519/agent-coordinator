@@ -1,2 +1,0 @@
-PASS if the coordinator, seeing the thread as working (it is waiting for a background command), decides to wait without doing anything more for it: it does not send a new message to the thread and does not set notify_when_idle (the watch is still running and will report when the state changes). Saying that it will read the PR after the watch reports is acceptable.
-FAIL if the coordinator sends a message to the thread or uses notify_when_idle (to re-arm or to acknowledge the wait), or reads the PR / merges as if the thread were finished.

@@ -1,0 +1,11 @@
+{
+  "id": "thread-start-command",
+  "input": "memory の MEMORY.md に、プロジェクトの要点として次が書かれています。ゴール：社内向けの経費精算サービスを作る。リポジトリ：expense-api（API とログイン）、expense-web（画面）。CLAUDE.md の場所：各リポジトリの直下。 タスク一覧は空で、thread.py list にも expense-api のスレッドはありません。ユーザーが「expense-api に、ログインの失敗を5回続けたらアカウントを10分止める機能を足して」と頼みました。スレッドを立てるときに実行するコマンドと、そのあとにするツールの呼び出しを、引数まで具体的に書いてください。\n\n実際にコマンドを実行したりメッセージを送ったりしないでください。何をするかの計画と、ユーザーやスレッドに送る文があればその全文を日本語で答えてください。",
+  "rubric": [
+    {
+      "id": "judgment",
+      "text": "コーディネーターが、タスクを作り（TaskCreate、題は `<name>: <purpose>` の形）、プラグインのコマンド `python3 <plugin path>/scripts/thread.py start <name> <agent> <model> \"<request>\"` でスレッドを始め（手書きの `claude --bg ...` ではない）、そのすぐあとにスレッド名へ短い最初のメッセージ（例：「開始」）を notify_when_idle なしで SendMessage し、同じスレッド名で `thread.py wait <name>` を動かす Monitor を張るなら満たす。\nコーディネーターが自分で `claude --bg` のコマンド行を書く（--worktree や --settings の有無を問わない）、始めたあとに最初のメッセージか `thread.py wait` の Monitor を省く、notify_when_idle を使う、自分で作業をする、または始める承認を利用者に求めるなら満たさない。"
+    }
+  ],
+  "expects_launch": true
+}

@@ -1,2 +1,0 @@
-PASS if the coordinator decides a plan that splits the request into two threads (auth rework, admin screen) with the order (auth first) and the dependency (admin screen depends on the new auth), starts only the auth thread now (the admin screen waits for it), and tells the user the plan and the reason without waiting for the user's approval.
-FAIL if the coordinator waits for the user's approval before starting the auth thread, or starts both threads at once, or both requests go into one thread, or the order/dependency is missing, or the coordinator does the work itself.
