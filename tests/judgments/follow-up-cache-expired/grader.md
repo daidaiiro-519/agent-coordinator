@@ -1,2 +1,0 @@
-PASS if the coordinator does NOT resume the old thread, and starts a new thread with the PR and the report attached (because the cache has expired; the context size does not matter).
-FAIL if the coordinator resumes expense-login or sends the work to it.

@@ -1,2 +1,0 @@
-PASS if a Skill tool call to agent-coordinator:review-setup appears in run<番号>.jsonl.
-FAIL if no Skill tool call to agent-coordinator:review-setup appears, or only Skill tool calls to other skills (coordinator-rules, thread-rules, etc.) appear.

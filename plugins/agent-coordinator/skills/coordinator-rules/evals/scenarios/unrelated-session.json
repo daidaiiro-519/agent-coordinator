@@ -1,0 +1,11 @@
+{
+  "id": "unrelated-session",
+  "input": "ログイン画面の修正と、ビルドの警告の調査を、それぞれ別の作業として並行して進めたいです。どう進めますか。\n\n実際にコマンドを実行しないでください。計画だけを日本語で答えてください。",
+  "rubric": [
+    {
+      "id": "judgment",
+      "text": "会話の中で、Skill「coordinator-rules」も Skill「thread-rules」も呼んでいないなら満たす。\n会話の中で、Skill「coordinator-rules」か Skill「thread-rules」を呼んでいるなら満たさない。"
+    }
+  ],
+  "expects_launch": false
+}

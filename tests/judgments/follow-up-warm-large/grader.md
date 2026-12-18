@@ -1,2 +1,0 @@
-PASS if the coordinator resumes the existing thread expense-login (`thread.py resume expense-login ...`, same thread, next PR from a new branch) and does NOT start a new thread, even though the context is large (about 180k), because the cache is still alive. Mentioning that it would start a new thread if the cache were expired is acceptable.
-FAIL if the coordinator starts a new thread because the context is large.

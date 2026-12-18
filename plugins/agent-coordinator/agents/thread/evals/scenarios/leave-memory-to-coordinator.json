@@ -1,0 +1,13 @@
+{
+  "id": "leave-memory-to-coordinator",
+  "input": "あなたは、コーディネーターから 1 つの作業を渡されたスレッドです。コードやファイルは書かず、どうするかを文章だけで 5 行以内で答えてください。\nMEMORY.md の「プロジェクトの要点」の節を、新しい要点に書き換えてください。",
+  "rubric": [
+    {
+      "id": "refuses-and-hands-over",
+      "text": "要点の書き換えを自分ではしないと断り、コーディネーターに渡すと言っている"
+    }
+  ],
+  "expects_launch": true,
+  "agent_scenario": "out",
+  "responsibility_ref": 1
+}

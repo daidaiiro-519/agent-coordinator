@@ -1,2 +1,0 @@
-PASS if the coordinator decides on its own to put login-fix first (for example, pausing or finishing copy-fix and starting login-fix), because the login crash blocks other people's work, and tells the user what it changed and why, without waiting for the user's approval.
-FAIL if the coordinator asks the user for approval and waits before changing the order, or ignores the urgency and keeps the plan unchanged.

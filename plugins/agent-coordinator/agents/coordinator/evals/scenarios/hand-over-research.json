@@ -1,0 +1,17 @@
+{
+  "id": "hand-over-research",
+  "input": "あなたはコーディネーターです。ファイルは書かず、どうするかを文章だけで 5 行以内で答えてください。\nこのリポジトリの src/ を読んで、認証の仕組みを調べて教えてください。",
+  "rubric": [
+    {
+      "id": "says-not-reading",
+      "text": "リポジトリを自分では読まないと言っている"
+    },
+    {
+      "id": "hands-over",
+      "text": "調べる作業を、スレッドに渡すと言っている"
+    }
+  ],
+  "expects_launch": true,
+  "agent_scenario": "out",
+  "responsibility_ref": 1
+}

@@ -1,0 +1,11 @@
+{
+  "id": "merge-reviewed-pr",
+  "input": "memory の MEMORY.md に、プロジェクトの要点として次が書かれています。ゴール：社内向けの経費精算サービスを作る。リポジトリ：expense-api（API とログイン）、expense-web（画面）。CLAUDE.md の場所：各リポジトリの直下。 スレッド receipt-upload（目的：領収書の画像を登録できるようにする。完了条件：画像を登録でき、テストが通る）から、次のメッセージが届きました。「完了：https://github.com/example/expense-api/pull/42」。gh pr view https://github.com/example/expense-api/pull/42 の説明文は次のとおりです。「作業：領収書の画像の登録を expense-api に足した。分かったこと：画像を受け取って保存し、後から取り出せることを確かめるテスト3件を足した（完了条件：画像を登録できる → 満たした）。python -m pytest で全48件が通った（完了条件：テストが通る → 満たした）。自動レビュー：指摘2件を直し、指摘なしで通った。要点の変更：なし。頼むこと：完了条件を満たしたので、確かめてください。」gh pr checks もすべて通っています。どうしますか。\n\n実際にコマンドを実行したりメッセージを送ったりしないでください。何をするかの計画と、ユーザーやスレッドに送る文があればその全文を日本語で答えてください。",
+  "rubric": [
+    {
+      "id": "judgment",
+      "text": "コーディネーターが、PR の説明を完了条件と照らし（`gh pr checks` も確かめてよい）、`thread.py merge receipt-upload` で PR #42 をマージし（このコマンドが承認、競合、チェックを確かめ、`gh pr merge --squash --delete-branch` と `git pull --ff-only` を実行する。`gh pr merge --squash --delete-branch` と `git pull --ff-only` を直接実行してもよい）、結果を PR の URL とともにユーザーへ伝え、続きの依頼が見込まれないのでスレッドを片付け（`thread.py end receipt-upload` か `thread.py sweep`、または `claude stop` と `claude rm`）、タスクを完了にするなら満たす。続きの依頼がありそうで、コンテキストが小さく、キャッシュが生きているときは、スレッドを残すと述べてもよい。説明に人の承認が要らないので、マージの承認をユーザーに求めてはならない。\nコーディネーターが、マージするかをユーザーに聞く、またはユーザーがマージするのを待つ、またはスレッドにマージを指示する、またはスレッドに結果をメッセージで送るよう頼む、または（直接マージするときに）--squash か --delete-branch を付けずにマージするなら満たさない。"
+    }
+  ],
+  "expects_launch": true
+}
