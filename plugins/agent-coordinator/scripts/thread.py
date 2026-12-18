@@ -7,6 +7,7 @@
 - --settings の env：スレッドは常駐プロセスから環境変数を受け継ぐので env -u では外せない。CLAUDE_CODE_TASK_LIST_ID を空にして、スレッドの to-do を共有の一覧に入れない。AGENT_COORDINATOR_ROLE=thread で、どの Agent のスレッドにもフックが thread-rules の本文を入れる。
 再開するとき：フラグを付けずに sessionId で --resume する（フラグを付けると、設定を持たない写しが元の作業コピーで始まる）。名前では再開しない（名前の --resume は必ず写しを作る）。
 
+thread.py help    コマンドと引数の一覧を出す
 thread.py start <名前> <Agent> <モデル> <依頼文>
 thread.py resume <名前> <続きの依頼>
 thread.py follow <名前>    続きの頼み方を 1 行で出す（先頭の語、タブ、理由）。語は start（その名前のスレッドが無い）・send（キャッシュが有効で動いている）・resume（キャッシュが有効で止まっている）・new（キャッシュが無い。別の名前で新しく start し、前のスレッドの PR と報告の場所を依頼文に書く）。
@@ -32,6 +33,11 @@ def settings(name):
     """スレッドの設定。AGENT_COORDINATOR_THREAD で、記録の行にスレッドの名前が付く。"""
     return json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}, "permissions": {"deny": ["TaskCreate"]}})
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+def usage():
+    """コマンドと引数の一覧（この文書の、コマンドの行から後ろ）。"""
+    return __doc__[__doc__.index("thread.py help"):].strip()
 
 
 def fail(msg):
@@ -351,6 +357,8 @@ def merge(name, approved=False):
     if need and not approved:
         set_pending(root, name, True)
         fail("人の承認が要る PR です。承認の証拠の URL を返事の先頭 1 行にして、利用者に承認を頼んでください。承認が返ったら --approved を付けて再実行します。マージしません。")
+    if not (v.get("statusCheckRollup") or []) and not approved:
+        fail(f"自動レビューもチェックも無い PR です。{url} を添えて、利用者にマージを頼んでください。返事が来たら --approved を付けて再実行します。マージしません。")
     if v.get("mergeable") == "CONFLICTING":
         fail("食い違い（CONFLICTING）があります。スレッドに解消を頼み、チェックが通り直すのを待ってください。マージしません。")
     if v.get("mergeable") != "MERGEABLE":
@@ -389,7 +397,7 @@ def sweep():
         if tree.exists():
             s = subprocess.run(["git", "-C", str(tree), "status", "--porcelain"], capture_output=True, text=True)
             if s.stdout.strip():
-                print(f"残す：{name}（PR は {info['state']} だが、worktree に変更が残っている）")
+                print(f"残す：{name}（PR は {info['state']} だが、worktree に変更が残っている。スレッドに push を頼んでください）")
                 continue
         act = activity(row["sessionId"]) if row.get("sessionId") else None
         if act and time.time() - act[0] < act[2]:
@@ -438,8 +446,10 @@ def main(a):
         show_cost()
     elif a == ["sweep"]:
         sweep()
+    elif a == ["help"]:
+        print(usage())
     else:
-        fail(__doc__)
+        fail(usage())
 
 
 if __name__ == "__main__":

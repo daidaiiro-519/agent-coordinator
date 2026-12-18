@@ -45,16 +45,6 @@
     },
     {
       "at": 5,
-      "condition": "状態が `working`",
-      "handling": "見張りが見ているので待つ"
-    },
-    {
-      "at": 5,
-      "condition": "見張りが時間で切れた",
-      "handling": "見張りを張り直す"
-    },
-    {
-      "at": 5,
       "condition": "返信が、スレッドからのエスカレーション",
       "handling": "`SendMessage` でスレッドの名前あてに答える"
     },
@@ -70,43 +60,8 @@
     },
     {
       "at": 5,
-      "condition": "「人の承認が要る」で止まった",
-      "handling": "Skill approval-screen で作った承認画面を Artifact で開いて承認を頼み、承認が返ったら `--approved` を付けて再実行する"
-    },
-    {
-      "at": 5,
-      "condition": "承認画面を Artifact で開けない",
-      "handling": "HTML の場所で承認を頼む"
-    },
-    {
-      "at": 5,
-      "condition": "食い違いで止まった（ほかの PR が先にマージされたときに起きる）",
-      "handling": "スレッドに解消を頼み、チェックが通り直すのを待つ"
-    },
-    {
-      "at": 5,
       "condition": "2回頼んでも食い違う",
       "handling": "順を決め直す"
-    },
-    {
-      "at": 5,
-      "condition": "自動レビューが無い",
-      "handling": "URL を添えてユーザーにマージを頼む"
-    },
-    {
-      "at": 5,
-      "condition": "マージか pull が失敗した",
-      "handling": "直さずに理由をユーザーに伝える"
-    },
-    {
-      "at": 5,
-      "condition": "会話を背景に移したか開き直して、見張りが届かない（フックがそう伝える）",
-      "handling": "`thread.py list` を実行し、`working` のスレッドに、メッセージ「返信先の更新：このメッセージの from を返信先にしてください」を送って見張りを張り直し、ほかのスレッドは手順 5 を行う"
-    },
-    {
-      "at": 6,
-      "condition": "worktree が残ったスレッドがある",
-      "handling": "スレッドに push を頼む"
     }
   ],
   "quality_gates": [
@@ -119,7 +74,7 @@
   "preconditions": [
     "要点は、会話に入っている memory（auto memory）の `MEMORY.md` の「## プロジェクトの要点」の節にある。起動したときに会話に読み込まれ、リポジトリには残らない。自分で書き換えた後は、書き換えた内容で振り分ける（会話の途中では読み込み直されないため）。",
     "共有のタスク一覧（`TaskList`）は、動いている作業と、依存（`TaskUpdate` の `addBlockedBy`）の確認にだけ使う。完了したタスクは、対話のセッションでは一覧から消えることがある。",
-    "`thread.py` のコマンドは、`start <名前> <Agent> <モデル> \"<依頼文>\"`（スレッドを立てる）、`resume <名前> \"<続きの依頼>\"`（止まったスレッドを、同じ設定と worktree で続ける）、`follow <名前>`（続きの頼み方を、スレッドの状態とキャッシュから決めて、`start`・`send`・`resume`・`new` のどれかを 1 行で出す）、`wait <名前>`（状態が `working` でなくなったら、その状態を 1 行出して終わる。`Monitor`（`timeout_ms` は 1800000）で張るのが「見張り」）、`list`（このリポジトリのスレッドの、名前・状態・PR・報告のファイル・経過・文脈の大きさ・キャッシュ（有・無）を、終わったものも含めて出す）、`end <名前>`（`claude stop` と `claude rm` を行う）、`accept <名前> \"<指摘>\"`（利用者の指摘を受け入れの一覧に足し、一覧の全部を出す。確かめ済みは `--done <番号>`）、`merge <名前> [--approved]`（承認・食い違い・チェックを確かめてマージし、`git pull --ff-only` をし、`sweep` を行う。通らなければ止まって理由を出す）、`sweep`（PR が MERGED か CLOSED のスレッドを片づける。変更の残る worktree と、キャッシュが生きているスレッドは、残して知らせる）。",
+    "コマンドと引数は、`thread.py help` で出る。`thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で張るのが「見張り」。",
     "依頼文の返信先は、このエージェント自身の名前（`ListAgents` に出る名前）。返信は `SendMessage` で送るよう書く。"
   ],
   "version": "0.37.0"

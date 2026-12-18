@@ -279,6 +279,24 @@ class ThreadCommand(unittest.TestCase):
         self.assertIn("PR と報告の場所", out)
         self.assertEqual(self.follow_out([row("csv-reader", "s-1", 1)], None)[0], "new")
 
+    def test_merge_without_checks_needs_the_user(self):
+        fake = self.merge_fake("人の承認が要るか：要らない", checks=[])
+        code, _, err = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("自動レビューもチェックも無い", err)
+        self.assertIn("--approved", err)
+        fake = self.merge_fake("人の承認が要るか：要らない", checks=[])
+        with mock.patch.object(thread, "sweep"):
+            code, _, _ = self.run_main(fake, "merge", "csv-reader", "--approved")
+        self.assertEqual(code, 0)
+
+    def test_help_prints_commands_only(self):
+        code, out, _ = self.run_main(Fake([]), "help")
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("thread.py help"))
+        self.assertIn("thread.py merge <名前> [--approved]", out)
+        self.assertNotIn("立てるとき：", out)
+
     def test_merge_stops_on_conflict(self):
         fake = self.merge_fake("人の承認が要るか：要らない", mergeable="CONFLICTING")
         code, _, err = self.run_main(fake, "merge", "csv-reader")

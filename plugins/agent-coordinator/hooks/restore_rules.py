@@ -41,7 +41,7 @@ LEAD_ROLE = {
 
 MOVED_MESSAGE = (
     "この会話は背景に移ったか開き直したので、名前とプロセスが変わり、前に張った見張りは届きません。"
-    "Skill「agent-coordinator:coordinator-local」の「拡張（失敗と分岐）」の、条件「会話を背景に移したか開き直して、見張りが届かない」の対処を行ってください。"
+    "thread.py list を実行し、working のスレッドに、メッセージ「返信先の更新：このメッセージの from を返信先にしてください」を送って、見張り（thread.py wait を Monitor で張る）を張り直してください。ほかのスレッドは、PR か報告を確かめてください。"
 )
 
 LEAD = (

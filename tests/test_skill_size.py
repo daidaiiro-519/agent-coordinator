@@ -54,8 +54,7 @@ class SkillSizeTest(unittest.TestCase):
     def test_local_threads_are_handled_by_the_thread_command(self):
         text = body(PLUGIN / "skills/coordinator-local/SKILL.md")
         self.assertIn("`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py`", text)
-        for command in ("start <名前> <Agent> <モデル>", "resume <名前>", "wait <名前>", "list", "end <名前>"):
-            self.assertIn(f"`{command}", text)
+        self.assertIn("`thread.py help`", text)
         self.assertNotIn("claude --bg", text)
         self.assertNotIn("bgIsolation", text)
 
@@ -63,18 +62,21 @@ class SkillSizeTest(unittest.TestCase):
         # claude.ai は最上位に bin/ のあるプラグインを受け付けない。
         self.assertFalse((PLUGIN / "bin").exists())
 
-    def test_local_coordinator_merges_reviewed_pull_requests_and_cleans_up(self):
+    def test_local_coordinator_merges_with_the_thread_command(self):
         text = body(PLUGIN / "skills/coordinator-local/SKILL.md")
-        for command in ("merge <名前> [--approved]", "sweep", "accept <名前> \"<指摘>\"", "end <名前>"):
-            self.assertIn(f"`{command}`", text)
-        self.assertIn("`git pull --ff-only`", text)
+        self.assertIn("`thread.py merge <名前>`", text)
         self.assertNotIn("gh pr merge", text)
+
+    def test_pr_body_template_has_the_sections_merge_checks(self):
+        text = (PLUGIN / "templates/pr-body.md").read_text(encoding="utf-8")
+        for head in ("作業", "分かったこと", "自動レビュー", "利用者に見える変化", "人の承認が要るか", "承認の証拠", "要点の変更", "頼むこと"):
+            self.assertIn(f"### {head}\n", text)
+        self.assertIn("templates/pr-body.md", body(PLUGIN / "skills/thread-rules/SKILL.md"))
 
     def test_thread_writes_results_in_pull_request(self):
         text = body(PLUGIN / "skills/thread-rules/SKILL.md")
         self.assertNotIn("report.md", text)
         self.assertIn("## 共通の言葉", text)
-        self.assertIn("結果：承認の証拠", text)
         self.assertIn("「完了：<プルリクエストの URL>」", text)
 
     def test_result_handoff_lives_only_in_thread_rules(self):
