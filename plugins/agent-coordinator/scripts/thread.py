@@ -268,6 +268,26 @@ def pr_info(name):
     return rows[0] if rows else None
 
 
+def pending_dir(root):
+    """承認待ちの印の置き場所（git の共通のフォルダの中。リポジトリには入らない）。"""
+    r = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=root, capture_output=True, text=True)
+    return (pathlib.Path(root) / r.stdout.strip() / "agent-coordinator" / "approval-pending") if r.returncode == 0 and r.stdout.strip() else None
+
+
+def set_pending(root, name, on):
+    """承認待ちの印を置く・消す。停止のフック（check_reply_shape）が、印を見て、承認を頼む返事の形を確かめる。失敗は操作を止めない。"""
+    try:
+        d = pending_dir(root)
+        if on:
+            d.mkdir(parents=True, exist_ok=True)
+            (d / name).write_text("", encoding="utf-8")
+        else:
+            for f in (d / name, d / (name + ".asked")):
+                f.unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
 def needs_approval(body):
     m = re.search(r"人の承認が要るか[\s:：#*]*(要らない|要る)", body or "")
     return None if not m else m.group(1) == "要る"
@@ -290,6 +310,7 @@ def merge(name, approved=False):
     if not re.search(r"分かったこと|利用者に見える変化", v.get("body") or ""):
         fail("PR の説明文に「分かったこと」か「利用者に見える変化」がありません。スレッドに書き足すよう頼んでください。マージしません。")
     if need and not approved:
+        set_pending(root, name, True)
         fail("人の承認が要る PR です。承認の証拠の URL を返事の先頭 1 行にして、利用者に承認を頼んでください。承認が返ったら --approved を付けて再実行します。マージしません。")
     if v.get("mergeable") == "CONFLICTING":
         fail("食い違い（CONFLICTING）があります。スレッドに解消を頼み、チェックが通り直すのを待ってください。マージしません。")
@@ -307,6 +328,7 @@ def merge(name, approved=False):
     print((r.stdout + r.stderr).strip())
     if r.returncode:
         fail("git pull --ff-only に失敗しました。直さずに、理由を利用者に伝えてください。")
+    set_pending(root, name, False)
     print(f"merged: {url}")
     log(root, "thread_merge", name, f"{url} approved={bool(approved)}")
 

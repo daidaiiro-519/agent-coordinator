@@ -445,5 +445,20 @@ class ThreadCommand(unittest.TestCase):
         self.assertIn("git のリポジトリの中で実行してください", err)
 
 
+class PendingMark(unittest.TestCase):
+    def test_set_pending_writes_and_removes_mark_in_git_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            d = pathlib.Path(tmp) / ".git" / "agent-coordinator" / "approval-pending"
+            thread.set_pending(tmp, "csv-reader", True)
+            self.assertTrue((d / "csv-reader").exists())
+            (d / "csv-reader").rename(d / "csv-reader.asked")
+            thread.set_pending(tmp, "csv-reader", False)
+            self.assertEqual(list(d.iterdir()), [])
+
+    def test_set_pending_outside_git_does_not_raise(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            thread.set_pending(tmp, "csv-reader", True)
+
 if __name__ == "__main__":
     unittest.main()

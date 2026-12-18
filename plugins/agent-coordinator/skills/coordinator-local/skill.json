@@ -76,12 +76,12 @@
     {
       "at": 5,
       "condition": "「人の承認が要る」で止まった",
-      "handling": "Skill approval-screen で作った承認画面を Artifact で開き、その URL を返事の先頭の1行にして承認を頼み、承認が返ったら `--approved` を付けて再実行する"
+      "handling": "Skill approval-screen で作った承認画面を Artifact で開いて承認を頼み、承認が返ったら `--approved` を付けて再実行する"
     },
     {
       "at": 5,
       "condition": "承認画面を Artifact で開けない",
-      "handling": "HTML の場所を、返事の先頭の1行にする"
+      "handling": "HTML の場所で承認を頼む"
     },
     {
       "at": 5,
@@ -120,7 +120,7 @@
     }
   ],
   "quality_gates": [
-    "タスクの題名が `<スレッドの名前>: <目的>` で、説明に `agent: <Agent の名前>（<選んだ理由>）` が書かれている。",
+    "タスクの説明に `agent: <Agent の名前>（<選んだ理由>）` が書かれている。",
     "マージした後、返事の前に `thread.py sweep` を実行し、立てたスレッドのタスクの status が completed になっている。"
   ],
   "guardrails": [

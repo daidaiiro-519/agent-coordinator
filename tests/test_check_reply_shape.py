@@ -2,6 +2,8 @@ import importlib.util
 import io
 import json
 import pathlib
+import subprocess
+import tempfile
 import unittest
 
 HOOK = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/hooks/check_reply_shape.py"
@@ -51,6 +53,31 @@ class CheckReplyShape(unittest.TestCase):
                 err = io.StringIO()
                 self.assertEqual(hook.check({}, raw, err), 0)
                 self.assertEqual(err.getvalue(), "")
+
+
+class PendingApproval(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        subprocess.run(["git", "init", "-q", self.tmp.name], check=True)
+        self.dir = pathlib.Path(self.tmp.name) / ".git" / "agent-coordinator" / "approval-pending"
+        self.dir.mkdir(parents=True)
+        (self.dir / "csv-reader").write_text("")
+
+    def test_pending_without_location_is_blocked(self):
+        code, err = run("csv-reader ができました。マージしてよいですか。", cwd=self.tmp.name)
+        self.assertEqual(code, 2)
+        self.assertIn("csv-reader", err)
+        self.assertIn("approval-screen", err)
+
+    def test_pending_with_location_first_passes_and_is_marked_asked(self):
+        self.assertEqual(run(f"{URL}\n承認をお願いします。", cwd=self.tmp.name), (0, ""))
+        self.assertTrue((self.dir / "csv-reader.asked").exists())
+        self.assertEqual(run("別の質問への答えです。", cwd=self.tmp.name), (0, ""))
+
+    def test_pending_is_ignored_for_other_roles_and_rewrites(self):
+        self.assertEqual(run("できました。", agent_type="agent-coordinator:thread", cwd=self.tmp.name), (0, ""))
+        self.assertEqual(run("できました。", stop_hook_active=True, cwd=self.tmp.name), (0, ""))
 
 
 if __name__ == "__main__":
