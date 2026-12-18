@@ -100,10 +100,6 @@
           "name": "出力の名前（skill.json の outputs にある。スキーマは schemas/output/<名前>.schema.json）",
           "file": "確かめる JSON のファイルのパス"
         },
-        "output": {
-          "ok": "違反が無ければ true。違反があれば CLI は終了コード 1",
-          "violations": "違反の一覧（location、reason。位置、理由）"
-        },
         "required": [
           "name",
           "file"
@@ -118,14 +114,6 @@
           "out": "書くファイルのパス（CLI は --out）",
           "variant": "描き分けの指定（例：claude-code、codex）。省略できる（CLI は --variant）",
           "format": "テンプレートの拡張子（md か html）。拡張子が複数あるときに選ぶ（無ければエラー）。省略できる（CLI は --format）"
-        },
-        "output": {
-          "ok": "形に合い、書けたら true。違反があれば false で、書かない。CLI は終了コード 1",
-          "violations": "ok が false のときの違反の一覧（check と同じ。location、reason。位置、理由）",
-          "name": "出力の名前（ok が true のとき）",
-          "variant": "使った描き分けの指定（無ければ null）",
-          "template": "使ったテンプレートの場所（assets/templates/output/<名前>.<拡張子>.j2。描き分けの指定があれば <名前>/<指定>.<拡張子>.j2）。HTML のテンプレートは assets/tokens.json のトークンを使える",
-          "path": "書いたファイル"
         },
         "required": [
           "name",

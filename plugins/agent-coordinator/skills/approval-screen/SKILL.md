@@ -56,12 +56,10 @@ compatibility: "出力を確かめて描く scripts は jsonschema（4.24 以上
 
 ## 道具
 
-MCP（サーバー `approval-screen`）か CLI（この Skill のフォルダで `uv run scripts/cli.py <道具>`）で呼ぶ。MCP の道具と CLI のサブコマンドは、同じ名前で 1 対 1 に対応する。引数の詳細と詳しい動きは `<道具> --help`。
+MCP（サーバー `approval-screen`）か CLI（この Skill のフォルダで `uv run scripts/cli.py <道具>`）で呼ぶ。MCP の道具と CLI のサブコマンドは、同じ名前で 1 対 1 に対応する。引数は `uv run scripts/cli.py <道具> --help` で出る。
 
-| 道具 | すること | 必須の引数 |
-|---|---|---|
-| check | 出力の JSON が、その出力のスキーマ（JSON Schema 2020-12）の形かを確かめる | name、file |
-| render | 出力の JSON の形を確かめ、合えば、出力のテンプレートで描いて、out のファイルに書く。形に合わないときは、書かずに違反を返す | name、file、out |
+- `check`
+- `render`
 
 ## 出力と参照
 

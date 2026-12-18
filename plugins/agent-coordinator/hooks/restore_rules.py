@@ -116,10 +116,11 @@ def invoked_skill(entry):
 def skill_body(plugin_root, name):
     """SKILL.md の frontmatter を除いた本文と、先頭の見出し（版の印）を返す。
 
-    本文の ${CLAUDE_PLUGIN_ROOT} は、skill を読み込んだときと同じく、プラグインのパスに置き換える。
+    本文の ${CLAUDE_PLUGIN_ROOT} と ${CLAUDE_SKILL_DIR} は、skill を読み込んだときと同じく、プラグインと skill のパスに置き換える。
     """
     text = (plugin_root / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
     text = text.replace("${CLAUDE_PLUGIN_ROOT}", str(plugin_root))
+    text = text.replace("${CLAUDE_SKILL_DIR}", str(plugin_root / "skills" / name))
     parts = text.split("---\n", 2)
     body = parts[2].strip() if text.startswith("---\n") and len(parts) == 3 else text.strip()
     for line in body.splitlines():
