@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/inject_rules.py\""
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/inject_context.py\""
           }
         ]
       }
@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/inject_rules.py\""
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/inject_context.py\""
           },
           {
             "type": "command",

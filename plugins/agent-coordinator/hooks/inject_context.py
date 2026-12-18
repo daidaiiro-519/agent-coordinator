@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SessionStart と UserPromptSubmit のフック。
+"""SessionStart と UserPromptSubmit のフック。会話に、このセッションが要る文脈（決まりの本文、始まりの案内、背景に移したときの通知、記録の要約）を入れる。
 
 呼び済みの決まりの skill と、セッションの役割の決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
 役割は、ローカルでは入力の agent_type（agent-coordinator:coordinator・agent-coordinator:thread）と、環境変数 AGENT_COORDINATOR_ROLE=thread で見分ける。
