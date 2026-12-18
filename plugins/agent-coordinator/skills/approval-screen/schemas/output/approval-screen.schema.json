@@ -1,0 +1,1132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-coordinator:approval-screen:v1",
+  "title": "承認画面の入力",
+  "description": "人が PR を承認するかを決めるための画面の入力。上から、推奨、利用者に見える変化、振る舞い、構造、危うさ、確かめ、証拠の順に描く",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "pr",
+    "recommendation",
+    "visible_change",
+    "behavior",
+    "structure",
+    "risks",
+    "verification",
+    "evidence"
+  ],
+  "$defs": {
+    "diagram": {
+      "title": "図",
+      "description": "図の枠。形・色・数は自由。凡例は図の中に書く",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim",
+        "svg",
+        "alt"
+      ],
+      "properties": {
+        "claim": {
+          "title": "図の主張",
+          "description": "この図で何が分かるか、1 文。図の下に出る",
+          "type": "string",
+          "pattern": "\\S",
+          "examples": [
+            "前は 2 段、後は 1 段になる"
+          ],
+          "x-semantics": {
+            "principle": "図の主張は、読む人が図を見る前に、何を見るべきかを掴むための文である"
+          }
+        },
+        "svg": {
+          "title": "SVG",
+          "description": "SVG 本体。<svg viewBox=…> から始める。viewBox が要る。script、on…=、javascript: は書けない。色は var(--ok) などのトークンで書き、矢印の marker などの id は、画面の中の別の図と重ならない名前にする",
+          "type": "string",
+          "pattern": "^\\s*<svg[\\s>](?![\\s\\S]*(<script|\\son\\w+\\s*=|javascript:))(?=[\\s\\S]*viewBox)",
+          "examples": [
+            "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>"
+          ],
+          "x-semantics": {
+            "principle": "SVG は、図を 1 枚の画面の中で安全に、ダークテーマでも読める色で描くための物である"
+          }
+        },
+        "alt": {
+          "title": "図の代替の文",
+          "description": "図が見えない人のための、図の内容の文",
+          "type": "string",
+          "pattern": "\\S",
+          "examples": [
+            "箱 1 つの図"
+          ],
+          "x-semantics": {
+            "principle": "図の代替の文は、図が見えなくても、同じことが伝わるようにするための文である"
+          }
+        }
+      },
+      "examples": [
+        {
+          "claim": "前は 2 段、後は 1 段になる",
+          "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+          "alt": "箱 1 つの図"
+        }
+      ],
+      "x-semantics": {
+        "principle": "図は、読む人が言葉だけでは掴みにくい形や流れを、見て掴むための物である"
+      }
+    }
+  },
+  "properties": {
+    "pr": {
+      "title": "PR",
+      "description": "承認を求める PR の、見出しの情報",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "title",
+        "url",
+        "status",
+        "review"
+      ],
+      "properties": {
+        "number": {
+          "title": "番号",
+          "description": "PR の番号",
+          "type": "integer",
+          "minimum": 1,
+          "examples": [
+            53
+          ],
+          "x-semantics": {
+            "principle": "PR の番号は、読む人が PR を一意に指せるようにするための物である"
+          }
+        },
+        "title": {
+          "title": "題",
+          "description": "PR の題",
+          "type": "string",
+          "pattern": "\\S",
+          "examples": [
+            "承認画面を作り直す"
+          ],
+          "x-semantics": {
+            "principle": "PR の題は、読む人が PR の目的を、開く前に掴むための文である"
+          }
+        },
+        "url": {
+          "title": "URL",
+          "description": "PR を開く URL",
+          "type": "string",
+          "pattern": "\\S",
+          "examples": [
+            "https://github.com/o/r/pull/53"
+          ],
+          "x-semantics": {
+            "principle": "PR の URL は、読む人が根拠の PR に、すぐ行けるようにするための物である"
+          }
+        },
+        "status": {
+          "title": "状態",
+          "description": "PR の状態。例：マージ済み（12-13 12:27）、レビュー待ち",
+          "type": "string",
+          "pattern": "\\S",
+          "examples": [
+            "レビュー待ち"
+          ],
+          "x-semantics": {
+            "principle": "PR の状態は、読む人が、承認を決める時点の PR の様子を知るための文である"
+          }
+        },
+        "files": {
+          "title": "ファイル数",
+          "description": "変更したファイルの数。分かるときだけ書く",
+          "type": "integer",
+          "minimum": 0,
+          "examples": [
+            3
+          ],
+          "x-semantics": {
+            "principle": "ファイル数は、読む人が変更の大きさを、ざっと掴むための物である"
+          }
+        },
+        "added": {
+          "title": "追加行数",
+          "description": "追加した行の数。files と一緒に書く",
+          "type": "integer",
+          "minimum": 0,
+          "examples": [
+            120
+          ],
+          "x-semantics": {
+            "principle": "追加行数は、読む人が変更の大きさを、ざっと掴むための物である"
+          }
+        },
+        "removed": {
+          "title": "削除行数",
+          "description": "削除した行の数。files と一緒に書く",
+          "type": "integer",
+          "minimum": 0,
+          "examples": [
+            30
+          ],
+          "x-semantics": {
+            "principle": "削除行数は、読む人が変更の大きさを、ざっと掴むための物である"
+          }
+        },
+        "review": {
+          "title": "自動レビュー",
+          "description": "自動レビューの結果。指摘なし、指摘あり、なし（レビューが無い）のどれか",
+          "type": "string",
+          "enum": [
+            "指摘なし",
+            "指摘あり",
+            "なし"
+          ],
+          "examples": [
+            "指摘なし"
+          ],
+          "x-semantics": {
+            "principle": "自動レビューの結果は、読む人が、機械の目で見た結果を、承認の材料にするための物である"
+          }
+        },
+        "note": {
+          "title": "補足",
+          "description": "PR の見出しに添える 1 文の補足",
+          "type": "string",
+          "pattern": "\\S",
+          "examples": [
+            "旧い画面の置き換え"
+          ],
+          "x-semantics": {
+            "principle": "補足は、題だけでは伝わらない事情を、読む人が見出しで掴むための文である"
+          }
+        }
+      },
+      "examples": [
+        {
+          "number": 53,
+          "title": "承認画面を作り直す",
+          "url": "https://github.com/o/r/pull/53",
+          "status": "レビュー待ち",
+          "review": "指摘なし"
+        }
+      ],
+      "x-semantics": {
+        "principle": "PR の見出しは、読む人が、どの PR の承認を決めるのかを、最初に取り違えないための物である"
+      }
+    },
+    "recommendation": {
+      "title": "推奨",
+      "description": "承認するかについての、書き手の推奨と理由。決めるのは読む人",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "reasons"
+      ],
+      "properties": {
+        "verdict": {
+          "title": "推奨の結論",
+          "description": "推奨の結論。例：マージしてよい",
+          "type": "string",
+          "pattern": "\\S",
+          "examples": [
+            "マージしてよい"
+          ],
+          "x-semantics": {
+            "principle": "推奨の結論は、読む人が、画面の先頭で、書き手の見立てを掴むための文である"
+          }
+        },
+        "reasons": {
+          "title": "理由",
+          "description": "推奨の理由。承認の表のどの条件に当たるか（または当たらないか）を書く",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "title": "理由",
+            "description": "理由の 1 件。1 文で書く",
+            "examples": [
+              "承認の表のどの条件にも当たらない"
+            ],
+            "x-semantics": {
+              "principle": "理由の 1 件は、読む人が 1 つずつ確かめられる大きさの文である"
+            }
+          },
+          "examples": [
+            [
+              "承認の表のどの条件にも当たらない"
+            ]
+          ],
+          "x-semantics": {
+            "principle": "理由は、読む人が推奨を鵜呑みにせず、自分で確かめられるようにするための物である"
+          },
+          "minItems": 1
+        }
+      },
+      "examples": [
+        {
+          "verdict": "マージしてよい",
+          "reasons": [
+            "承認の表のどの条件にも当たらない"
+          ]
+        }
+      ],
+      "x-semantics": {
+        "principle": "推奨は、読む人が決めるときの出発点を、理由つきで渡すための物である"
+      }
+    },
+    "visible_change": {
+      "title": "利用者に見える変化",
+      "description": "利用者が気づく違いを、要求の言葉で書く節",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summary"
+      ],
+      "properties": {
+        "summary": {
+          "title": "要約",
+          "description": "利用者が気づく違いを、要求の言葉で書いた文",
+          "type": "string",
+          "pattern": "\\S",
+          "examples": [
+            "承認の画面が、毎回同じ順で出る"
+          ],
+          "x-semantics": {
+            "principle": "要約は、読む人が、技術の言葉を介さずに、変化を掴むための文である"
+          }
+        },
+        "diagrams": {
+          "type": "array",
+          "title": "図の並び",
+          "description": "この節の内容を図で見せる、図の並び。何枚でもよい。要らない節は省く",
+          "items": {
+            "$ref": "#/$defs/diagram",
+            "title": "図",
+            "description": "図 1 枚",
+            "examples": [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ],
+            "x-semantics": {
+              "principle": "図の 1 枚は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
+            }
+          },
+          "examples": [
+            [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ]
+          ],
+          "x-semantics": {
+            "principle": "図の並びは、読む人が、節の内容を、必要なだけの図で掴めるようにするための物である"
+          }
+        }
+      },
+      "examples": [
+        {
+          "summary": "承認の画面が、毎回同じ順で出る"
+        }
+      ],
+      "x-semantics": {
+        "principle": "利用者に見える変化の節は、読む人が、この PR で自分の体験が何変わるかを、最初に掴むための物である"
+      }
+    },
+    "behavior": {
+      "title": "振る舞いの変化",
+      "description": "場面ごとに、前と後と確かさを並べる節",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rows"
+      ],
+      "properties": {
+        "rows": {
+          "title": "場面の行",
+          "description": "場面ごとの行の並び。1 行以上",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "title": "行",
+            "description": "場面ごとの、前と後と確かさ",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scene",
+              "before",
+              "after",
+              "certainty"
+            ],
+            "properties": {
+              "scene": {
+                "title": "場面",
+                "description": "振る舞いが変わる場面",
+                "type": "string",
+                "pattern": "\\S",
+                "examples": [
+                  "承認の表に当たる PR"
+                ],
+                "x-semantics": {
+                  "principle": "場面は、読む人が、変化を、自分の知る状況に結び付けるための文である"
+                }
+              },
+              "before": {
+                "title": "前",
+                "description": "変更前の振る舞い",
+                "type": "string",
+                "pattern": "\\S",
+                "examples": [
+                  "画面が無い"
+                ],
+                "x-semantics": {
+                  "principle": "前の文は、読む人が、変更前の動きを掴むための文である"
+                }
+              },
+              "after": {
+                "title": "後",
+                "description": "変更後の振る舞い",
+                "type": "string",
+                "pattern": "\\S",
+                "examples": [
+                  "画面が出る"
+                ],
+                "x-semantics": {
+                  "principle": "後の文は、読む人が、変更後の動きを、前と並べて掴むための文である"
+                }
+              },
+              "certainty": {
+                "title": "確かさ",
+                "description": "確かさの段階 1〜5。5 = 動く実物で再現、4 = 実際のコードを実行、3 = 失敗が届かないと示した、2 = 行を指した、1 = 言っただけ",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5,
+                "examples": [
+                  4
+                ],
+                "x-semantics": {
+                  "principle": "確かさは、読む人が、書き手の主張を、どれだけ当てにしてよいかを測るための物である"
+                }
+              }
+            },
+            "examples": [
+              {
+                "scene": "承認の表に当たる PR",
+                "before": "画面が無い",
+                "after": "画面が出る",
+                "certainty": 4
+              }
+            ],
+            "x-semantics": {
+              "principle": "行は、1 つの場面の前後を、確かさと一緒に並べて、読む人が比べられるようにするための物である"
+            }
+          },
+          "examples": [
+            [
+              {
+                "scene": "承認の表に当たる PR",
+                "before": "画面が無い",
+                "after": "画面が出る",
+                "certainty": 4
+              }
+            ]
+          ],
+          "x-semantics": {
+            "principle": "場面の行の並びは、読む人が、変わる動きを、場面ごとに洩れなく確かめるための物である"
+          }
+        },
+        "diagrams": {
+          "type": "array",
+          "title": "図の並び",
+          "description": "この節の内容を図で見せる、図の並び。何枚でもよい。要らない節は省く",
+          "items": {
+            "$ref": "#/$defs/diagram",
+            "title": "図",
+            "description": "図 1 枚",
+            "examples": [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ],
+            "x-semantics": {
+              "principle": "図の 1 枚は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
+            }
+          },
+          "examples": [
+            [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ]
+          ],
+          "x-semantics": {
+            "principle": "図の並びは、読む人が、節の内容を、必要なだけの図で掴めるようにするための物である"
+          }
+        }
+      },
+      "examples": [
+        {
+          "rows": [
+            {
+              "scene": "承認の表に当たる PR",
+              "before": "画面が無い",
+              "after": "画面が出る",
+              "certainty": 4
+            }
+          ]
+        }
+      ],
+      "x-semantics": {
+        "principle": "振る舞いの変化の節は、読む人が、変わる動きと、その根拠の強さを、並べて確かめるための物である"
+      }
+    },
+    "structure": {
+      "title": "構造の変化",
+      "description": "構造の変化の要約と、変わった物・変わらない物を書く節",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summary",
+        "changed",
+        "unchanged"
+      ],
+      "properties": {
+        "summary": {
+          "title": "要約",
+          "description": "構造の変化の要約",
+          "type": "string",
+          "pattern": "\\S",
+          "examples": [
+            "画面を描く部品が 1 つに分かれた"
+          ],
+          "x-semantics": {
+            "principle": "要約は、読む人が、構造の変化を、1 文で掴むための文である"
+          }
+        },
+        "changed": {
+          "title": "変わった",
+          "description": "変わった物",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "title": "変わった",
+            "description": "変わったの 1 件。1 文で書く",
+            "examples": [
+              "描く部品"
+            ],
+            "x-semantics": {
+              "principle": "変わったの 1 件は、読む人が 1 つずつ確かめられる大きさの文である"
+            }
+          },
+          "examples": [
+            [
+              "描く部品"
+            ]
+          ],
+          "x-semantics": {
+            "principle": "変わった物の並びは、読む人が、触れた範囲を知るための物である"
+          },
+          "minItems": 1
+        },
+        "unchanged": {
+          "title": "変わらない",
+          "description": "変わらない物。書くと、触れていない範囲が分かる",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "title": "変わらない",
+            "description": "変わらないの 1 件。1 文で書く",
+            "examples": [
+              "入力の形"
+            ],
+            "x-semantics": {
+              "principle": "変わらないの 1 件は、読む人が 1 つずつ確かめられる大きさの文である"
+            }
+          },
+          "examples": [
+            [
+              "入力の形"
+            ]
+          ],
+          "x-semantics": {
+            "principle": "変わらない物の並びは、読む人が、触れていない範囲を知って安心するための物である"
+          },
+          "minItems": 1
+        },
+        "diagrams": {
+          "type": "array",
+          "title": "図の並び",
+          "description": "この節の内容を図で見せる、図の並び。何枚でもよい。要らない節は省く",
+          "items": {
+            "$ref": "#/$defs/diagram",
+            "title": "図",
+            "description": "図 1 枚",
+            "examples": [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ],
+            "x-semantics": {
+              "principle": "図の 1 枚は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
+            }
+          },
+          "examples": [
+            [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ]
+          ],
+          "x-semantics": {
+            "principle": "図の並びは、読む人が、節の内容を、必要なだけの図で掴めるようにするための物である"
+          }
+        }
+      },
+      "examples": [
+        {
+          "summary": "画面を描く部品が 1 つに分かれた",
+          "changed": [
+            "描く部品"
+          ],
+          "unchanged": [
+            "入力の形"
+          ]
+        }
+      ],
+      "x-semantics": {
+        "principle": "構造の変化の節は、読む人が、触れた範囲と触れていない範囲を、境目つきで掴むための物である"
+      }
+    },
+    "risks": {
+      "title": "危うさ",
+      "description": "起きうる危うさと、確かめて問題なかった物を書く節。無ければ空でよい",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "ok_checked"
+      ],
+      "properties": {
+        "items": {
+          "title": "危うさの行の並び",
+          "description": "起きうる危うさの行の並び。無ければ空",
+          "type": "array",
+          "items": {
+            "title": "危うさの行",
+            "description": "起きうる危うさ 1 つ",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "what",
+              "probability",
+              "cost",
+              "check"
+            ],
+            "properties": {
+              "what": {
+                "title": "何が起きうるか",
+                "description": "起きうることを 1 文で",
+                "type": "string",
+                "pattern": "\\S",
+                "examples": [
+                  "旧い入力が通らなくなる"
+                ],
+                "x-semantics": {
+                  "principle": "起きうることの文は、読む人が、危うさの中身を掴むための文である"
+                }
+              },
+              "probability": {
+                "title": "確率",
+                "description": "起きる確率の段階と、補足",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "level"
+                ],
+                "properties": {
+                  "level": {
+                    "title": "段階",
+                    "description": "確率の段階。低い、中、高いのどれか",
+                    "type": "string",
+                    "enum": [
+                      "低い",
+                      "中",
+                      "高い"
+                    ],
+                    "examples": [
+                      "低い"
+                    ],
+                    "x-semantics": {
+                      "principle": "確率の段階は、読む人が、起きやすさを並べて比べられるようにするための物である"
+                    }
+                  },
+                  "note": {
+                    "title": "補足",
+                    "description": "確率の根拠など、段階に添える 1 文",
+                    "type": "string",
+                    "pattern": "\\S",
+                    "examples": [
+                      "旧い入力は無い"
+                    ],
+                    "x-semantics": {
+                      "principle": "補足は、段階の根拠を、読む人が確かめられるようにするための文である"
+                    }
+                  }
+                },
+                "examples": [
+                  {
+                    "level": "低い"
+                  }
+                ],
+                "x-semantics": {
+                  "principle": "確率は、読む人が、危うさの起きやすさを、段階で掴むための物である"
+                }
+              },
+              "cost": {
+                "title": "起きたときの費用",
+                "description": "起きたときに払う費用",
+                "type": "string",
+                "pattern": "\\S",
+                "examples": [
+                  "入力を直す"
+                ],
+                "x-semantics": {
+                  "principle": "費用の文は、読む人が、危うさの重さを掴むための文である"
+                }
+              },
+              "check": {
+                "title": "確かめ",
+                "description": "その危うさを確かめた状態",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "title": "状態",
+                    "description": "確かめの状態。確認済み、未確認、問題ありのどれか",
+                    "type": "string",
+                    "enum": [
+                      "確認済み",
+                      "未確認",
+                      "問題あり"
+                    ],
+                    "examples": [
+                      "確認済み"
+                    ],
+                    "x-semantics": {
+                      "principle": "確かめの状態は、読む人が、確かめ済みと未確認を取り違えないための物である"
+                    }
+                  },
+                  "text": {
+                    "title": "言い換え",
+                    "description": "状態の表示を言い換える文。無ければ状態をそのまま出す",
+                    "type": "string",
+                    "pattern": "\\S",
+                    "examples": [
+                      "旧い入力で動かして通った"
+                    ],
+                    "x-semantics": {
+                      "principle": "言い換えは、状態だけでは伝わらない確かめの中身を、読む人が掴むための文である"
+                    }
+                  }
+                },
+                "examples": [
+                  {
+                    "status": "確認済み"
+                  }
+                ],
+                "x-semantics": {
+                  "principle": "確かめの状態は、読む人が、危うさが確かめ済みかを見分けるための物である"
+                }
+              }
+            },
+            "examples": [
+              {
+                "what": "旧い入力が通らなくなる",
+                "probability": {
+                  "level": "低い"
+                },
+                "cost": "入力を直す",
+                "check": {
+                  "status": "確認済み"
+                }
+              }
+            ],
+            "x-semantics": {
+              "principle": "危うさの行は、読む人が、1 つの危うさを、確率と費用と確かめの状態で、まとめて判断するための物である"
+            }
+          },
+          "examples": [
+            [
+              {
+                "what": "旧い入力が通らなくなる",
+                "probability": {
+                  "level": "低い"
+                },
+                "cost": "入力を直す",
+                "check": {
+                  "status": "確認済み"
+                }
+              }
+            ]
+          ],
+          "x-semantics": {
+            "principle": "危うさの行の並びは、読む人が、悪いことを洩れなく見渡すための物である"
+          }
+        },
+        "ok_checked": {
+          "title": "確かめて問題なかった物",
+          "description": "確かめて、問題なかった物（空でもよい）",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "title": "確かめて問題なかった物",
+            "description": "確かめて問題なかった物の 1 件。1 文で書く",
+            "examples": [
+              "旧い入力の読み込み"
+            ],
+            "x-semantics": {
+              "principle": "確かめて問題なかった物の 1 件は、読む人が 1 つずつ確かめられる大きさの文である"
+            }
+          },
+          "examples": [
+            [
+              "旧い入力の読み込み"
+            ]
+          ],
+          "x-semantics": {
+            "principle": "確かめて問題なかった物の並びは、読む人が、危うさの外の安全を知るための物である"
+          }
+        },
+        "diagrams": {
+          "type": "array",
+          "title": "図の並び",
+          "description": "この節の内容を図で見せる、図の並び。何枚でもよい。要らない節は省く",
+          "items": {
+            "$ref": "#/$defs/diagram",
+            "title": "図",
+            "description": "図 1 枚",
+            "examples": [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ],
+            "x-semantics": {
+              "principle": "図の 1 枚は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
+            }
+          },
+          "examples": [
+            [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ]
+          ],
+          "x-semantics": {
+            "principle": "図の並びは、読む人が、節の内容を、必要なだけの図で掴めるようにするための物である"
+          }
+        }
+      },
+      "examples": [
+        {
+          "items": [
+            {
+              "what": "旧い入力が通らなくなる",
+              "probability": {
+                "level": "低い"
+              },
+              "cost": "入力を直す",
+              "check": {
+                "status": "確認済み"
+              }
+            }
+          ],
+          "ok_checked": [
+            "旧い入力の読み込み"
+          ]
+        }
+      ],
+      "x-semantics": {
+        "principle": "危うさの節は、読む人が、承認の前に、起きうる悪いことを、確かめの状態つきで見渡すための物である"
+      }
+    },
+    "verification": {
+      "title": "確かめた物と、確かめていない物",
+      "description": "確かめた物と、確かめていない物を書く節",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "checked",
+        "unchecked"
+      ],
+      "properties": {
+        "checked": {
+          "title": "確かめた",
+          "description": "確かめた物",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "title": "確かめた",
+            "description": "確かめたの 1 件。1 文で書く",
+            "examples": [
+              "試験が通る"
+            ],
+            "x-semantics": {
+              "principle": "確かめたの 1 件は、読む人が 1 つずつ確かめられる大きさの文である"
+            }
+          },
+          "examples": [
+            [
+              "試験が通る"
+            ]
+          ],
+          "x-semantics": {
+            "principle": "確かめた物の並びは、読む人が、書き手の確かめた範囲を知るための物である"
+          },
+          "minItems": 1
+        },
+        "unchecked": {
+          "title": "確かめていない",
+          "description": "確かめていない物。無ければ空（画面に「なし」と出る）",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "title": "確かめていない",
+            "description": "確かめていないの 1 件。1 文で書く",
+            "examples": [
+              "実機での表示"
+            ],
+            "x-semantics": {
+              "principle": "確かめていないの 1 件は、読む人が 1 つずつ確かめられる大きさの文である"
+            }
+          },
+          "examples": [
+            [
+              "実機での表示"
+            ]
+          ],
+          "x-semantics": {
+            "principle": "確かめていない物の並びは、読む人が、承認の前に、自分で確かめる物を知るための物である"
+          }
+        },
+        "diagrams": {
+          "type": "array",
+          "title": "図の並び",
+          "description": "この節の内容を図で見せる、図の並び。何枚でもよい。要らない節は省く",
+          "items": {
+            "$ref": "#/$defs/diagram",
+            "title": "図",
+            "description": "図 1 枚",
+            "examples": [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ],
+            "x-semantics": {
+              "principle": "図の 1 枚は、文や表で伝えにくい前後や流れを、一目で伝えるための物である"
+            }
+          },
+          "examples": [
+            [
+              {
+                "claim": "前は 2 段、後は 1 段になる",
+                "svg": "<svg viewBox=\"0 0 10 10\"><rect class=\"bx\" x=\"1\" y=\"1\" width=\"8\" height=\"8\"/></svg>",
+                "alt": "箱 1 つの図"
+              }
+            ]
+          ],
+          "x-semantics": {
+            "principle": "図の並びは、読む人が、節の内容を、必要なだけの図で掴めるようにするための物である"
+          }
+        }
+      },
+      "examples": [
+        {
+          "checked": [
+            "試験が通る"
+          ],
+          "unchecked": []
+        }
+      ],
+      "x-semantics": {
+        "principle": "確かめの節は、読む人が、確かめた範囲と、まだの範囲を、境目つきで知るための物である"
+      }
+    },
+    "evidence": {
+      "title": "証拠",
+      "description": "PR、自動レビュー、試験の結果などの証拠の並び。1 件以上",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "title": "証拠の行",
+        "description": "証拠 1 つ",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "note"
+        ],
+        "properties": {
+          "label": {
+            "title": "名前",
+            "description": "証拠の名前",
+            "type": "string",
+            "pattern": "\\S",
+            "examples": [
+              "PR"
+            ],
+            "x-semantics": {
+              "principle": "証拠の名前は、読む人が、何の証拠かを取り違えないための文である"
+            }
+          },
+          "url": {
+            "title": "URL",
+            "description": "証拠の URL。無ければ書かない",
+            "type": "string",
+            "pattern": "\\S",
+            "examples": [
+              "https://github.com/o/r/pull/53"
+            ],
+            "x-semantics": {
+              "principle": "証拠の URL は、読む人が、根拠を自分で開けるようにするための物である"
+            }
+          },
+          "note": {
+            "title": "説明",
+            "description": "証拠が何を示すかの文",
+            "type": "string",
+            "pattern": "\\S",
+            "examples": [
+              "差分と試験の結果"
+            ],
+            "x-semantics": {
+              "principle": "証拠の説明は、読む人が、開く前に、何が見つかるかを知るための文である"
+            }
+          }
+        },
+        "examples": [
+          {
+            "label": "PR",
+            "url": "https://github.com/o/r/pull/53",
+            "note": "差分と試験の結果"
+          }
+        ],
+        "x-semantics": {
+          "principle": "証拠の行は、読む人が、主張の根拠に、すぐ行けるようにするための物である"
+        }
+      },
+      "examples": [
+        [
+          {
+            "label": "PR",
+            "url": "https://github.com/o/r/pull/53",
+            "note": "差分と試験の結果"
+          }
+        ]
+      ],
+      "x-semantics": {
+        "principle": "証拠の節は、読む人が、画面の主張を、自分の目で確かめられるようにするための物である"
+      }
+    }
+  },
+  "examples": [
+    {
+      "pr": {
+        "number": 53,
+        "title": "承認画面を作り直す",
+        "url": "https://github.com/o/r/pull/53",
+        "status": "レビュー待ち",
+        "review": "指摘なし"
+      },
+      "recommendation": {
+        "verdict": "マージしてよい",
+        "reasons": [
+          "承認の表のどの条件にも当たらない"
+        ]
+      },
+      "visible_change": {
+        "summary": "承認の画面が、毎回同じ順で出る"
+      },
+      "behavior": {
+        "rows": [
+          {
+            "scene": "承認の表に当たる PR",
+            "before": "画面が無い",
+            "after": "画面が出る",
+            "certainty": 4
+          }
+        ]
+      },
+      "structure": {
+        "summary": "画面を描く部品が 1 つに分かれた",
+        "changed": [
+          "描く部品"
+        ],
+        "unchanged": [
+          "入力の形"
+        ]
+      },
+      "risks": {
+        "items": [
+          {
+            "what": "旧い入力が通らなくなる",
+            "probability": {
+              "level": "低い"
+            },
+            "cost": "入力を直す",
+            "check": {
+              "status": "確認済み"
+            }
+          }
+        ],
+        "ok_checked": [
+          "旧い入力の読み込み"
+        ]
+      },
+      "verification": {
+        "checked": [
+          "試験が通る"
+        ],
+        "unchecked": []
+      },
+      "evidence": [
+        {
+          "label": "PR",
+          "url": "https://github.com/o/r/pull/53",
+          "note": "差分と試験の結果"
+        }
+      ]
+    }
+  ],
+  "x-semantics": {
+    "principle": "承認画面の入力は、人が PR を承認するかを決めるのに要る物を、決まった順で過不足なく渡すための物である"
+  }
+}

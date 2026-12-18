@@ -1,0 +1,101 @@
+{% import "_phrases.j2" as p %}
+{%- set S = schema.properties %}
+{%- macro rich(text) %}{% for part in text.split('`') %}{% if loop.index0 is odd and not loop.last %}<span class="mono">{{ part }}</span>{% else %}{{ part }}{% endif %}{% endfor %}{% endmacro %}
+{%- macro bars(n) %}<span class="ladder">{% for i in range(5) %}<i{% if i < n %} class="on"{% endif %}></i>{% endfor %}</span>{% endmacro %}
+{%- macro ul(items) %}<ul>{% for i in items %}<li>{{ rich(i) }}</li>{% endfor %}</ul>{% endmacro %}
+{%- macro fig(ds) %}{% for d in ds or [] %}<figure class="fig" role="img" aria-label="{{ d.alt }}">{{ d.svg | trim | safe }}<figcaption class="muted small">{{ rich(d.claim) }}</figcaption></figure>{% endfor %}{% endmacro %}
+{%- macro section(label) %}<section aria-label="{{ label }}">
+  <h2>{{ label }}</h2>
+  {{ caller() }}
+</section>{% endmacro %}
+<title>{{ p.page_title(value.pr.number) }}</title>
+<meta name="claude:search" content="{{ p.page_description(value) }}">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{--bg:{{ tokens.color.light["bg"].css }};--surface:{{ tokens.color.light["surface"].css }};--ink:{{ tokens.color.light["ink"].css }};--muted:{{ tokens.color.light["muted"].css }};--line:{{ tokens.color.light["line"].css }};--accent:{{ tokens.color.light["accent"].css }};--accent-soft:{{ tokens.color.light["accent-soft"].css }};--ok:{{ tokens.color.light["ok"].css }};--ok-soft:{{ tokens.color.light["ok-soft"].css }};--warn:{{ tokens.color.light["warn"].css }};--warn-soft:{{ tokens.color.light["warn-soft"].css }};--bad:{{ tokens.color.light["bad"].css }};--bad-soft:{{ tokens.color.light["bad-soft"].css }};--mono:{{ tokens.font.mono.css | safe }};--sans:{{ tokens.font.sans.css | safe }};color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:{{ tokens.color.dark["bg"].css }};--surface:{{ tokens.color.dark["surface"].css }};--ink:{{ tokens.color.dark["ink"].css }};--muted:{{ tokens.color.dark["muted"].css }};--line:{{ tokens.color.dark["line"].css }};--accent:{{ tokens.color.dark["accent"].css }};--accent-soft:{{ tokens.color.dark["accent-soft"].css }};--ok:{{ tokens.color.dark["ok"].css }};--ok-soft:{{ tokens.color.dark["ok-soft"].css }};--warn:{{ tokens.color.dark["warn"].css }};--warn-soft:{{ tokens.color.dark["warn-soft"].css }};--bad:{{ tokens.color.dark["bad"].css }};--bad-soft:{{ tokens.color.dark["bad-soft"].css }};color-scheme:dark}}
+:root[data-theme="dark"]{--bg:{{ tokens.color.dark["bg"].css }};--surface:{{ tokens.color.dark["surface"].css }};--ink:{{ tokens.color.dark["ink"].css }};--muted:{{ tokens.color.dark["muted"].css }};--line:{{ tokens.color.dark["line"].css }};--accent:{{ tokens.color.dark["accent"].css }};--accent-soft:{{ tokens.color.dark["accent-soft"].css }};--ok:{{ tokens.color.dark["ok"].css }};--ok-soft:{{ tokens.color.dark["ok-soft"].css }};--warn:{{ tokens.color.dark["warn"].css }};--warn-soft:{{ tokens.color.dark["warn-soft"].css }};--bad:{{ tokens.color.dark["bad"].css }};--bad-soft:{{ tokens.color.dark["bad-soft"].css }};color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 var(--sans);padding-block:20px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:860px;margin:0 auto;display:grid;gap:16px}
+h1{font-size:1.45rem;line-height:1.35;margin:0;text-wrap:balance;font-weight:700}
+h2{font-size:1rem;margin:0 0 8px;font-weight:700;letter-spacing:.02em}
+p{margin:6px 0}
+.muted{color:var(--muted)} .small{font-size:.84rem}
+a{color:var(--accent)}
+code,.mono{font-family:var(--mono);font-size:.84em;overflow-wrap:anywhere}
+section,header.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:.84rem;color:var(--muted)}
+.reco{margin-top:14px;padding:12px 14px;background:var(--accent-soft);border-radius:8px;border-left:4px solid var(--accent)}
+.reco b{font-size:1.02rem}
+.reco ul{margin:6px 0 0;padding-left:1.2em}
+.pill{display:inline-block;font-size:.76rem;font-weight:700;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.p-ok{background:var(--ok-soft);color:var(--ok)} .p-warn{background:var(--warn-soft);color:var(--warn)} .p-bad{background:var(--bad-soft);color:var(--bad)} .p-mu{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+.tw{overflow-x:auto;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:.86rem;min-width:560px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{font-size:.76rem;color:var(--muted);font-weight:500;letter-spacing:.04em;white-space:nowrap}
+.fig{margin:8px 0 0;overflow-x:auto}.fig svg{display:block;width:100%;min-width:600px;height:auto}
+svg text{font-family:var(--sans);font-size:12.5px;fill:var(--ink)} svg .m{fill:var(--muted);font-size:11.5px}
+.bx{fill:var(--surface);stroke:var(--muted);stroke-width:1.2}
+.bb{fill:var(--bad-soft);stroke:var(--bad);stroke-width:1.5}
+.bg{fill:var(--ok-soft);stroke:var(--ok);stroke-width:1.5}
+.ar{stroke:var(--muted);stroke-width:1.4;fill:none}
+.ladder{display:inline-flex;gap:3px;vertical-align:middle;margin-right:6px}
+.ladder i{width:9px;height:9px;border-radius:2px;background:var(--line);display:block}
+.ladder i.on{background:var(--accent)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:620px){.two{grid-template-columns:1fr}}
+.box{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.box h3{margin:0 0 4px;font-size:.84rem}
+.box ul{margin:4px 0 0;padding-left:1.15em}
+footer{color:var(--muted);font-size:.8rem}
+</style>
+<main>
+
+<header class="card">
+  <h1>PR #{{ value.pr.number }} {{ rich(value.pr.title) }}</h1>{% if value.pr.note %}
+  <p class="muted small">{{ rich(value.pr.note) }}</p>{% endif %}
+  <div class="meta"><span>{{ S.pr.properties.status.title }}：{{ rich(value.pr.status) }}</span>{% if value.pr.files is defined %}<span>{{ value.pr.files }} {{ p.files_unit() }}　<span class="mono">+{{ value.pr.added or 0 }} −{{ value.pr.removed or 0 }}</span></span>{% endif %}<span>{{ S.pr.properties.review.title }}：<span class="pill {{ ['p-ok', 'p-warn', 'p-mu'][S.pr.properties.review.enum.index(value.pr.review)] }}">{{ value.pr.review }}</span></span><a href="{{ value.pr.url }}">{{ p.open_pr() }}</a></div>
+  <div class="reco">
+    <b>{{ p.recommend_label() }}{{ rich(value.recommendation.verdict) }}</b>
+    {{ ul(value.recommendation.reasons) }}
+  </div>
+</header>
+
+{% call section(S.visible_change.title) %}<p>{{ rich(value.visible_change.summary) }}</p>
+  {{ fig(value.visible_change.diagrams) }}{% endcall %}
+
+{% call section(S.behavior.title) %}<p class="muted small">{{ p.certainty_legend() }}<span class="ladder" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>{{ p.certainty_steps() }}</p>
+  <div class="tw"><table>
+    {%- set R = S.behavior.properties.rows['items'].properties %}
+    <thead><tr><th>{{ R.scene.title }}</th><th>{{ R.before.title }}</th><th>{{ R.after.title }}</th><th>{{ R.certainty.title }}</th></tr></thead>
+    <tbody>{% for r in value.behavior.rows %}<tr><td>{{ rich(r.scene) }}</td><td>{{ rich(r.before) }}</td><td>{{ rich(r.after) }}</td><td>{{ bars(r.certainty) }}{{ r.certainty }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {{ fig(value.behavior.diagrams) }}{% endcall %}
+
+{% call section(S.structure.title) %}<p>{{ rich(value.structure.summary) }}</p>
+  {{ fig(value.structure.diagrams) }}
+  <div class="two">
+    <div class="box"><h3>{{ S.structure.properties.changed.title }}</h3>{{ ul(value.structure.changed) }}</div>
+    <div class="box"><h3>{{ S.structure.properties.unchanged.title }}</h3>{{ ul(value.structure.unchanged) }}</div>
+  </div>{% endcall %}
+
+{% call section(S.risks.title) %}{{ fig(value.risks.diagrams) }}
+  {% if value.risks['items'] %}{% set K = S.risks.properties['items']['items'].properties %}<div class="tw"><table>
+    <thead><tr><th>{{ K.what.title }}</th><th>{{ K.probability.title }}</th><th>{{ K.cost.title }}</th><th>{{ K.check.title }}</th></tr></thead>
+    <tbody>{% for r in value.risks['items'] %}<tr><td>{{ rich(r.what) }}</td><td><span class="pill {{ ['p-mu', 'p-warn', 'p-bad'][K.probability.properties.level.enum.index(r.probability.level)] }}">{{ r.probability.level }}</span>{% if r.probability.note %} {{ rich(r.probability.note) }}{% endif %}</td><td>{{ rich(r.cost) }}</td><td><span class="pill {{ ['p-ok', 'p-warn', 'p-bad'][K.check.properties.status.enum.index(r.check.status)] }}">{{ r.check.text or r.check.status }}</span></td></tr>{% endfor %}</tbody>
+  </table></div>{% else %}<p class="muted">{{ p.no_risks() }}</p>{% endif %}
+  {% if value.risks.ok_checked %}<p class="muted small" style="margin-top:10px"><b>{{ p.ok_checked_label() }}</b>{% for i in value.risks.ok_checked %}{% if not loop.first %}／{% endif %}{{ rich(i) }}{% endfor %}</p>{% endif %}{% endcall %}
+
+{% call section(S.verification.title) %}{{ fig(value.verification.diagrams) }}
+  <div class="two">
+    <div class="box"><h3><span class="pill p-ok">{{ S.verification.properties.checked.title }}</span></h3>{{ ul(value.verification.checked) }}</div>
+    <div class="box"><h3><span class="pill p-warn">{{ S.verification.properties.unchecked.title }}</span></h3>{% if value.verification.unchecked %}{{ ul(value.verification.unchecked) }}{% else %}<p class="muted small">{{ p.nothing() }}</p>{% endif %}</div>
+  </div>{% endcall %}
+
+{% call section(S.evidence.title) %}<ul style="margin:0;padding-left:1.2em">{% for e in value.evidence %}<li>{% if e.url %}<a href="{{ e.url }}">{{ rich(e.label) }}</a>{% else %}{{ rich(e.label) }}{% endif %}：{{ rich(e.note) }}</li>{% endfor %}</ul>{% endcall %}
+
+<footer>{{ p.footer() }}</footer>
+</main>

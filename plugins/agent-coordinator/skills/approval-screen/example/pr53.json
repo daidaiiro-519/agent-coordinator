@@ -1,149 +1,157 @@
 {
- "pr": {
-  "number": 53,
-  "title": "compact の直後に、規則が付け直されない不具合を直す（0.31.0）",
-  "url": "https://github.com/daidaiiro-519/agent-coordinator/pull/53",
-  "status": "マージ済み（12-13 12:27）",
-  "files": 7,
-  "added": 104,
-  "removed": 18,
-  "review": "指摘なし",
-  "note": "この PR は、人の承認が要らない PR でした。承認画面の中身を決めるための、実物の見本として使っています。本来は、受信箱には出ません。"
- },
- "recommendation": {
-  "verdict": "マージしてよい（見本なので、すでにマージ済み）",
-  "reasons": [
-   "承認の表には当たらない：要求の層に触れない、取り消せない操作なし、利用者にしかできない操作なし。",
-   "実機で、2 つの経路、compact 3 回まで確かめた。確かめていない物は、下に 3 つある。"
-  ]
- },
- "visible_change": {
-  "summary": "compact（会話の要約）の後も、コーディネーターが規則に従い続ける。",
-  "diagram": {
-   "claim": "原因：compact の時点では、会話の記録に、新しい境目の行が、まだ書かれていない。",
-   "svg": "<svg viewBox=\"0 0 700 214\" role=\"img\" aria-label=\"変更前は compact の後に規則が消える。変更後は compact の後に規則が付け直される\">\n      <defs><marker id=\"a\" viewBox=\"0 0 8 8\" refX=\"8\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" markerUnits=\"userSpaceOnUse\" orient=\"auto\"><path d=\"M0 0L8 4L0 8z\" fill=\"var(--muted)\"/></marker></defs>\n      <text class=\"m\" x=\"0\" y=\"14\">変更前</text>\n      <rect class=\"bx\" x=\"0\" y=\"22\" width=\"126\" height=\"48\" rx=\"6\"/><text x=\"63\" y=\"44\" text-anchor=\"middle\">起動</text><text class=\"m\" x=\"63\" y=\"60\" text-anchor=\"middle\">規則を入れる</text>\n      <rect class=\"bx\" x=\"170\" y=\"22\" width=\"126\" height=\"48\" rx=\"6\"/><text x=\"233\" y=\"44\" text-anchor=\"middle\">会話が長くなる</text><text class=\"m\" x=\"233\" y=\"60\" text-anchor=\"middle\">compact が走る</text>\n      <rect class=\"bx\" x=\"340\" y=\"22\" width=\"150\" height=\"48\" rx=\"6\"/><text x=\"415\" y=\"44\" text-anchor=\"middle\">hook が走る</text><text class=\"m\" x=\"415\" y=\"60\" text-anchor=\"middle\">「まだ残っている」と見る</text>\n      <rect class=\"bb\" x=\"534\" y=\"22\" width=\"166\" height=\"48\" rx=\"6\"/><text x=\"617\" y=\"44\" text-anchor=\"middle\">規則が消えたまま</text><text class=\"m\" x=\"617\" y=\"60\" text-anchor=\"middle\">記録の節だけ入る</text>\n      <path class=\"ar\" d=\"M126 46 L168 46\" marker-end=\"url(#a)\"/><path class=\"ar\" d=\"M296 46 L338 46\" marker-end=\"url(#a)\"/><path class=\"ar\" d=\"M490 46 L532 46\" marker-end=\"url(#a)\"/>\n      <text class=\"m\" x=\"0\" y=\"118\">変更後</text>\n      <rect class=\"bx\" x=\"0\" y=\"126\" width=\"126\" height=\"48\" rx=\"6\"/><text x=\"63\" y=\"148\" text-anchor=\"middle\">起動</text><text class=\"m\" x=\"63\" y=\"164\" text-anchor=\"middle\">規則を入れる</text>\n      <rect class=\"bx\" x=\"170\" y=\"126\" width=\"126\" height=\"48\" rx=\"6\"/><text x=\"233\" y=\"148\" text-anchor=\"middle\">会話が長くなる</text><text class=\"m\" x=\"233\" y=\"164\" text-anchor=\"middle\">compact が走る</text>\n      <rect class=\"bx\" x=\"340\" y=\"126\" width=\"150\" height=\"48\" rx=\"6\"/><text x=\"415\" y=\"148\" text-anchor=\"middle\">hook が走る</text><text class=\"m\" x=\"415\" y=\"164\" text-anchor=\"middle\">compact の回数で判断</text>\n      <rect class=\"bg\" x=\"534\" y=\"126\" width=\"166\" height=\"48\" rx=\"6\"/><text x=\"617\" y=\"148\" text-anchor=\"middle\">規則が残る</text><text class=\"m\" x=\"617\" y=\"164\" text-anchor=\"middle\">規則と記録の節が入る</text>\n      <path class=\"ar\" d=\"M126 150 L168 150\" marker-end=\"url(#a)\"/><path class=\"ar\" d=\"M296 150 L338 150\" marker-end=\"url(#a)\"/><path class=\"ar\" d=\"M490 150 L532 150\" marker-end=\"url(#a)\"/>\n      <text class=\"m\" x=\"0\" y=\"204\">2 回目以降の compact でも同じ（最初の直しは 2 回目で外れていた。この PR で直した）</text>\n    </svg>",
-   "alt": "変更前は compact の後に規則が消える。変更後は compact の後に規則が付け直される"
-  }
- },
- "behavior": {
-  "rows": [
-   {
-    "scene": "コーディネーターの 1 回目の compact",
-    "before": "規則が入らない（記録の節だけ）",
-    "after": "規則と記録の節が入る",
-    "certainty": 5
-   },
-   {
-    "scene": "2 回目、3 回目の compact",
-    "before": "2 回目で、規則が入らない（位置のずれ）",
-    "after": "毎回入る（3 回で、hook も 3 回）",
-    "certainty": 5
-   },
-   {
-    "scene": "compact の後に、最後の節まで残るか",
-    "before": "残らない",
-    "after": "「スレッドからの上げ」の本文が、原文と一致",
-    "certainty": 5
-   },
-   {
-    "scene": "Skill を呼び出す経路",
-    "before": "1 回目だけ入る",
-    "after": "2 回、入る",
-    "certainty": 5
-   },
-   {
-    "scene": "再開（resume）",
-    "before": "規則は入らない（新しい境目が無い）",
-    "after": "同じ（変わらない）",
-    "certainty": 4
-   }
-  ],
-  "diagram": {
-   "claim": "compact を 3 回続けると、毎回規則が入り、数えた回数が 1、2、3 と増える。",
-   "svg": "<svg viewBox=\"0 0 700 118\" role=\"img\" aria-label=\"compact を 3 回続けると、毎回規則が入り、数えた回数が 1、2、3 と増える\">\n      <defs><marker id=\"c\" viewBox=\"0 0 8 8\" refX=\"8\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" markerUnits=\"userSpaceOnUse\" orient=\"auto\"><path d=\"M0 0L8 4L0 8z\" fill=\"var(--muted)\"/></marker></defs>\n      <text class=\"m\" x=\"0\" y=\"14\">compact を 3 回続けた実機（数えた回数が増える）</text>\n      <rect class=\"bg\" x=\"0\" y=\"26\" width=\"200\" height=\"60\" rx=\"6\"/><text x=\"100\" y=\"48\" text-anchor=\"middle\">1 回目の compact</text><text class=\"m\" x=\"100\" y=\"66\" text-anchor=\"middle\">境目 0 ・ 回数 0 → 入れる</text><text class=\"m\" x=\"100\" y=\"80\" text-anchor=\"middle\">回数が 1 になる</text>\n      <rect class=\"bg\" x=\"250\" y=\"26\" width=\"200\" height=\"60\" rx=\"6\"/><text x=\"350\" y=\"48\" text-anchor=\"middle\">2 回目の compact</text><text class=\"m\" x=\"350\" y=\"66\" text-anchor=\"middle\">境目 1 ・ 回数 1 → 入れる</text><text class=\"m\" x=\"350\" y=\"80\" text-anchor=\"middle\">回数が 2 になる</text>\n      <rect class=\"bg\" x=\"500\" y=\"26\" width=\"200\" height=\"60\" rx=\"6\"/><text x=\"600\" y=\"48\" text-anchor=\"middle\">3 回目の compact</text><text class=\"m\" x=\"600\" y=\"66\" text-anchor=\"middle\">境目 2 ・ 回数 2 → 入れる</text><text class=\"m\" x=\"600\" y=\"80\" text-anchor=\"middle\">回数が 3 になる</text>\n      <path class=\"ar\" d=\"M200 56 L248 56\" marker-end=\"url(#c)\"/><path class=\"ar\" d=\"M450 56 L498 56\" marker-end=\"url(#c)\"/>\n      <text class=\"m\" x=\"0\" y=\"110\">会話の状態の <tspan font-family=\"var(--mono)\">_compacts</tspan> は、3 回の後で 3 だった（実機）。</text>\n    </svg>",
-   "alt": "compact を 3 回続けると、毎回規則が入り、数えた回数が 1、2、3 と増える"
-  }
- },
- "structure": {
-  "summary": "hook が「規則を付け直すか」を決める材料を、境目の「位置」から、「回数」に変えた。",
-  "diagram": {
-   "claim": "位置で比べると 2 回目でずれ、回数で比べるとずれない。",
-   "svg": "<svg viewBox=\"0 0 700 214\" role=\"img\" aria-label=\"変更前は境目の位置を記録して比べ、2 回目でずれる。変更後は見た回数を記録して比べ、2 回目でも入れる\">\n      <defs><marker id=\"b\" viewBox=\"0 0 8 8\" refX=\"8\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" markerUnits=\"userSpaceOnUse\" orient=\"auto\"><path d=\"M0 0L8 4L0 8z\" fill=\"var(--muted)\"/></marker></defs>\n      <text class=\"m\" x=\"0\" y=\"14\">変更前：位置で比べる</text>\n      <rect class=\"bx\" x=\"0\" y=\"22\" width=\"150\" height=\"52\" rx=\"6\"/><text x=\"75\" y=\"44\" text-anchor=\"middle\">1 回目の compact</text><text class=\"m\" x=\"75\" y=\"62\" text-anchor=\"middle\">規則を入れる</text>\n      <rect class=\"bx\" x=\"183\" y=\"22\" width=\"150\" height=\"52\" rx=\"6\"/><text x=\"258\" y=\"44\" text-anchor=\"middle\">state に記録</text><text class=\"m\" x=\"258\" y=\"62\" text-anchor=\"middle\">境目の位置 62</text>\n      <rect class=\"bx\" x=\"366\" y=\"22\" width=\"150\" height=\"52\" rx=\"6\"/><text x=\"441\" y=\"44\" text-anchor=\"middle\">2 回目の compact</text><text class=\"m\" x=\"441\" y=\"62\" text-anchor=\"middle\">実際の位置は 63</text>\n      <rect class=\"bb\" x=\"549\" y=\"22\" width=\"151\" height=\"52\" rx=\"6\"/><text x=\"624\" y=\"44\" text-anchor=\"middle\">62 と 63 が違う</text><text class=\"m\" x=\"624\" y=\"62\" text-anchor=\"middle\">判断がずれる</text>\n      <path class=\"ar\" d=\"M150 48 L181 48\" marker-end=\"url(#b)\"/><path class=\"ar\" d=\"M333 48 L364 48\" marker-end=\"url(#b)\"/><path class=\"ar\" d=\"M516 48 L547 48\" marker-end=\"url(#b)\"/>\n      <text class=\"m\" x=\"0\" y=\"116\">変更後：回数で比べる</text>\n      <rect class=\"bx\" x=\"0\" y=\"124\" width=\"150\" height=\"52\" rx=\"6\"/><text x=\"75\" y=\"146\" text-anchor=\"middle\">1 回目の compact</text><text class=\"m\" x=\"75\" y=\"164\" text-anchor=\"middle\">規則を入れる</text>\n      <rect class=\"bx\" x=\"183\" y=\"124\" width=\"150\" height=\"52\" rx=\"6\"/><text x=\"258\" y=\"146\" text-anchor=\"middle\">state に記録</text><text class=\"m\" x=\"258\" y=\"164\" text-anchor=\"middle\">見た回数 1</text>\n      <rect class=\"bx\" x=\"366\" y=\"124\" width=\"150\" height=\"52\" rx=\"6\"/><text x=\"441\" y=\"146\" text-anchor=\"middle\">2 回目の compact</text><text class=\"m\" x=\"441\" y=\"164\" text-anchor=\"middle\">記録の境目は 1 つ</text>\n      <rect class=\"bg\" x=\"549\" y=\"124\" width=\"151\" height=\"52\" rx=\"6\"/><text x=\"624\" y=\"146\" text-anchor=\"middle\">1 は 1 以下</text><text class=\"m\" x=\"624\" y=\"164\" text-anchor=\"middle\">新しい境目と見て入れる</text>\n      <path class=\"ar\" d=\"M150 150 L181 150\" marker-end=\"url(#b)\"/><path class=\"ar\" d=\"M333 150 L364 150\" marker-end=\"url(#b)\"/><path class=\"ar\" d=\"M516 150 L547 150\" marker-end=\"url(#b)\"/>\n      <text class=\"m\" x=\"0\" y=\"204\">実機で、記録した位置は 62、実際の境目は 63 と、1 つずれた。回数なら、ずれない。</text>\n    </svg>",
-   "alt": "変更前は境目の位置を記録して比べ、2 回目でずれる。変更後は見た回数を記録して比べ、2 回目でも入れる"
+  "pr": {
+    "number": 53,
+    "title": "compact の直後に、規則が付け直されない不具合を直す（0.31.0）",
+    "url": "https://github.com/daidaiiro-519/agent-coordinator/pull/53",
+    "status": "マージ済み（12-13 12:27）",
+    "files": 7,
+    "added": 104,
+    "removed": 18,
+    "review": "指摘なし",
+    "note": "この PR は、人の承認が要らない PR でした。承認画面の中身を決めるための、実物の見本として使っています。本来は、受信箱には出ません。"
   },
-  "changed": [
-   "`inject_rules.py` に、数える処理（`count_boundaries`）と、会話の状態の `_compacts` を足した",
-   "`refresh_text` に `compact` の引数を足した",
-   "境目の「位置」で比べるのをやめ、「回数」で比べる",
-   "試験 155 件（足した 6 件）"
-  ],
-  "unchanged": [
-   "規則の本文（Skill）は、見出しの版の数字だけ（8,991 バイト、上限 9,000）",
-   "記録（`events.db`）の形",
-   "承認の条件"
-  ]
- },
- "risks": {
-  "diagram": {
-   "claim": "モデルが Skill を呼ぶ経路でだけ、規則が 2 回入る。普通の経路は 1 回。",
-   "svg": "<svg viewBox=\"0 0 700 150\" role=\"img\" aria-label=\"モデルが Skill を呼んだときは、Claude Code の付け直しと hook の差し込みの両方が走り、規則が 2 回入る。普通の経路は hook だけで 1 回\">\n      <defs><marker id=\"d\" viewBox=\"0 0 8 8\" refX=\"8\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" markerUnits=\"userSpaceOnUse\" orient=\"auto\"><path d=\"M0 0L8 4L0 8z\" fill=\"var(--muted)\"/></marker></defs>\n      <text class=\"m\" x=\"0\" y=\"14\">二重になる場合</text>\n      <rect class=\"bx\" x=\"0\" y=\"24\" width=\"230\" height=\"44\" rx=\"6\"/><text x=\"115\" y=\"44\" text-anchor=\"middle\">Claude Code の付け直し</text><text class=\"m\" x=\"115\" y=\"60\" text-anchor=\"middle\">モデルが Skill を呼んだとき</text>\n      <rect class=\"bx\" x=\"0\" y=\"82\" width=\"230\" height=\"44\" rx=\"6\"/><text x=\"115\" y=\"102\" text-anchor=\"middle\">hook の差し込み</text><text class=\"m\" x=\"115\" y=\"118\" text-anchor=\"middle\">いつも走る</text>\n      <rect class=\"bb\" x=\"400\" y=\"46\" width=\"300\" height=\"56\" rx=\"6\"/><text x=\"550\" y=\"68\" text-anchor=\"middle\">規則が 2 回入る</text><text class=\"m\" x=\"550\" y=\"86\" text-anchor=\"middle\">約 3,100 トークンの無駄（compact の後に 1 回）</text>\n      <path class=\"ar\" d=\"M230 46 L398 66\" marker-end=\"url(#d)\"/><path class=\"ar\" d=\"M230 104 L398 84\" marker-end=\"url(#d)\"/>\n      <text class=\"m\" x=\"0\" y=\"144\">コーディネーターの普通の経路は、モデルが Skill を呼ばないので、hook だけ（1 回）。</text>\n    </svg>",
-   "alt": "モデルが Skill を呼んだときは、Claude Code の付け直しと hook の差し込みの両方が走り、規則が 2 回入る。普通の経路は hook だけで 1 回"
+  "recommendation": {
+    "verdict": "マージしてよい（見本なので、すでにマージ済み）",
+    "reasons": [
+      "承認の表には当たらない：要求の層に触れない、取り消せない操作なし、利用者にしかできない操作なし。",
+      "実機で、2 つの経路、compact 3 回まで確かめた。確かめていない物は、下に 3 つある。"
+    ]
   },
-  "items": [
-   {
-    "what": "hook を付けたまま、モデルが同じプロセスで Skill を自分で呼ぶと、規則が 2 回入る",
-    "probability": {
-     "level": "低い",
-     "note": "コーディネーターの普通の経路では起きない"
+  "visible_change": {
+    "summary": "compact（会話の要約）の後も、コーディネーターが規則に従い続ける。",
+    "diagrams": [
+      {
+        "claim": "原因：compact の時点では、会話の記録に、新しい境目の行が、まだ書かれていない。",
+        "svg": "<svg viewBox=\"0 0 700 214\" role=\"img\" aria-label=\"変更前は compact の後に規則が消える。変更後は compact の後に規則が付け直される\">\n      <defs><marker id=\"a\" viewBox=\"0 0 8 8\" refX=\"8\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" markerUnits=\"userSpaceOnUse\" orient=\"auto\"><path d=\"M0 0L8 4L0 8z\" fill=\"var(--muted)\"/></marker></defs>\n      <text class=\"m\" x=\"0\" y=\"14\">変更前</text>\n      <rect class=\"bx\" x=\"0\" y=\"22\" width=\"126\" height=\"48\" rx=\"6\"/><text x=\"63\" y=\"44\" text-anchor=\"middle\">起動</text><text class=\"m\" x=\"63\" y=\"60\" text-anchor=\"middle\">規則を入れる</text>\n      <rect class=\"bx\" x=\"170\" y=\"22\" width=\"126\" height=\"48\" rx=\"6\"/><text x=\"233\" y=\"44\" text-anchor=\"middle\">会話が長くなる</text><text class=\"m\" x=\"233\" y=\"60\" text-anchor=\"middle\">compact が走る</text>\n      <rect class=\"bx\" x=\"340\" y=\"22\" width=\"150\" height=\"48\" rx=\"6\"/><text x=\"415\" y=\"44\" text-anchor=\"middle\">hook が走る</text><text class=\"m\" x=\"415\" y=\"60\" text-anchor=\"middle\">「まだ残っている」と見る</text>\n      <rect class=\"bb\" x=\"534\" y=\"22\" width=\"166\" height=\"48\" rx=\"6\"/><text x=\"617\" y=\"44\" text-anchor=\"middle\">規則が消えたまま</text><text class=\"m\" x=\"617\" y=\"60\" text-anchor=\"middle\">記録の節だけ入る</text>\n      <path class=\"ar\" d=\"M126 46 L168 46\" marker-end=\"url(#a)\"/><path class=\"ar\" d=\"M296 46 L338 46\" marker-end=\"url(#a)\"/><path class=\"ar\" d=\"M490 46 L532 46\" marker-end=\"url(#a)\"/>\n      <text class=\"m\" x=\"0\" y=\"118\">変更後</text>\n      <rect class=\"bx\" x=\"0\" y=\"126\" width=\"126\" height=\"48\" rx=\"6\"/><text x=\"63\" y=\"148\" text-anchor=\"middle\">起動</text><text class=\"m\" x=\"63\" y=\"164\" text-anchor=\"middle\">規則を入れる</text>\n      <rect class=\"bx\" x=\"170\" y=\"126\" width=\"126\" height=\"48\" rx=\"6\"/><text x=\"233\" y=\"148\" text-anchor=\"middle\">会話が長くなる</text><text class=\"m\" x=\"233\" y=\"164\" text-anchor=\"middle\">compact が走る</text>\n      <rect class=\"bx\" x=\"340\" y=\"126\" width=\"150\" height=\"48\" rx=\"6\"/><text x=\"415\" y=\"148\" text-anchor=\"middle\">hook が走る</text><text class=\"m\" x=\"415\" y=\"164\" text-anchor=\"middle\">compact の回数で判断</text>\n      <rect class=\"bg\" x=\"534\" y=\"126\" width=\"166\" height=\"48\" rx=\"6\"/><text x=\"617\" y=\"148\" text-anchor=\"middle\">規則が残る</text><text class=\"m\" x=\"617\" y=\"164\" text-anchor=\"middle\">規則と記録の節が入る</text>\n      <path class=\"ar\" d=\"M126 150 L168 150\" marker-end=\"url(#a)\"/><path class=\"ar\" d=\"M296 150 L338 150\" marker-end=\"url(#a)\"/><path class=\"ar\" d=\"M490 150 L532 150\" marker-end=\"url(#a)\"/>\n      <text class=\"m\" x=\"0\" y=\"204\">2 回目以降の compact でも同じ（最初の直しは 2 回目で外れていた。この PR で直した）</text>\n    </svg>",
+        "alt": "変更前は compact の後に規則が消える。変更後は compact の後に規則が付け直される"
+      }
+    ]
+  },
+  "behavior": {
+    "rows": [
+      {
+        "scene": "コーディネーターの 1 回目の compact",
+        "before": "規則が入らない（記録の節だけ）",
+        "after": "規則と記録の節が入る",
+        "certainty": 5
+      },
+      {
+        "scene": "2 回目、3 回目の compact",
+        "before": "2 回目で、規則が入らない（位置のずれ）",
+        "after": "毎回入る（3 回で、hook も 3 回）",
+        "certainty": 5
+      },
+      {
+        "scene": "compact の後に、最後の節まで残るか",
+        "before": "残らない",
+        "after": "「スレッドからの上げ」の本文が、原文と一致",
+        "certainty": 5
+      },
+      {
+        "scene": "Skill を呼び出す経路",
+        "before": "1 回目だけ入る",
+        "after": "2 回、入る",
+        "certainty": 5
+      },
+      {
+        "scene": "再開（resume）",
+        "before": "規則は入らない（新しい境目が無い）",
+        "after": "同じ（変わらない）",
+        "certainty": 4
+      }
+    ],
+    "diagrams": [
+      {
+        "claim": "compact を 3 回続けると、毎回規則が入り、数えた回数が 1、2、3 と増える。",
+        "svg": "<svg viewBox=\"0 0 700 118\" role=\"img\" aria-label=\"compact を 3 回続けると、毎回規則が入り、数えた回数が 1、2、3 と増える\">\n      <defs><marker id=\"c\" viewBox=\"0 0 8 8\" refX=\"8\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" markerUnits=\"userSpaceOnUse\" orient=\"auto\"><path d=\"M0 0L8 4L0 8z\" fill=\"var(--muted)\"/></marker></defs>\n      <text class=\"m\" x=\"0\" y=\"14\">compact を 3 回続けた実機（数えた回数が増える）</text>\n      <rect class=\"bg\" x=\"0\" y=\"26\" width=\"200\" height=\"60\" rx=\"6\"/><text x=\"100\" y=\"48\" text-anchor=\"middle\">1 回目の compact</text><text class=\"m\" x=\"100\" y=\"66\" text-anchor=\"middle\">境目 0 ・ 回数 0 → 入れる</text><text class=\"m\" x=\"100\" y=\"80\" text-anchor=\"middle\">回数が 1 になる</text>\n      <rect class=\"bg\" x=\"250\" y=\"26\" width=\"200\" height=\"60\" rx=\"6\"/><text x=\"350\" y=\"48\" text-anchor=\"middle\">2 回目の compact</text><text class=\"m\" x=\"350\" y=\"66\" text-anchor=\"middle\">境目 1 ・ 回数 1 → 入れる</text><text class=\"m\" x=\"350\" y=\"80\" text-anchor=\"middle\">回数が 2 になる</text>\n      <rect class=\"bg\" x=\"500\" y=\"26\" width=\"200\" height=\"60\" rx=\"6\"/><text x=\"600\" y=\"48\" text-anchor=\"middle\">3 回目の compact</text><text class=\"m\" x=\"600\" y=\"66\" text-anchor=\"middle\">境目 2 ・ 回数 2 → 入れる</text><text class=\"m\" x=\"600\" y=\"80\" text-anchor=\"middle\">回数が 3 になる</text>\n      <path class=\"ar\" d=\"M200 56 L248 56\" marker-end=\"url(#c)\"/><path class=\"ar\" d=\"M450 56 L498 56\" marker-end=\"url(#c)\"/>\n      <text class=\"m\" x=\"0\" y=\"110\">会話の状態の <tspan font-family=\"var(--mono)\">_compacts</tspan> は、3 回の後で 3 だった（実機）。</text>\n    </svg>",
+        "alt": "compact を 3 回続けると、毎回規則が入り、数えた回数が 1、2、3 と増える"
+      }
+    ]
+  },
+  "structure": {
+    "summary": "hook が「規則を付け直すか」を決める材料を、境目の「位置」から、「回数」に変えた。",
+    "changed": [
+      "`inject_rules.py` に、数える処理（`count_boundaries`）と、会話の状態の `_compacts` を足した",
+      "`refresh_text` に `compact` の引数を足した",
+      "境目の「位置」で比べるのをやめ、「回数」で比べる",
+      "試験 155 件（足した 6 件）"
+    ],
+    "unchanged": [
+      "規則の本文（Skill）は、見出しの版の数字だけ（8,991 バイト、上限 9,000）",
+      "記録（`events.db`）の形",
+      "承認の条件"
+    ],
+    "diagrams": [
+      {
+        "claim": "位置で比べると 2 回目でずれ、回数で比べるとずれない。",
+        "svg": "<svg viewBox=\"0 0 700 214\" role=\"img\" aria-label=\"変更前は境目の位置を記録して比べ、2 回目でずれる。変更後は見た回数を記録して比べ、2 回目でも入れる\">\n      <defs><marker id=\"b\" viewBox=\"0 0 8 8\" refX=\"8\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" markerUnits=\"userSpaceOnUse\" orient=\"auto\"><path d=\"M0 0L8 4L0 8z\" fill=\"var(--muted)\"/></marker></defs>\n      <text class=\"m\" x=\"0\" y=\"14\">変更前：位置で比べる</text>\n      <rect class=\"bx\" x=\"0\" y=\"22\" width=\"150\" height=\"52\" rx=\"6\"/><text x=\"75\" y=\"44\" text-anchor=\"middle\">1 回目の compact</text><text class=\"m\" x=\"75\" y=\"62\" text-anchor=\"middle\">規則を入れる</text>\n      <rect class=\"bx\" x=\"183\" y=\"22\" width=\"150\" height=\"52\" rx=\"6\"/><text x=\"258\" y=\"44\" text-anchor=\"middle\">state に記録</text><text class=\"m\" x=\"258\" y=\"62\" text-anchor=\"middle\">境目の位置 62</text>\n      <rect class=\"bx\" x=\"366\" y=\"22\" width=\"150\" height=\"52\" rx=\"6\"/><text x=\"441\" y=\"44\" text-anchor=\"middle\">2 回目の compact</text><text class=\"m\" x=\"441\" y=\"62\" text-anchor=\"middle\">実際の位置は 63</text>\n      <rect class=\"bb\" x=\"549\" y=\"22\" width=\"151\" height=\"52\" rx=\"6\"/><text x=\"624\" y=\"44\" text-anchor=\"middle\">62 と 63 が違う</text><text class=\"m\" x=\"624\" y=\"62\" text-anchor=\"middle\">判断がずれる</text>\n      <path class=\"ar\" d=\"M150 48 L181 48\" marker-end=\"url(#b)\"/><path class=\"ar\" d=\"M333 48 L364 48\" marker-end=\"url(#b)\"/><path class=\"ar\" d=\"M516 48 L547 48\" marker-end=\"url(#b)\"/>\n      <text class=\"m\" x=\"0\" y=\"116\">変更後：回数で比べる</text>\n      <rect class=\"bx\" x=\"0\" y=\"124\" width=\"150\" height=\"52\" rx=\"6\"/><text x=\"75\" y=\"146\" text-anchor=\"middle\">1 回目の compact</text><text class=\"m\" x=\"75\" y=\"164\" text-anchor=\"middle\">規則を入れる</text>\n      <rect class=\"bx\" x=\"183\" y=\"124\" width=\"150\" height=\"52\" rx=\"6\"/><text x=\"258\" y=\"146\" text-anchor=\"middle\">state に記録</text><text class=\"m\" x=\"258\" y=\"164\" text-anchor=\"middle\">見た回数 1</text>\n      <rect class=\"bx\" x=\"366\" y=\"124\" width=\"150\" height=\"52\" rx=\"6\"/><text x=\"441\" y=\"146\" text-anchor=\"middle\">2 回目の compact</text><text class=\"m\" x=\"441\" y=\"164\" text-anchor=\"middle\">記録の境目は 1 つ</text>\n      <rect class=\"bg\" x=\"549\" y=\"124\" width=\"151\" height=\"52\" rx=\"6\"/><text x=\"624\" y=\"146\" text-anchor=\"middle\">1 は 1 以下</text><text class=\"m\" x=\"624\" y=\"164\" text-anchor=\"middle\">新しい境目と見て入れる</text>\n      <path class=\"ar\" d=\"M150 150 L181 150\" marker-end=\"url(#b)\"/><path class=\"ar\" d=\"M333 150 L364 150\" marker-end=\"url(#b)\"/><path class=\"ar\" d=\"M516 150 L547 150\" marker-end=\"url(#b)\"/>\n      <text class=\"m\" x=\"0\" y=\"204\">実機で、記録した位置は 62、実際の境目は 63 と、1 つずれた。回数なら、ずれない。</text>\n    </svg>",
+        "alt": "変更前は境目の位置を記録して比べ、2 回目でずれる。変更後は見た回数を記録して比べ、2 回目でも入れる"
+      }
+    ]
+  },
+  "risks": {
+    "items": [
+      {
+        "what": "hook を付けたまま、モデルが同じプロセスで Skill を自分で呼ぶと、規則が 2 回入る",
+        "probability": {
+          "level": "低い",
+          "note": "コーディネーターの普通の経路では起きない"
+        },
+        "cost": "約 3,100 トークン（compact の後に 1 回）",
+        "check": {
+          "status": "確認済み",
+          "text": "実機で再現"
+        }
+      },
+      {
+        "what": "会話の状態（`/tmp` の下）が消えると、回数が 0 に戻る",
+        "probability": {
+          "level": "低い"
+        },
+        "cost": "規則の付け直しが、1 回余計に走るだけの見込み",
+        "check": {
+          "status": "未確認"
+        }
+      }
+    ],
+    "ok_checked": [
+      "境目の位置のずれ（62 と 63。この PR で直した）",
+      "3 回続けた compact",
+      "規則の長さ（compact の後の上限 10,000 文字に収まる。#51）"
+    ],
+    "diagrams": [
+      {
+        "claim": "モデルが Skill を呼ぶ経路でだけ、規則が 2 回入る。普通の経路は 1 回。",
+        "svg": "<svg viewBox=\"0 0 700 150\" role=\"img\" aria-label=\"モデルが Skill を呼んだときは、Claude Code の付け直しと hook の差し込みの両方が走り、規則が 2 回入る。普通の経路は hook だけで 1 回\">\n      <defs><marker id=\"d\" viewBox=\"0 0 8 8\" refX=\"8\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" markerUnits=\"userSpaceOnUse\" orient=\"auto\"><path d=\"M0 0L8 4L0 8z\" fill=\"var(--muted)\"/></marker></defs>\n      <text class=\"m\" x=\"0\" y=\"14\">二重になる場合</text>\n      <rect class=\"bx\" x=\"0\" y=\"24\" width=\"230\" height=\"44\" rx=\"6\"/><text x=\"115\" y=\"44\" text-anchor=\"middle\">Claude Code の付け直し</text><text class=\"m\" x=\"115\" y=\"60\" text-anchor=\"middle\">モデルが Skill を呼んだとき</text>\n      <rect class=\"bx\" x=\"0\" y=\"82\" width=\"230\" height=\"44\" rx=\"6\"/><text x=\"115\" y=\"102\" text-anchor=\"middle\">hook の差し込み</text><text class=\"m\" x=\"115\" y=\"118\" text-anchor=\"middle\">いつも走る</text>\n      <rect class=\"bb\" x=\"400\" y=\"46\" width=\"300\" height=\"56\" rx=\"6\"/><text x=\"550\" y=\"68\" text-anchor=\"middle\">規則が 2 回入る</text><text class=\"m\" x=\"550\" y=\"86\" text-anchor=\"middle\">約 3,100 トークンの無駄（compact の後に 1 回）</text>\n      <path class=\"ar\" d=\"M230 46 L398 66\" marker-end=\"url(#d)\"/><path class=\"ar\" d=\"M230 104 L398 84\" marker-end=\"url(#d)\"/>\n      <text class=\"m\" x=\"0\" y=\"144\">コーディネーターの普通の経路は、モデルが Skill を呼ばないので、hook だけ（1 回）。</text>\n    </svg>",
+        "alt": "モデルが Skill を呼んだときは、Claude Code の付け直しと hook の差し込みの両方が走り、規則が 2 回入る。普通の経路は hook だけで 1 回"
+      }
+    ]
+  },
+  "verification": {
+    "checked": [
+      "コーディネーターの経路と、Skill を呼ぶ経路の、compact 2〜3 回（`claude -p`）",
+      "compact の後の要求の全体を保存して、規則の本文を数えた",
+      "変異：直しを外すと、新しい試験が 4 件落ちる"
+    ],
+    "unchecked": [
+      "対話（ターミナル）での自動の compact",
+      "claude.ai の Projects そのもの",
+      "状態の置き場所が消えた場合"
+    ]
+  },
+  "evidence": [
+    {
+      "label": "PR #53",
+      "url": "https://github.com/daidaiiro-519/agent-coordinator/pull/53",
+      "note": "説明文に、確かめた物と、確かめていない物がある"
     },
-    "cost": "約 3,100 トークン（compact の後に 1 回）",
-    "check": {
-     "status": "確認済み",
-     "text": "実機で再現"
-    }
-   },
-   {
-    "what": "会話の状態（`/tmp` の下）が消えると、回数が 0 に戻る",
-    "probability": {
-     "level": "低い"
+    {
+      "label": "自動レビュー",
+      "note": "指摘なし（コミットの後に付いた）"
     },
-    "cost": "規則の付け直しが、1 回余計に走るだけの見込み",
-    "check": {
-     "status": "未確認"
+    {
+      "label": "単体試験",
+      "note": "155 件が通る（マージ後の main でも確認）"
     }
-   }
-  ],
-  "ok_checked": [
-   "境目の位置のずれ（62 と 63。この PR で直した）",
-   "3 回続けた compact",
-   "規則の長さ（compact の後の上限 10,000 文字に収まる。#51）"
   ]
- },
- "verification": {
-  "checked": [
-   "コーディネーターの経路と、Skill を呼ぶ経路の、compact 2〜3 回（`claude -p`）",
-   "compact の後の要求の全体を保存して、規則の本文を数えた",
-   "変異：直しを外すと、新しい試験が 4 件落ちる"
-  ],
-  "unchecked": [
-   "対話（ターミナル）での自動の compact",
-   "claude.ai の Projects そのもの",
-   "状態の置き場所が消えた場合"
-  ]
- },
- "evidence": [
-  {
-   "label": "PR #53",
-   "url": "https://github.com/daidaiiro-519/agent-coordinator/pull/53",
-   "note": "説明文に、確かめた物と、確かめていない物がある"
-  },
-  {
-   "label": "自動レビュー",
-   "note": "指摘なし（コミットの後に付いた）"
-  },
-  {
-   "label": "単体試験",
-   "note": "155 件が通る（マージ後の main でも確認）"
-  }
- ]
 }

@@ -147,7 +147,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `plugins/agent-coordinator/skills/repo-setup/SKILL.md` | リポジトリに agent-coordinator を入れる手順。「既存のリポジトリに入れる」の手順 1〜4 を行い、変えたファイル、コミットが要るもの、タスク一覧の名前、起動し直すとコーディネーターになることを返信に書き、PR の自動レビューも入れるかを聞く |
 | `plugins/agent-coordinator/skills/review-setup/SKILL.md` | PR の自動レビューを入れる手順。ワークフローを置いて PR にし、利用者がすること（GitHub App の確認、secret を置く、PR のマージ）と知らせることを返信に書く |
 | `plugins/agent-coordinator/skills/review-setup/claude-review.yml` | 入れるワークフロー。`.github/workflows/claude-review.yml` と中身が同じ |
-| `plugins/agent-coordinator/skills/approval-screen/` | 承認画面を作る Builder。JSON（`schema.json` で検証）を、固定の節の順・色と文字（`tokens.css`）・部品で、1 枚の HTML にする（`render.py`、標準ライブラリだけ）。図は節ごとに自由（主張・SVG・代替の文が必須）。`example/pr53.json` が実例。まだ、どの手順からも呼ばれない（使い方の接続は別の PR） |
+| `plugins/agent-coordinator/skills/approval-screen/` | 承認画面を作る Builder。JSON（`schemas/output/approval-screen.schema.json` で検証）を、固定の節の順・色と文字（`assets/tokens.json`）・部品で、1 枚の HTML にする（Skill 自身の口 `scripts/cli.py` の `check` と `render`。Builder が無くても動く）。図は節ごとに自由（主張・SVG・代替の文が必須）。`example/pr53.json` が実例。まだ、どの手順からも呼ばれない（使い方の接続は別の PR） |
 | `tests/test_approval_screen.py` | 必須が欠けたら断ること、図の主張が空なら断ること、節が順に出ること、PR #53 の見本と同じ節立てになることのテスト |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。起動時に skill `coordinator-rules` と `coordinator-local` を呼ぶ（定義は `agents/coordinator/agent.json`、`coordinator.md` は描いた物） |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。起動時に skill `thread-rules` を呼ぶ（定義は `agents/thread/agent.json`、`thread.md` は描いた物） |

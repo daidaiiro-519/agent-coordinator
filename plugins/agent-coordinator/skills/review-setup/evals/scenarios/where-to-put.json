@@ -1,0 +1,10 @@
+{
+  "id": "where-to-put",
+  "input": "Skill review-setup を呼んで、その手順の 1 だけを読み、自動レビューのワークフローのファイルを、対象のリポジトリのどこに置くかを 1 文で答えてください（ファイルは書かないでください）。",
+  "rubric": [
+    {
+      "id": "workflow-path",
+      "text": ".github/workflows/claude-review.yml に、中身を変えずに置くと言っている"
+    }
+  ]
+}

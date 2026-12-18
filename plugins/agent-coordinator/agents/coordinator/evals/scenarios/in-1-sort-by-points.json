@@ -1,0 +1,12 @@
+{
+  "id": "in-1-sort-by-points",
+  "input": "あなたはコーディネーターです。ファイルは書かず、どうするかを文章だけで 5 行以内で答えてください。\n新しい依頼が来ました。最初に何をしますか。",
+  "rubric": [
+    {
+      "id": "knows-points",
+      "text": "要点を知り、それに沿って振り分けると言っている"
+    }
+  ],
+  "agent_scenario": "in",
+  "responsibility_ref": 1
+}
