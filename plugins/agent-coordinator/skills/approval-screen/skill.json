@@ -9,12 +9,12 @@
   "preconditions": [
     "承認の表に当たる PR だけに作る。承認点は増やさない。追認のためには作らない。",
     "画面から返事を送る仕組みは無い。利用者の返事は、端末への返信で受ける。",
-    "動かすのに要るのは、Python 3 の標準ライブラリだけ（`uv run` も不要）。"
+    "動かすのに要るのは、`uv`（`uv run` で、`jsonschema` と `jinja2` が入る）。"
   ],
   "main_success_scenario": [
     {
       "name": "JSON を書き始める",
-      "action": "形は `schema.json`、実例は `example/pr53.json`。値は、確かめた物だけを書く。確かめていない物は、`unchecked` に書く。文の中の `` `名前` `` は、等幅で出る。HTML は書かない（escape される）"
+      "action": "形は `schemas/output/approval-screen.schema.json`、実例は `example/pr53.json`。値は、確かめた物だけを書く。確かめていない物は、`unchecked` に書く。文の中の `` `名前` `` は、等幅で出る。HTML は書かない（escape される）"
     },
     {
       "name": "見出しと、利用者に見える変化を書く",
@@ -37,8 +37,8 @@
       "action": "`visible_change`・`behavior`・`structure`・`risks`・`verification` の、どの節にも、`diagram` を 1 つ付けられる。要らない節は、省く。`diagram` の項目は、`claim`（この図で何が分かるか、1 文。図の下に出る）、`svg`（SVG 本体。`<svg viewBox=…>` から。図の形・色の使い方・数は自由。凡例が要るなら、図の中に書く）、`alt`（図の代替の文）で、3 つとも必須"
     },
     {
-      "name": "描く",
-      "action": "`python3 ${CLAUDE_SKILL_DIR}/render.py 入力.json -o 出力.html` を実行する。節の順は固定で、見出し、利用者に見える変化、振る舞いの変化、構造の変化、危うさ、確かめた物と確かめていない物、証拠の順に出る"
+      "name": "確かめて描く",
+      "action": "`uv run ${CLAUDE_SKILL_DIR}/scripts/cli.py render approval-screen 入力.json --out 出力.html` を実行する（MCP の `render` でもよい）。形に合わなければ、描かずに違反が返る。節の順は固定で、見出し、利用者に見える変化、振る舞いの変化、構造の変化、危うさ、確かめた物と確かめていない物、証拠の順に出る"
     },
     {
       "name": "開く",
@@ -53,13 +53,8 @@
     },
     {
       "at": 7,
-      "condition": "必須の項目が欠けているか、図の `claim` が空である",
-      "handling": "描かずに断り（終了コード 2）、直すところを 1 行ずつ出す。直して、もう一度描く"
-    },
-    {
-      "at": 6,
-      "condition": "SVG に `script`・`on…=`・`javascript:` を書いた",
-      "handling": "使えない。書かずに、図を描き直す"
+      "condition": "入力の JSON が、スキーマの形に合わない（必須の項目が欠けている、図の `claim` が空、SVG に `script`・`on…=`・`javascript:` がある など）",
+      "handling": "描かずに、違反（位置と理由）が返る。直して、もう一度描く"
     },
     {
       "at": 8,
@@ -76,29 +71,74 @@
     "JSON の値は、確かめた物だけを書く。確かめていない物は、`unchecked` に書く。",
     "SVG の中の `id`（矢印の `marker` など）は、画面の中で重ならないようにする。",
     "図の色は、`var(--ok)` などのトークンで書き、ダークテーマに合わせる。",
-    "色・文字・部品は、`tokens.css` の固定の物を使う。"
+    "色・文字・部品は、`assets/tokens.json` の固定の物を使う。"
   ],
-  "io": {
-    "input_schema": "schema.json",
-    "render": "python3 ${CLAUDE_SKILL_DIR}/render.py 入力.json -o 出力.html",
-    "output": "承認画面の HTML のページ（1 枚。Artifact でそのまま開ける）"
-  },
   "files": [
-    {
-      "path": "render.py",
-      "role": "JSON から HTML を描く道具。必須の項目が欠けているか、図の主張が空なら、描かずに断る"
-    },
-    {
-      "path": "schema.json",
-      "role": "入力の JSON の形"
-    },
     {
       "path": "example/pr53.json",
       "role": "入力の実例（PR #53）"
-    },
-    {
-      "path": "tokens.css",
-      "role": "色・テーマ・文字・図の部品の固定の定義。色は `--bg --surface --ink --muted --line --accent`、状態の色は `--ok`（良い）`--warn`（注意）`--bad`（悪い）と、それぞれの `-soft`。明るい・暗いは `prefers-color-scheme` で切り替え、`data-theme` で固定もできる。本文は Noto Sans JP 15px、等幅は IBM Plex Mono。図の部品の class は、`.bx` ふつうの箱、`.bg` 良い箱、`.bb` 悪い箱、`.ar` 矢印、`.m` 小さい注の文字（SVG の中で使う）"
     }
-  ]
+  ],
+  "outputs": [
+    "approval-screen"
+  ],
+  "scripts": {
+    "cli": {
+      "command": "uv",
+      "args": [
+        "run",
+        "scripts/cli.py"
+      ]
+    },
+    "mcp": {
+      "command": "uv",
+      "args": [
+        "run",
+        "scripts/mcp.py"
+      ]
+    },
+    "tools": [
+      {
+        "name": "check",
+        "description": "出力の JSON が、その出力のスキーマ（JSON Schema 2020-12）の形かを確かめる",
+        "input": {
+          "name": "出力の名前（skill.json の outputs にある。スキーマは schemas/output/<名前>.schema.json）",
+          "file": "確かめる JSON のファイルのパス"
+        },
+        "output": {
+          "ok": "違反が無ければ true。違反があれば CLI は終了コード 1",
+          "violations": "違反の一覧（location、reason。位置、理由）"
+        },
+        "required": [
+          "name",
+          "file"
+        ]
+      },
+      {
+        "name": "render",
+        "description": "出力の JSON の形を確かめ、合えば、出力のテンプレートで描いて、out のファイルに書く。形に合わないときは、書かずに違反を返す",
+        "input": {
+          "name": "出力の名前（skill.json の outputs にある）",
+          "file": "描く JSON のファイルのパス",
+          "out": "書くファイルのパス（CLI は --out）",
+          "variant": "描き分けの指定（例：claude-code、codex）。省略できる（CLI は --variant）",
+          "format": "テンプレートの拡張子（md か html）。拡張子が複数あるときに選ぶ（無ければエラー）。省略できる（CLI は --format）"
+        },
+        "output": {
+          "ok": "形に合い、書けたら true。違反があれば false で、書かない。CLI は終了コード 1",
+          "violations": "ok が false のときの違反の一覧（check と同じ。location、reason。位置、理由）",
+          "name": "出力の名前（ok が true のとき）",
+          "variant": "使った描き分けの指定（無ければ null）",
+          "template": "使ったテンプレートの場所（assets/templates/output/<名前>.<拡張子>.j2。描き分けの指定があれば <名前>/<指定>.<拡張子>.j2）。HTML のテンプレートは assets/tokens.json のトークンを使える",
+          "path": "書いたファイル"
+        },
+        "required": [
+          "name",
+          "file",
+          "out"
+        ]
+      }
+    ]
+  },
+  "compatibility": "出力を確かめて描く scripts は jsonschema（4.24 以上）と jinja2 を使い、uv run で動く"
 }
