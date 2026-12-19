@@ -194,18 +194,6 @@ class CostReport(unittest.TestCase):
     def stop(self, ts, session, thread, i, r, w, o, kind="stop", **kw):
         self.rec(ts, kind=kind, session=session, thread=thread, model="m", input_tokens=i, cache_read_tokens=r, cache_write_tokens=w, output_tokens=o, **kw)
 
-    def test_price_uses_each_models_own_rates_and_is_unknown_for_models_not_in_the_table(self):
-        self.assertAlmostEqual(events.price_usd("claude-sonnet-5-5", 1_000_000, 1_000_000, 1_000_000, 1_000_000), 2.0 + 0.10 + 4.0 + 10.0)
-        self.assertAlmostEqual(events.price_usd("gpt-6.3-astra", 1_000_000, 2_000_000, 0, 500_000), 8.0 + 0.80 + 20.0)
-        self.assertIsNone(events.price_usd("some-new-model", 1, 1, 1, 1))
-        self.assertIsNone(events.price_usd(None, 1, 1, 1, 1))
-        for kw in (dict(kind="stop", session="s1", thread="a", model="claude-haiku-5-5", input_tokens=1_000_000, cache_read_tokens=0, cache_write_tokens=0, output_tokens=0),
-                   dict(kind="stop", session="s2", thread="b", model="some-new-model", input_tokens=1, cache_read_tokens=0, cache_write_tokens=0, output_tokens=0)):
-            events.record(self.db, repo="/r", **kw)
-        by_name = {t["name"]: t["usd"] for t in events.cost_report(self.db, "/r")["threads"]}
-        self.assertAlmostEqual(by_name["a"], 0.10)
-        self.assertIsNone(by_name["b"])
-
     def test_empty_database(self):
         rep = events.cost_report(self.db, "/r")
         self.assertEqual((rep["threads"], rep["total_cost"], rep["reused"]), ([], 0.0, []))

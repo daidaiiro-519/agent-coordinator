@@ -203,24 +203,6 @@ def context_text(path, repo, now=None, rows=20, width=80, threads_max=10):
 COST_WEIGHT = dict(input=1.0, read=0.1, write=2.0, output=5.0)
 
 
-# モデルごとの料金（100 万トークンあたりの米ドル：入力、キャッシュの読み、キャッシュの書き（1 時間）、出力）。2026-12-19 に、各社の料金のページで確かめた値。
-# 費用の目安（基準入力トークン換算）は、モデルの単価の違いを含まないので、モデルや置き場所をまたいで比べるときは、こちらを使う。表に無いモデルは、料金を出さない。
-# OpenAI は、キャッシュの書きの料金を載せていないので、入力と同じにしている。
-PRICES = {
-    "claude-sonnet-5-5": (2.0, 0.10, 4.0, 10.0),
-    "claude-opus-5-5": (4.0, 0.20, 8.0, 20.0),
-    "claude-haiku-5-5": (0.10, 0.01, 0.20, 0.50),
-    "claude-fable-5-2": (8.0, 0.20, 16.0, 40.0),
-    "gpt-6.3-astra": (8.0, 0.40, 8.0, 40.0),
-}
-
-
-def price_usd(model, i, r, w, o):
-    """そのモデルの料金での、米ドルの目安。料金の表に無いモデルは None。"""
-    price = PRICES.get(model or "")
-    return None if price is None else (i * price[0] + r * price[1] + w * price[2] + o * price[3]) / 1_000_000
-
-
 def _cost(i, r, w, o):
     return i * COST_WEIGHT["input"] + r * COST_WEIGHT["read"] + w * COST_WEIGHT["write"] + o * COST_WEIGHT["output"]
 
@@ -291,7 +273,7 @@ def expired_rewrites(session, projects=None, ttl=3600):
 
 def _thread_row(name, tools):
     """実績の 1 行。tool は、スレッドの置き場所（記録に無い古いスレッドは claude）。tokens_known は、トークンを記録しているか。"""
-    return dict(name=name, tool=tools.get(name, "claude"), tokens_known=True, usd=0.0, model=None, sessions=0, prs=0, accepts=0, tokens=[0, 0, 0, 0], cost=0.0, first_write=None, first_base=0.0, unknown=0, expired=0, expired_write=0.0)
+    return dict(name=name, tool=tools.get(name, "claude"), tokens_known=True, model=None, sessions=0, prs=0, accepts=0, tokens=[0, 0, 0, 0], cost=0.0, first_write=None, first_base=0.0, unknown=0, expired=0, expired_write=0.0)
 
 
 def cost_report(path, repo, reuse_window=3600, projects=None):
@@ -340,8 +322,6 @@ def cost_report(path, repo, reuse_window=3600, projects=None):
         vals = [r["input_tokens"] or 0, r["cache_read_tokens"] or 0, r["cache_write_tokens"] or 0, r["output_tokens"] or 0]
         th["tokens"] = [a + b for a, b in zip(th["tokens"], vals)]
         th["cost"] += _cost(*vals)
-        usd = price_usd(r["model"], *vals)
-        th["usd"] = None if usd is None or th["usd"] is None else th["usd"] + usd
         if key[0] == "s":
             th["sessions"] += 1
             th["model"] = th["model"] or r["model"]
@@ -358,7 +338,7 @@ def cost_report(path, repo, reuse_window=3600, projects=None):
     for name, where in tools.items():
         # トークンの記録が無いスレッド（Codex のクラウドなど）も、置き場所 ・ マージ ・ 受け入れの指摘を数える行を足す
         if where != "claude" and name not in threads:
-            threads[name] = dict(_thread_row(name, tools), tokens_known=False, usd=None)
+            threads[name] = dict(_thread_row(name, tools), tokens_known=False)
     for r in rows:
         if r["thread"] in threads:
             if r["kind"] == "thread_merge":
