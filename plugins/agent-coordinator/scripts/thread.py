@@ -85,7 +85,7 @@ def show_cost():
         i, r, w, o = t["tokens"]
         print(f"{head}\t{i}\t{r}\t{w}\t{o}\t{t['cost'] / 1000:.0f}\t{'-' if t['first_write'] is None else format(t['first_write'] / 1000, '.0f')}\t{t['expired']}\t{t['expired_write'] / 1000:.0f}")
     if any(not t["tokens_known"] for t in rep["threads"]):
-        print("Claude Code でない置き場所のスレッドは、トークンを記録していない（置き場所 ・ マージ ・ 受け入れの指摘だけを数える）")
+        print("トークンが「-」のスレッドは、トークンを読めなかった（Codex のクラウドは、手元に会話の記録が無い）")
     total, first, base = rep["total_cost"], rep["first_write_cost"], rep["first_base_cost"]
     print(f"合計 費用の目安 {total / 1000:.0f}k（基準入力トークン換算：読み 0.1、書き 2、出力 5）" if total else "合計 0")
     if base:
@@ -156,6 +156,16 @@ def resume(name, body):
     log(root, "thread_resume", name, f"session={row['sessionId']}")
 
 
+def record_usage(root, name, row):
+    """スレッドが使ったトークンの累積を、実績の記録に足す（置き場所が、自分で記録しないときだけ）。同じスレッドを何度記録しても、実績は最後の累積を使う。"""
+    try:
+        used = DRIVERS[row["tool"]].usage(row)
+    except Exception:
+        used = None
+    if used:
+        log(root, "stop", name, "", session=row.get("sessionId"), model=row.get("model"), **used)
+
+
 def wait(name, interval=5):
     """state が working でなくなったら「<名前> <state>」を出して終わる。一時的な失敗では終わらず、次の回で見直す。"""
     root = repo()
@@ -171,6 +181,7 @@ def wait(name, interval=5):
             return
         where = rows[-1]["tool"]
         if rows[-1].get("state") != "working":
+            record_usage(root, name, rows[-1])
             step = next_step(name, rows[-1])
             print(f"{name} {rows[-1].get('state')}" + (f"（{step}）" if step else ""), flush=True)
             return
@@ -379,6 +390,7 @@ def end(name, row=None):
     row = row or find(root, name)
     if not row:
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
+    record_usage(root, name, row)
     log(root, "thread_end", name, f"id={row['id']}")
     why = DRIVERS[row["tool"]].end(root, row)
     if why:

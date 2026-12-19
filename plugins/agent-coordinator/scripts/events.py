@@ -336,7 +336,7 @@ def cost_report(path, repo, reuse_window=3600, projects=None):
                 th["first_write"] = (th["first_write"] or 0.0) + written * COST_WEIGHT["write"]
                 th["first_base"] += _cost(*vals)
     for name, where in tools.items():
-        # Claude Code でない置き場所のスレッドは、トークンの記録が無い。置き場所 ・ マージ ・ 受け入れの指摘だけを数える行を足す
+        # トークンの記録が無いスレッド（Codex のクラウドなど）も、置き場所 ・ マージ ・ 受け入れの指摘を数える行を足す
         if where != "claude" and name not in threads:
             threads[name] = dict(_thread_row(name, tools), tokens_known=False)
     for r in rows:

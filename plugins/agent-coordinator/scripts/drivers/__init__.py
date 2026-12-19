@@ -8,6 +8,7 @@ thread.py は、どのドライバーも同じ形で呼ぶ。ドライバーが�
 - follow(row)：(続きの頼み方の語, 理由)。
 - report(root, row)：報告のファイルの場所か None。
 - activity(row)：(最後の動きの時刻, 文脈の大きさ, キャッシュの有効時間) か None。
+- usage(row)：スレッドが使ったトークンの累積（input_tokens ・ cache_read_tokens ・ cache_write_tokens ・ output_tokens）。置き場所が自分で記録するとき、または読めないときは None。
 - end(root, row)：None か理由。
 """
 import pathlib, subprocess
