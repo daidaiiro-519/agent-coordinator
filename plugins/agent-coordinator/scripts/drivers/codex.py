@@ -94,7 +94,7 @@ def read(turns):
 def rows(root):
     listed = rpc(root, [("thread/list", {"limit": 100, "sourceKinds": ["exec"]})])[0]
     if listed is None:
-        raise ValueError("codex app-server が、スレッドの一覧を返しませんでした。")
+        raise ValueError("codex app-server が、スレッドの一覧を返しませんでした。サンドボックスの中で実行しているなら、サンドボックスの外での実行を求めて、同じコマンドをやり直してください。")
     r = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True)
     origin = address(r.stdout) if r.returncode == 0 else ""
     threads = [t for t in listed.get("data") or [] if t.get("name") and t.get("id") and mine(t, root, origin)]

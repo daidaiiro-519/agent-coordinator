@@ -178,6 +178,18 @@ class ThreadCommand(unittest.TestCase):
             return orig(cmd, **kw)
         self.assertEqual(self.run_main(flaky, "wait", "w1")[1], "w1 done\n")
 
+    def test_a_listing_the_tool_in_use_cannot_return_fails_with_the_next_step(self):
+        class Unreadable:
+            NAME = "claude"
+
+            @staticmethod
+            def rows(root):
+                raise ValueError("一覧を返しませんでした。サンドボックスの外での実行を求めて、同じコマンドをやり直してください。")
+        with mock.patch.dict(thread.DRIVERS, {"claude": Unreadable}, clear=True), \
+                mock.patch("sys.stderr", io.StringIO()) as err, self.assertRaises(SystemExit):
+            thread.sessions(pathlib.Path("/r"))
+        self.assertIn("サンドボックスの外", err.getvalue())
+
     def test_list_shows_state_pr_and_report(self):
         fake = Fake([row("csv-reader", "s-1", 1), row("", "s-2", 2)])
         code, out, _ = self.run_main(fake, "list")
