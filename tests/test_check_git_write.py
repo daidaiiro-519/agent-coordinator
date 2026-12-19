@@ -8,6 +8,7 @@ HOOK = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/
 spec = importlib.util.spec_from_file_location("check_git_write", HOOK)
 hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)
+hook.start_sweep = lambda cwd: None  # テストから、本物の片づけを始めない
 
 COORDINATOR = "agent-coordinator:coordinator"
 THREAD = "agent-coordinator:thread"

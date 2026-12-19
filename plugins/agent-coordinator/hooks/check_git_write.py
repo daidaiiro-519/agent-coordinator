@@ -12,6 +12,7 @@ _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import role
 role_module = role
 import os
+import pathlib
 import re
 import shlex
 import subprocess
@@ -170,6 +171,20 @@ def thread_push_blocked(args, cwd):
     return run_git(cwd, "symbolic-ref", "--short", "HEAD") in defaults
 
 
+THREAD = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "thread.py"
+
+
+def start_sweep(cwd, popen=subprocess.Popen):
+    """Codex のコーディネーターが決まったとき（そのセッションが、初めて thread.py を呼ぶとき）に、終わったスレッドの片づけ（thread.py sweep）を、待たずに始める。
+    Claude Code は、SessionStart の hook（sweep_on_start.py）が行う。Codex は、始まった時点ではコーディネーターか分からないので、ここで行う。失敗しても、コマンドを止めない。"""
+    if not isinstance(cwd, str) or not cwd:
+        return
+    try:
+        popen([sys.executable, str(THREAD), "sweep"], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def decide(env, raw_input):
     """止めるときは、PreToolUse の deny を表す辞書を返す。止めないときは None。"""
     try:
@@ -178,7 +193,8 @@ def decide(env, raw_input):
             return None
         tool_input = data.get("tool_input")
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        role_module.remember_from_command(data, env)
+        if role_module.remember_from_command(data, env):
+            start_sweep(data.get("cwd"))
         role = role_of(env, data)
         if role is None or not isinstance(command, str):
             return None

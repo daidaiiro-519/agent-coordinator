@@ -66,22 +66,22 @@ def codex_threads(env=None):
 
 
 def write(file, session, env, keep):
-    """session を記録に足す。正の場所に書けないときは、一時フォルダに書く。"""
+    """session を記録に足す。正の場所に書けないときは、一時フォルダに書く。新しく足せたら True。"""
     if not session or session in recorded(file, env):
-        return
+        return False
     for path in record_paths(file, env):
         try:
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             path.write_text(json.dumps((read_list(path) + [session])[-keep:]), encoding="utf-8")
-            return
+            return True
         except OSError:
             continue
+    return False
 
 
 def remember(session, env=None, keep=50):
-    """session を、コーディネーターとして記録する。スレッドとして記録した session は、記録しない。"""
-    if session and session not in codex_threads(env):
-        write(COORDINATORS, session, env, keep)
+    """session を、コーディネーターとして記録する。スレッドとして記録した session は、記録しない。新しく記録したら True。"""
+    return bool(session and session not in codex_threads(env)) and write(COORDINATORS, session, env, keep)
 
 
 def remember_thread(session, env=None, keep=200):
@@ -97,15 +97,14 @@ def remember_codex_coordinator(env=None):
 
 
 def remember_from_command(data, env=None):
-    """Bash の hook が呼ぶ。Codex のセッションが、thread.py を呼ぶコマンドを実行しようとしたら、そのセッションをコーディネーターとして記録する。"""
+    """Bash の hook が呼ぶ。Codex のセッションが、thread.py を呼ぶコマンドを実行しようとしたら、そのセッションをコーディネーターとして記録する。新しく記録したら True。"""
     env = os.environ if env is None else env
     if not on_codex(env) or data.get("agent_type") or env.get("AGENT_COORDINATOR_ROLE") == "thread":
-        return
+        return False
     tool_input = data.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
     session = data.get("session_id")
-    if isinstance(command, str) and isinstance(session, str) and THREAD_SCRIPT.search(command):
-        remember(session, env)
+    return isinstance(command, str) and isinstance(session, str) and bool(THREAD_SCRIPT.search(command)) and remember(session, env)
 
 
 def of(data, env=None):

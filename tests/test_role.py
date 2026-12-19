@@ -2,10 +2,14 @@ import pathlib
 import tempfile
 """hook が見分ける役割（hooks/role.py）と、Codex の形の入力での hook の判定。"""
 import json, os, pathlib, sys, tempfile, unittest
+from unittest import mock
 
 HOOKS = pathlib.Path(__file__).resolve().parent.parent / "plugins" / "agent-coordinator" / "hooks"
 sys.path.insert(0, str(HOOKS))
 import check_git_write, check_write, role
+
+REAL_START_SWEEP = check_git_write.start_sweep
+check_git_write.start_sweep = lambda cwd: None  # テストから、本物の片づけを始めない
 
 
 class Role(unittest.TestCase):
@@ -160,3 +164,43 @@ class CodexManifest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SweepWhenTheCodexCoordinatorIsKnown(unittest.TestCase):
+    """Codex のコーディネーターが決まったとき（初めて thread.py を呼ぶとき）に、1 回だけ片づけを始める。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.env = {"XDG_STATE_HOME": self.tmp.name, "PLUGIN_ROOT": "/p"}
+        self.started = []
+        self.original = REAL_START_SWEEP
+        patcher = mock.patch.object(check_git_write, "start_sweep", self.started.append)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def bash(self, session, command):
+        return json.dumps({"tool_name": "Bash", "session_id": session, "cwd": "/repo", "tool_input": {"command": command}})
+
+    def test_the_first_thread_py_call_starts_one_sweep_in_the_session_directory(self):
+        check_git_write.decide(self.env, self.bash("cx-1", "python3 /p/scripts/thread.py list"))
+        check_git_write.decide(self.env, self.bash("cx-1", "python3 /p/scripts/thread.py list"))
+        self.assertEqual(self.started, ["/repo"])
+
+    def test_other_commands_threads_and_claude_code_do_not_start_a_sweep(self):
+        check_git_write.decide(self.env, self.bash("cx-2", "git status"))
+        role.remember_thread("th-1", self.env)
+        check_git_write.decide(self.env, self.bash("th-1", "python3 /p/scripts/thread.py list"))
+        check_git_write.decide({"XDG_STATE_HOME": self.tmp.name}, self.bash("cc-1", "python3 /p/scripts/thread.py list"))
+        self.assertEqual(self.started, [])
+
+    def test_start_sweep_runs_thread_py_sweep_detached_and_ignores_failures(self):
+        calls = []
+        self.original("/repo", popen=lambda cmd, **kw: calls.append((cmd, kw)))
+        self.assertEqual(calls[0][0][1:], [str(check_git_write.THREAD), "sweep"])
+        self.assertEqual((calls[0][1]["cwd"], calls[0][1]["start_new_session"]), ("/repo", True))
+
+        def boom(cmd, **kw):
+            raise OSError("no")
+        self.original("/repo", popen=boom)
+        self.original(None, popen=boom)
