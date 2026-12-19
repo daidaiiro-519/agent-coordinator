@@ -119,6 +119,21 @@ class CodexSession(unittest.TestCase):
         self.assertNotIn("CODEX_THREAD_ID", run.calls[0][1]["env"])
 
 
+class Folder(unittest.TestCase):
+    def test_codex_tells_the_folder_in_the_call_and_claude_code_in_the_environment(self):
+        codex = {"x-codex-turn-metadata": {"workspaces": {"/repo/codex": {}}}, "threadId": "t-1"}
+        self.assertEqual(mcp.folder(codex, {"CLAUDE_PROJECT_DIR": "/repo/claude"}), "/repo/codex")
+        self.assertEqual(mcp.folder(None, {"CLAUDE_PROJECT_DIR": "/repo/claude"}), "/repo/claude")
+        self.assertEqual(mcp.folder(None, {}), mcp.os.getcwd())
+        self.assertEqual(mcp.folder({"x-codex-turn-metadata": {}}, {"CLAUDE_PROJECT_DIR": "/repo/claude"}), mcp.os.getcwd())
+
+    def test_the_command_runs_in_that_folder(self):
+        run = Run()
+        with mock.patch.object(mcp.role, "remember", return_value=False):
+            mcp.call("list", {}, {"x-codex-turn-metadata": {"workspaces": {"/repo/codex": {}}}, "threadId": "t-1"}, run)
+        self.assertEqual(run.calls[0][1]["cwd"], "/repo/codex")
+
+
 class Protocol(unittest.TestCase):
     def talk(self, *messages):
         out = io.StringIO()

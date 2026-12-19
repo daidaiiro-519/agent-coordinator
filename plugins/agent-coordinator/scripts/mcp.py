@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """スレッドの操作（thread.py のコマンド）を、MCP の道具として出すサーバー（stdio、標準ライブラリだけ）。
 
-道具とコマンドは、同じ名前で 1 対 1。道具は、thread.py を、会話の作業フォルダで実行して、その出力を返す（失敗は isError）。
+道具とコマンドは、同じ名前で 1 対 1。道具は、thread.py を、会話の作業フォルダ（folder）で実行して、その出力を返す（失敗は isError）。
 Codex は、シェルのコマンドをサンドボックスの中で実行するので、スレッドを扱う thread.py が動かない。MCP のサーバーは、サンドボックスの外で動く。
 Claude Code の見張り（止まったら知らせが来る）は、thread.py wait を Monitor で動かす。道具の wait は、時間の上限があるコーディングエージェント（Codex）のための物。
 Codex は、道具の呼び出しに会話の id（_meta の threadId）を付ける。それを CODEX_THREAD_ID として thread.py に渡し（置き場所が決まる）、その会話をコーディネーターとして記録する（Bash の hook が、thread.py のコマンドを見て行うことと同じ）。
@@ -80,6 +80,18 @@ def session_env(meta):
     return {}
 
 
+def folder(meta, env=None):
+    """会話の作業フォルダ。プラグインのサーバーは、作業フォルダで起きるとは限らないので、コーディングエージェントが伝える場所を使う。
+
+    Codex は、道具の呼び出しの _meta（x-codex-turn-metadata の workspaces）で、Claude Code は、環境変数 CLAUDE_PROJECT_DIR で伝える。どちらも無ければ、サーバーの作業フォルダ。"""
+    env = os.environ if env is None else env
+    turn = meta.get("x-codex-turn-metadata") if isinstance(meta, dict) else None
+    if isinstance(turn, dict):
+        spaces = turn.get("workspaces")
+        return next(iter(spaces)) if isinstance(spaces, dict) and spaces else os.getcwd()
+    return env.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+
+
 def call(name, arguments, meta, run=subprocess.run):
     missing = [key for key in TOOLS[name]["inputSchema"]["required"] if key not in arguments]
     if missing:
@@ -96,8 +108,8 @@ def call(name, arguments, meta, run=subprocess.run):
             note.close()
             args = ["keypoints", note.name]
         if session and role.remember(session["CODEX_THREAD_ID"]):  # Codex のコーディネーターが決まった。終わったスレッドの片づけを、待たずに始める
-            role.start_sweep(os.getcwd(), session["CODEX_THREAD_ID"])
-        done = run([sys.executable, str(THREAD), *args], cwd=os.getcwd(), env={**os.environ, **session, **env},
+            role.start_sweep(folder(meta), session["CODEX_THREAD_ID"])
+        done = run([sys.executable, str(THREAD), *args], cwd=folder(meta), env={**os.environ, **session, **env},
                    stdin=subprocess.DEVNULL, capture_output=True, text=True)
     except OSError as problem:
         return failure(f"thread.py を実行できない（{problem}）")
