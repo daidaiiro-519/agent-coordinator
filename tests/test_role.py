@@ -59,5 +59,15 @@ class CodexInput(Role):
         self.assertEqual(check_git_write.role_of(self.env, {"session_id": "cx-9"}), None)
 
 
+class CodexManifest(unittest.TestCase):
+    def test_the_codex_manifest_names_the_hooks_file(self):
+        """Codex は、プラグインの定義が hook のファイルを指定しないと、プラグインの hook を読まない（実物で確かめた）。"""
+        plugin = HOOKS.parent
+        manifest = json.loads((plugin / "plugin.json").read_text(encoding="utf-8"))
+        named = manifest["extensions"]["com.openai"]["hooks"]
+        self.assertTrue(named.startswith("./"))
+        self.assertTrue((plugin / named).is_file())
+
+
 if __name__ == "__main__":
     unittest.main()

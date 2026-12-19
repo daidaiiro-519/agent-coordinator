@@ -5,5 +5,10 @@
   "description": "コーディネーターは窓口に徹し、作業の依頼を目的ごとにスレッドへ渡す。Claude Code、Claude Projects、Codex で同じ決まりを使う",
   "author": {
     "name": "daidaiiro"
+  },
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/hooks.json"
+    }
   }
 }
