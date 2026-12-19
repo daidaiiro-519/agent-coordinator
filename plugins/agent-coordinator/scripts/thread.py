@@ -191,19 +191,30 @@ def wait(name, interval=5):
             print(f"{name} 見つからない", flush=True)
             return
         if rows[-1].get("state") != "working":
-            print(f"{name} {rows[-1].get('state')}", flush=True)
+            step = next_step(name)
+            print(f"{name} {rows[-1].get('state')}" + (f"（{step}）" if step else ""), flush=True)
             return
         time.sleep(interval)
 
 
-def pr(name):
-    r = subprocess.run(["gh", "pr", "list", "--head", f"worktree-{name}", "--state", "all", "--json", "url,state", "--limit", "1"],
-                       capture_output=True, text=True)
+def next_step(name):
+    """止まったスレッドに開いている PR があれば、マージを自分で行うか、ユーザーに頼むかを 1 文で返す。"""
+    info = pr_info(name)
+    if not info or info["state"] != "OPEN":
+        return ""
+    r = subprocess.run(["gh", "pr", "view", info["url"], "--json", "statusCheckRollup"], capture_output=True, text=True)
     try:
-        rows = json.loads(r.stdout)
-        return f"{rows[0]['url']} {rows[0]['state']}" if rows else "-"
+        checks = json.loads(r.stdout).get("statusCheckRollup")
     except ValueError:
-        return "-"
+        return ""
+    if checks:
+        return f"{info['url']} にはチェックがある。差分を確かめて、thread.py merge を行う"
+    return f"{info['url']} には自動レビューもチェックも無い。thread.py merge を試さずに、差分を確かめて、ユーザーにマージを頼む"
+
+
+def pr(name):
+    info = pr_info(name)
+    return f"{info['url']} {info['state']}" if info else "-"
 
 
 def report(row):
@@ -303,8 +314,18 @@ def accept(name, text, done=None):
         print(f"{n}. [{'x' if finished else ' '}] {item_text}")
 
 
+def branch(root, name):
+    """スレッドの worktree が、いま居るブランチ。同じスレッドに続きを頼むと、新しいブランチに移るので、名前から決めない。"""
+    tree = pathlib.Path(root) / ".claude" / "worktrees" / name
+    if tree.exists():
+        r = subprocess.run(["git", "-C", str(tree), "branch", "--show-current"], capture_output=True, text=True)
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+    return f"worktree-{name}"
+
+
 def pr_info(name):
-    r = subprocess.run(["gh", "pr", "list", "--head", f"worktree-{name}", "--state", "all", "--json", "url,state", "--limit", "1"],
+    r = subprocess.run(["gh", "pr", "list", "--head", branch(repo(), name), "--state", "all", "--json", "url,state", "--limit", "1"],
                        capture_output=True, text=True)
     try:
         rows = json.loads(r.stdout)
@@ -368,7 +389,8 @@ def merge(name, approved=False):
     if bad:
         fail(f"チェックが通っていません：{', '.join(map(str, bad))}。マージしません。")
     r = subprocess.run(["gh", "pr", "merge", url, "--squash", "--delete-branch"], capture_output=True, text=True)
-    print((r.stdout + r.stderr).strip())
+    # 成功したときの stderr は、スレッドが使っている worktree を gh が消せないという警告。片づけは sweep が行うので、出さない
+    print((r.stdout + (r.stderr if r.returncode else "")).strip())
     if r.returncode:
         fail("マージに失敗しました。直さずに、理由を利用者に伝えてください。")
     r = subprocess.run(["git", "pull", "--ff-only"], cwd=root, capture_output=True, text=True)

@@ -151,6 +151,16 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(self.run_main(Fake([row("w1", "s-1", 1)]), "wait", "w1")[1], "w1 done\n")
         self.assertEqual(self.run_main(Fake([row("w1", "s-1", 1, cwd="/other")]), "wait", "w1")[1], "w1 見つからない\n")
 
+    def test_wait_says_who_merges_an_open_pr(self):
+        """止まったスレッドに開いている PR があれば、チェックの有無で、次の手を出す。"""
+        open_pr = json.dumps([{"url": "https://github.com/o/r/pull/1", "state": "OPEN"}])
+        out = self.run_main(Fake([row("w1", "s-1", 1)], pr_list=open_pr, pr_view=json.dumps({"statusCheckRollup": []})), "wait", "w1")[1]
+        self.assertIn("自動レビューもチェックも無い", out)
+        self.assertIn("ユーザーにマージを頼む", out)
+        out = self.run_main(Fake([row("w1", "s-1", 1)], pr_list=open_pr, pr_view=json.dumps({"statusCheckRollup": [{"name": "review"}]})), "wait", "w1")[1]
+        self.assertIn("thread.py merge を行う", out)
+        self.assertEqual(len(out.splitlines()), 1)
+
     def test_wait_survives_a_failed_listing(self):
         fake = Fake([row("w1", "s-1", 1)])
         orig = fake.__call__
@@ -226,12 +236,44 @@ class ThreadCommand(unittest.TestCase):
         view = json.dumps({"body": body, "mergeable": mergeable, "statusCheckRollup": checks if checks is not None else [{"name": "review", "conclusion": "SUCCESS"}]})
         return Fake([row("csv-reader", "s-1", 1)], pr_list=json.dumps([{"url": "https://github.com/o/r/pull/1", "state": state}]), pr_view=view, **kw)
 
+    def test_pr_is_looked_up_by_the_branch_the_worktree_is_on(self):
+        """同じスレッドに続きを頼むと、worktree は新しいブランチに移る。PR は、名前ではなく、いま居るブランチで探す。"""
+        with tempfile.TemporaryDirectory() as root:
+            tree = pathlib.Path(root) / ".claude" / "worktrees" / "csv-reader"
+            tree.mkdir(parents=True)
+            base = self.merge_fake("## 人の承認が要るか\n要らない")
+            base.rows = [row("csv-reader", "s-1", 1, cwd=root)]
+
+            def run(cmd, **kw):
+                if cmd[:2] == ["git", "rev-parse"]:
+                    base.calls.append(cmd)
+                    return subprocess.CompletedProcess(cmd, 0, root + "\n", "")
+                if cmd == ["git", "-C", str(tree), "branch", "--show-current"]:
+                    return subprocess.CompletedProcess(cmd, 0, "worktree-csv-reader-2\n", "")
+                return base(cmd, **kw)
+            run.calls = base.calls
+            code, _, _ = self.run_main(run, "merge", "csv-reader")
+        self.assertEqual(code, 0)
+        heads = [c[c.index("--head") + 1] for c in base.calls if c[:3] == ["gh", "pr", "list"]]
+        self.assertTrue(heads and set(heads) == {"worktree-csv-reader-2"})
+
     def test_merge_merges_when_no_approval_no_conflict_and_checks_pass(self):
         fake = self.merge_fake("## 人の承認が要るか\n要らない")
         code, out, _ = self.run_main(fake, "merge", "csv-reader")
         self.assertEqual(code, 0)
         self.assertIn(["gh", "pr", "merge", "https://github.com/o/r/pull/1", "--squash", "--delete-branch"], fake.calls)
         self.assertIn(["git", "pull", "--ff-only"], fake.calls)
+
+    def test_merge_hides_the_warning_gh_prints_on_success(self):
+        base = self.merge_fake("## 人の承認が要るか\n要らない")
+
+        def run(cmd, **kw):
+            if cmd[:3] == ["gh", "pr", "merge"]:
+                return subprocess.CompletedProcess(cmd, 0, "", "! Could not remove worktree x; skipping local branch delete\n")
+            return base(cmd, **kw)
+        code, out, _ = self.run_main(run, "merge", "csv-reader")
+        self.assertEqual(code, 0)
+        self.assertNotIn("Could not remove", out)
 
     def test_merge_stops_when_approval_needed_unless_approved(self):
         fake = self.merge_fake("人の承認が要るか：要る（動いた振る舞いの受け入れ）")
