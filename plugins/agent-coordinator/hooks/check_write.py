@@ -7,6 +7,9 @@
 memory の場所を設定で変えている場合（autoMemoryDirectory）と、Bash で書く場合は、止められない。
 """
 import json
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import role
 import os
 import re
 import sys
@@ -22,6 +25,24 @@ MESSAGE = (
 )
 
 
+PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$", re.M)
+
+
+def targets(data):
+    """書き込む先のファイル。Claude Code は file_path、Codex の apply_patch は、パッチの文（tool_input.command）の中のファイルの行。"""
+    tool_input = data.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return []
+    target = tool_input.get("file_path") or tool_input.get("notebook_path")
+    if isinstance(target, str):
+        return [target]
+    patch = tool_input.get("command")
+    if not isinstance(patch, str):
+        return []
+    cwd = data.get("cwd") if isinstance(data.get("cwd"), str) else ""
+    return [os.path.join(cwd, (a or b).strip()) for a, b in PATCH_FILE.findall(patch)]
+
+
 def decide(raw_input, env=None):
     """止めるときは、PreToolUse の deny を表す辞書を返す。止めないときは None。"""
     env = os.environ if env is None else env
@@ -31,24 +52,18 @@ def decide(raw_input, env=None):
         return None
     if not isinstance(data, dict):
         return None
-    coordinator = data.get("agent_type") == "agent-coordinator:coordinator"
-    if not coordinator and data.get("agent_type") != "agent-coordinator:thread" and env.get("AGENT_COORDINATOR_ROLE") != "thread":
+    who = role.of(data, env)
+    if not who:
         return None
-    tool_input = data.get("tool_input")
-    if not isinstance(tool_input, dict):
-        return None
-    target = tool_input.get("file_path") or tool_input.get("notebook_path")
-    if not isinstance(target, str):
-        return None
-    path = os.path.normpath(target).replace("\\", "/")
-    memory = bool(MEMORY_PATH.search(path))
-    if coordinator:
-        if memory or path == "/tmp" or path.startswith("/tmp/"):
-            return None
-        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": COORDINATOR_MESSAGE}}
-    if not memory:
-        return None
-    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": MESSAGE}}
+    for target in targets(data):
+        path = os.path.normpath(target).replace("\\", "/")
+        memory = bool(MEMORY_PATH.search(path))
+        if who == "coordinator":
+            if not (memory or path == "/tmp" or path.startswith("/tmp/")):
+                return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": COORDINATOR_MESSAGE}}
+        elif memory:
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": MESSAGE}}
+    return None
 
 
 def main():

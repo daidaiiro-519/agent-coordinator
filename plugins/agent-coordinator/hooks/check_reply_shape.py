@@ -9,6 +9,9 @@
 言い直しの最中（stop_hook_active が true）と、コーディネーター以外では、何もしない。
 """
 import json
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import role
 import os
 import pathlib
 import re
@@ -43,7 +46,7 @@ def check(env, raw_input, stderr):
     """終了コードを返す。2 のときだけ、返事の言い直しを求める。"""
     try:
         data = json.loads(raw_input)
-        if not isinstance(data, dict) or data.get("stop_hook_active") or data.get("agent_type") != "agent-coordinator:coordinator":
+        if not isinstance(data, dict) or data.get("stop_hook_active") or role.of(data, env) != "coordinator":
             return 0
         message = data.get("last_assistant_message")
         if not isinstance(message, str):

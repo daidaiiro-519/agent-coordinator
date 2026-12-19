@@ -6,6 +6,9 @@
 command は、&& || ; | 改行で分け、shlex で読む。先頭の環境変数の代入と、git -C <dir>・git -c k=v は飛ばして見る。読めないときは止めない。
 """
 import json
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import role
 import os
 import re
 import shlex
@@ -33,12 +36,7 @@ FIXED_DEFAULTS = {"main", "master"}
 
 
 def role_of(env, data):
-    agent_type = data.get("agent_type")
-    if agent_type == PLUGIN_NAME + ":coordinator":
-        return "coordinator"
-    if agent_type == PLUGIN_NAME + ":thread" or env.get("AGENT_COORDINATOR_ROLE") == "thread":
-        return "thread"
-    return None
+    return role.of(data, env)
 
 
 def git_command(tokens):

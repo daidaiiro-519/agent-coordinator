@@ -29,6 +29,8 @@ import json, os, re, subprocess, sys, time, pathlib, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import events
 import codex_threads
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "hooks"))
+import role
 
 FIRST_LINE = "作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。"
 def settings(name):
@@ -526,6 +528,7 @@ def end(name):
 
 
 def main(a):
+    role.remember_codex_coordinator()
     if a[:1] == ["start"] and len(a) == 5:
         start(*a[1:])
     elif a[:1] == ["resume"] and len(a) == 3:

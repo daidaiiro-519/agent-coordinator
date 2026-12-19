@@ -132,7 +132,7 @@ class InjectRules(unittest.TestCase):
         self.assertIn(THREAD_BODY, json.loads(out)["hookSpecificOutput"]["additionalContext"])
 
     def test_all_four_skills_are_inserted(self):
-        names = ("coordinator-rules", "coordinator-local", "coordinator-projects", "thread-rules")
+        names = ("coordinator-rules", "coordinator-local", "coordinator-projects", "coordinator-codex", "thread-rules")
         self.assertEqual(hook.SKILLS, names)
         for name in names:
             with self.subTest(name=name):

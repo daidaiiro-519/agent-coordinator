@@ -5,6 +5,9 @@ Artifact の本文は大きく（1 回に数万トークン）、コーディネ
 止めるのは、役割がコーディネーター（入力の agent_type が agent-coordinator:coordinator）で、action が read のときだけ。
 """
 import json
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import role
 import sys
 
 MESSAGE = (
@@ -19,7 +22,7 @@ def decide(raw_input):
         data = json.loads(raw_input)
     except ValueError:
         return None
-    if not isinstance(data, dict) or data.get("agent_type") != "agent-coordinator:coordinator":
+    if not isinstance(data, dict) or role.of(data) != "coordinator":
         return None
     tool_input = data.get("tool_input")
     if data.get("tool_name") != "Artifact" or not isinstance(tool_input, dict) or tool_input.get("action") != "read":
