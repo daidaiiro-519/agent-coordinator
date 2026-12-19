@@ -8,7 +8,7 @@
 - Codex のスレッド：スレッドを立てたときに、その Codex のセッションの id を、同じ仕組みで記録する。
   続きの依頼は、Codex の常駐プロセスが動かし、環境変数 AGENT_COORDINATOR_ROLE を持たないので、id で見分ける。
 """
-import json, os, pathlib, re, tempfile
+import json, os, pathlib, re, subprocess, sys, tempfile
 
 PLUGIN_NAME = "agent-coordinator"
 
@@ -94,6 +94,28 @@ def remember_codex_coordinator(env=None):
     env = os.environ if env is None else env
     if env.get("AGENT_COORDINATOR_ROLE") != "thread":
         remember(env.get("CODEX_THREAD_ID"), env)
+
+
+THREAD = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "thread.py"
+
+
+def start_sweep(cwd, session=None, popen=subprocess.Popen, env=None):
+    """Codex のコーディネーターが決まったとき（そのセッションが、初めて thread.py か、スレッドの MCP の道具を呼ぶとき）に、終わったスレッドの片づけ（thread.py sweep）を、待たずに始める。
+    Claude Code は、SessionStart の hook（sweep_on_start.py）が行う。Codex は、始まった時点ではコーディネーターか分からないので、ここで行う。
+    同じセッションが、thread.py を同時に 2 本呼んでも、片づけは 1 回だけ始める（セッションごとの印のファイルを、先に作れた方だけが始める）。失敗しても、コマンドを止めない。"""
+    try:
+        if not isinstance(cwd, str) or not cwd:
+            return
+        if isinstance(session, str) and session:
+            mark = record_paths("sweep-" + re.sub(r"[^A-Za-z0-9_.-]", "_", session), env)[1]
+            mark.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            try:
+                os.close(os.open(mark, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+            except FileExistsError:
+                return
+        popen([sys.executable, str(THREAD), "sweep"], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except Exception:  # 片づけを始められなくても、このあとの止める判定は続ける
+        pass
 
 
 def remember_from_command(data, env=None):

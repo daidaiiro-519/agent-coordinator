@@ -13,7 +13,7 @@ import sys
 
 MESSAGE = (
     "コーディネーターは、Agent ツールでサブエージェントを呼びません（調べることも作業なので、スレッドに渡します）。"
-    "thread.py start でスレッドを立ててください。"
+    "スレッドの道具 start（thread.py start）でスレッドを立ててください。"
 )
 
 

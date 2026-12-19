@@ -166,6 +166,12 @@ class ThreadCommand(unittest.TestCase):
         self.assertIn("thread.py merge を行う", out)
         self.assertEqual(len(out.splitlines()), 1)
 
+    def test_wait_with_a_limit_stops_while_the_thread_is_still_working(self):
+        working = row("w1", "s-1", 1)
+        working["status"] = "busy"
+        out = self.run_main(Fake([working]), "wait", "w1", "0")[1]
+        self.assertEqual(out, "w1 working（まだ動いている。もう一度 wait を行う）\n")
+
     def test_wait_survives_a_failed_listing(self):
         fake = Fake([row("w1", "s-1", 1)])
         orig = fake.__call__
@@ -177,6 +183,19 @@ class ThreadCommand(unittest.TestCase):
                 raise subprocess.CalledProcessError(1, cmd)
             return orig(cmd, **kw)
         self.assertEqual(self.run_main(flaky, "wait", "w1")[1], "w1 done\n")
+
+    def test_a_listing_the_tool_in_use_cannot_return_fails_with_the_next_step(self):
+        class Unreadable:
+            NAME = "claude"
+
+            @staticmethod
+            def rows(root):
+                raise ValueError("一覧を返しませんでした。サンドボックスの外での実行を求めて、同じコマンドをやり直してください。")
+        with mock.patch.dict(thread.DRIVERS, {"claude": Unreadable}, clear=True), \
+                mock.patch("sys.stderr", io.StringIO()) as err, self.assertRaises(SystemExit):
+            thread.run(["list"])
+        self.assertIn("サンドボックスの外", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
 
     def test_list_shows_state_pr_and_report(self):
         fake = Fake([row("csv-reader", "s-1", 1), row("", "s-2", 2)])

@@ -4,7 +4,7 @@
  "description": "コーディネーターの Codex での手順。Codex で、利用者がコーディネーターとして動くよう頼んだとき（作業をスレッドに渡して進めたいとき）に使う。Claude Code のセッションでは使わない。",
  "kind": "procedure",
  "title": "コーディネーターの Codex の手順",
- "goal": "Codex で、coordinator-rules の役割と判断を行うための手順。スレッドの操作は、この Skill のフォルダの 2 つ上にある `scripts/thread.py` を `python3` で実行して行う。スレッドは、Codex のスレッドとして立つ。失敗したら、出力の次の手を行う。",
+ "goal": "Codex で、coordinator-rules の役割と判断を行うための手順。スレッドの操作は、MCP のサーバー `agent-coordinator` の道具で行う。スレッドは、Codex のスレッドとして立つ。失敗したら、返ってきた次の手を行う。",
  "steps": [
   {
    "name": "決まりを読む",
@@ -12,19 +12,19 @@
   },
   {
    "name": "探す",
-   "action": "`thread.py list` でスレッドを見る"
+   "action": "道具 `list` でスレッドを見る"
   },
   {
    "name": "スレッドを立てる",
-   "action": "`thread.py start <名前> - <モデル> <依頼文>` を実行する（モデルを選ばないときは `default`）。続けて `thread.py wait <名前>` を実行して、止まるのを待つ"
+   "action": "道具 `start` に、名前と依頼文を渡す。続けて道具 `wait` で、止まるのを待つ（`working` が返ったら、もう一度呼ぶ）"
   },
   {
    "name": "続きを頼む",
-   "action": "`thread.py follow <名前>` を実行し、答えに従う。`wait` は、`thread.py wait <名前>` で止まるのを待つ。`resume` は、`thread.py resume <名前> <続きの依頼>` を実行する。どちらも、続けて `thread.py wait <名前>` を実行する"
+   "action": "道具 `follow` を呼び、答えに従う。`wait` は、道具 `wait` で止まるのを待つ。`resume` は、道具 `resume` に続きの依頼を渡し、続けて道具 `wait` で待つ"
   },
   {
    "name": "確かめて取り込む",
-   "action": "スレッドが止まったら、`thread.py list` でそのスレッドを見る。PR があれば `gh pr view <URL>` の説明文を、無ければ報告のファイルを読み、完了条件を満たすか確かめる。満たしていれば、`thread.py wait` の出力に従って、`thread.py merge <名前>` を実行するか、利用者にマージを頼む"
+   "action": "スレッドが止まったら、道具 `list` でそのスレッドを見る。PR があれば `gh pr view <URL>` の説明文を、無ければ報告のファイルを読み、完了条件を満たすか確かめる。満たしていれば、道具 `wait` が返した文に従って、道具 `merge` を呼ぶか、利用者にマージを頼む"
   }
  ],
  "branches": [
@@ -36,7 +36,7 @@
   {
    "at": 3,
    "condition": "利用者が、クラウドで進めるよう頼んだ",
-   "handling": "`thread.py` を実行するときに、環境変数 `AGENT_COORDINATOR_TOOL=codex-cloud` を付ける"
+   "handling": "道具 `start` の `place` に、`codex-cloud` を渡す"
   },
   {
    "at": 5,
@@ -46,12 +46,12 @@
   {
    "at": 5,
    "condition": "利用者が直しを求めた",
-   "handling": "`thread.py accept` で積んだ受け入れの一覧と一緒に、手順 4 でスレッドに頼む"
+   "handling": "道具 `accept` で積んだ受け入れの一覧と一緒に、手順 4 でスレッドに頼む"
   }
  ],
  "guardrails": [
-  "コマンドと引数は、`thread.py help` で確認する",
-  "要点は、`thread.py keypoints` で読む。書き換えるときは、要点の全文を `/tmp` の下のファイルに書き、`thread.py keypoints <ファイル>` を実行する"
+  "MCP の道具が使えないときは、同じ名前のコマンドを、この Skill のフォルダの 2 つ上にある `scripts/thread.py` で実行する（引数は `thread.py help`）",
+  "要点は、道具 `keypoints` で読む。書き換えるときは、要点の全文を `text` に渡す"
  ],
- "version": "0.39.6"
+ "version": "0.39.7"
 }

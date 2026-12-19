@@ -69,7 +69,7 @@ def start(root, name, agent, model, body):
     if lack:
         return None, (f"Agent「{agent}」は、{' と '.join(lack)} を使えないので、スレッドにできません（決まりの skill を呼べず、返信も送れない）。"
                       f"agent-coordinator:thread で start し、依頼文に「{agent} をサブエージェントとして使う」と書いてください。")
-    cmd = ["claude", "--bg", "--agent", agent, "-n", name, "--worktree", name, "--model", model,
+    cmd = ["claude", "--bg", "--agent", agent, "-n", name, "--worktree", name, *([] if model == "default" else ["--model", model]),
            "--settings", settings(name), FIRST_LINE + "\n\n" + body]
     r = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
     if r.returncode:

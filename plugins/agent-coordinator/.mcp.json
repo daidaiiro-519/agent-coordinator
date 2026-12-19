@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "agent-coordinator": {
+      "command": "python3",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/scripts/mcp.py"
+      ]
+    }
+  }
+}
