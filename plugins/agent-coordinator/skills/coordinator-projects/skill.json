@@ -4,7 +4,7 @@
   "description": "コーディネーターの Claude Projects での手順。hook かプロジェクト指示に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。",
   "kind": "procedure",
   "title": "コーディネーターの Claude Projects の手順",
-  "version": "0.39.4",
+  "version": "0.39.5",
   "goal": "Claude Projects で、coordinator-rules の役割と判断を行うための手順。coordinator-rules の、要点を読んで・書いて・直す判断（判断表の「要点」の行）を、次の置き場所で行う。",
   "steps": [
     {
