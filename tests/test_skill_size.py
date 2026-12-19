@@ -64,7 +64,7 @@ class SkillSizeTest(unittest.TestCase):
 
     def test_local_coordinator_merges_with_the_thread_command(self):
         text = body(PLUGIN / "skills/coordinator-local/SKILL.md")
-        self.assertIn("`thread.py merge <名前>`", text)
+        self.assertIn("道具 `merge` を呼ぶ", text)
         self.assertNotIn("gh pr merge", text)
 
     def test_pr_body_template_has_the_sections_merge_checks(self):
