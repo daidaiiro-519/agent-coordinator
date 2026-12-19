@@ -1,3 +1,5 @@
+import pathlib
+import tempfile
 """hook が見分ける役割（hooks/role.py）と、Codex の形の入力での hook の判定。"""
 import json, os, pathlib, sys, tempfile, unittest
 
@@ -82,6 +84,41 @@ class CoordinatorShellWrites(unittest.TestCase):
     def test_threads_and_other_sessions_write_freely(self):
         self.assertIsNone(self.decide("echo x > a.txt", agent_type="agent-coordinator:thread"))
         self.assertIsNone(self.decide("echo x > a.txt", agent_type="general-purpose"))
+
+
+class CodexCoordinatorRecord(unittest.TestCase):
+    """Codex のコーディネーターは、thread.py を呼ぶコマンドを Bash の hook が見たときに、記録される。"""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.env = {"XDG_STATE_HOME": self.dir.name + "/state", "AGENT_COORDINATOR_TMP": self.dir.name + "/tmp", "PLUGIN_ROOT": "/p"}
+
+    def call(self, command, session="s1", env=None):
+        return check_git_write.decide(env or self.env, json.dumps({"tool_name": "Bash", "session_id": session, "cwd": "/repo", "tool_input": {"command": command}}))
+
+    def test_calling_thread_py_makes_the_session_a_coordinator(self):
+        self.assertIsNone(self.call("echo x > a.txt"))
+        self.assertIsNone(self.call("python3 /home/u/.codex/plugins/cache/agent-coordinator/agent-coordinator/0.39.2/scripts/thread.py list"))
+        self.assertEqual(self.call("echo x > a.txt")["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(self.call("git commit -m x")["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIsNone(self.call("echo x > a.txt", session="other"))
+
+    def test_a_variable_path_is_also_seen(self):
+        self.assertIsNone(self.call("python3 ${load('p')}/scripts/thread.py list"))
+        self.assertEqual(role.of({"session_id": "s1"}, self.env), "coordinator")
+
+    def test_a_thread_is_never_recorded(self):
+        env = {**self.env, "AGENT_COORDINATOR_ROLE": "thread"}
+        self.call("python3 /p/scripts/thread.py list", env=env)
+        self.assertEqual(role.codex_coordinators(self.env), [])
+
+    def test_falls_back_to_the_temporary_folder_when_the_state_folder_is_not_writable(self):
+        blocked = pathlib.Path(self.dir.name) / "state"
+        blocked.write_text("")  # フォルダを作れない（同じ名前のファイルがある）
+        role.remember("s9", self.env)
+        self.assertIn("s9", role.codex_coordinators(self.env))
+        self.assertEqual(role.of({"session_id": "s9"}, self.env), "coordinator")
 
 
 class CodexManifest(unittest.TestCase):
