@@ -29,6 +29,8 @@ import json, os, re, subprocess, sys, time, pathlib, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import events
 import codex_threads
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "hooks"))
+import role
 
 FIRST_LINE = "作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。"
 def settings(name):
@@ -46,11 +48,16 @@ def tool():
 
 
 def codex_first_line(where):
-    """Codex のスレッドの依頼文の先頭。手元では、決まりの Skill のファイルの場所も渡す（プラグインが Codex に入っていなくても読める）。"""
-    line = "作業を始める前に、プラグイン agent-coordinator の Skill「thread-rules」を読んで、その決まりに従う。"
-    if where == codex_threads.LOCAL:
-        line += f"Skill が見つからないときは、{PLUGIN / 'skills' / 'thread-rules' / 'SKILL.md'} を読む。"
-    return line
+    """Codex のスレッドの依頼文の先頭。
+
+    手元では、決まりの Skill のファイルの場所も渡す（プラグインが Codex に入っていなくても読める）。
+    クラウドでは、決まりの本文そのものを渡す（クラウドの側には、利用者のプラグインが無いことがある。手元のファイルも読めない）。
+    """
+    rules = PLUGIN / "skills" / "thread-rules" / "SKILL.md"
+    if where == codex_threads.CLOUD:
+        body = rules.read_text(encoding="utf-8").split("---\n", 2)[-1].strip()
+        return "作業を始める前に、次の「スレッドの決まり」を読んで、その決まりに従う。\n\n<スレッドの決まり>\n" + body + "\n</スレッドの決まり>"
+    return f"作業を始める前に、プラグイン agent-coordinator の Skill「thread-rules」を読んで、その決まりに従う。Skill が見つからないときは、{rules} を読む。"
 
 
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -526,6 +533,7 @@ def end(name):
 
 
 def main(a):
+    role.remember_codex_coordinator()
     if a[:1] == ["start"] and len(a) == 5:
         start(*a[1:])
     elif a[:1] == ["resume"] and len(a) == 3:

@@ -104,7 +104,8 @@ def launch(root, name, args, cwd):
     """codex exec を、端末から切り離して起動する。出力（JSON の行）は、スレッドの出力のファイルに足す。"""
     store(root).mkdir(parents=True, exist_ok=True)
     out = open(log_path(root, name), "a", encoding="utf-8")
-    return subprocess.Popen(["codex", "exec", *args], cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+    env = {**os.environ, "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}  # hook が、スレッドの役割と名前を見分ける
+    return subprocess.Popen(["codex", "exec", *args], cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
 
 
 def thread_id(root, name, process, seconds=90):

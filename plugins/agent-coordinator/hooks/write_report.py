@@ -5,6 +5,9 @@ thread.py list の「報告」の欄が、このファイルを指す。スレ�
 止めない（deny は返さない）。書けなくても何も返さず、終了コード 0 で終わる。
 """
 import json
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import role
 import os
 import pathlib
 import sys
@@ -15,7 +18,7 @@ def write(env, raw_input):
         data = json.loads(raw_input)
         if not isinstance(data, dict) or data.get("tool_name") != "SendMessage":
             return
-        if data.get("agent_type") != "agent-coordinator:thread" and env.get("AGENT_COORDINATOR_ROLE") != "thread":
+        if role.of(data, env) != "thread":
             return
         tool_input = data.get("tool_input")
         message = tool_input.get("message") if isinstance(tool_input, dict) else None

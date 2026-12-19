@@ -8,6 +8,9 @@ Claude Projects の会話では、SessionStart で決まりの skill を呼ぶ�
 さらに UserPromptSubmit でも、会話にまだ決まりの skill の呼び出しが無いとき（transcript が無いか読めないときを含む）、同じ内容を伝える。
 """
 import json
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import role as role_module
 import os
 import pathlib
 import sys
@@ -33,6 +36,10 @@ LEAD_ROLE = {
         "このセッションは、agent-coordinator のコーディネーター（agent-coordinator:coordinator）として起動しています。"
         "ここまでの会話で自分で作業していても、これからは次の決まりと手順に従い、作業の依頼はスレッドに渡してください。"
     ),
+    "coordinator-codex": (
+        "このセッションは、agent-coordinator のコーディネーターとして動いています。"
+        "これからは次の決まりと手順に従い、作業の依頼はスレッドに渡してください。"
+    ),
     "thread": (
         "このセッションは、agent-coordinator のスレッドとして起動しています。"
         "ここまでの会話のやり方より先に、次の決まりに従ってください。"
@@ -52,7 +59,7 @@ LEAD = (
 
 PLUGIN_NAME = "agent-coordinator"
 COMPACTS = "_compacts"  # state に数える、この会話で見た compact の回数
-SKILLS = ("coordinator-rules", "coordinator-local", "coordinator-projects", "thread-rules")
+SKILLS = ("coordinator-rules", "coordinator-local", "coordinator-projects", "coordinator-codex", "thread-rules")
 MAX_CHARS = 9000
 # hook が返す追加の文脈は、10,000 文字を超えると、ファイルに保存され、先頭 2,000 文字のプレビューしか渡らない（公式文書）。
 # 規則が切られないよう、記録の節は、余裕（500 文字）を残した残りに収める。
@@ -60,6 +67,7 @@ HOOK_LIMIT = 10_000
 HOOK_MARGIN = 500
 ROLE_SKILLS = {
     "coordinator": ("coordinator-rules", "coordinator-local"),
+    "coordinator-codex": ("coordinator-rules", "coordinator-codex"),
     "thread": ("thread-rules",),
 }
 
@@ -68,12 +76,7 @@ def session_role(env, data):
     """ローカルのセッションの役割（coordinator・thread）を返す。Claude Projects と、役割の無いセッションでは None。"""
     if env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
         return None
-    agent_type = data.get("agent_type")
-    if agent_type == PLUGIN_NAME + ":coordinator":
-        return "coordinator"
-    if agent_type == PLUGIN_NAME + ":thread" or env.get("AGENT_COORDINATOR_ROLE") == "thread":
-        return "thread"
-    return None
+    return role_module.of(data, env)
 
 
 def read_lines(transcript_path):
@@ -251,6 +254,8 @@ def inject(env, raw_input, stdout, plugin_root=None):
         transcript = data.get("transcript_path")
         compact = event_name == "SessionStart" and data.get("source") == "compact"
         role = session_role(env, data)
+        if role == "coordinator" and role_module.on_codex(env):
+            role = "coordinator-codex"
         entries = []
         if isinstance(transcript, str) and transcript:
             entries = read_lines(transcript)

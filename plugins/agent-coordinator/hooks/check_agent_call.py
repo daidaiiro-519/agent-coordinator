@@ -6,6 +6,9 @@ Agent ツールは外さない（スレッドに使う Agent を選ぶとき、A
 止めるのは、役割がコーディネーター（入力の agent_type が agent-coordinator:coordinator）のときだけ。
 """
 import json
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import role
 import sys
 
 MESSAGE = (
@@ -20,7 +23,7 @@ def decide(raw_input):
         data = json.loads(raw_input)
     except ValueError:
         return None
-    if not isinstance(data, dict) or data.get("agent_type") != "agent-coordinator:coordinator":
+    if not isinstance(data, dict) or role.of(data) != "coordinator":
         return None
     if data.get("tool_name") not in ("Agent", "Task"):
         return None

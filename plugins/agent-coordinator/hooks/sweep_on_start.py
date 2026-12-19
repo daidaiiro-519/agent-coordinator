@@ -6,6 +6,9 @@ thread.py merge の後の片づけは、キャッシュが生きているスレ�
 動かすのは、入力の agent_type が agent-coordinator:coordinator のときだけ（スレッドは動かさない）。
 """
 import json
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import role
 import pathlib
 import subprocess
 import sys
@@ -18,7 +21,7 @@ def should_run(raw_input):
         data = json.loads(raw_input)
     except ValueError:
         return None
-    if not isinstance(data, dict) or data.get("agent_type") != "agent-coordinator:coordinator":
+    if not isinstance(data, dict) or role.of(data) != "coordinator":
         return None
     return data.get("cwd") or None
 

@@ -123,6 +123,16 @@ class ThreadCommandOnCodex(CodexThreads):
         self.assertEqual(self.run_main("end", "csv")[0], 0)
         self.assertEqual(self.run_main("follow", "csv")[1].split("\t")[0], "start")
 
+    def test_a_cloud_thread_gets_the_rules_themselves(self):
+        """クラウドの側には、利用者のプラグインが無いことがあるので、決まりの本文を依頼文に入れて渡す。"""
+        code, _, _ = self.run_main("start", "web", "-", "default", "依頼", env={"AGENT_COORDINATOR_TOOL": "codex-cloud"})
+        self.assertEqual(code, 0)
+        text = self.called()[0]["args"][-1]
+        rules = (pathlib.Path(thread.PLUGIN) / "skills" / "thread-rules" / "SKILL.md").read_text(encoding="utf-8").split("---\n", 2)[-1].strip()
+        self.assertIn(rules, text)
+        self.assertTrue(text.endswith("依頼"))
+        self.assertNotIn("name:", text.split("<スレッドの決まり>")[1][:40])
+
     def test_start_refuses_a_name_in_use(self):
         self.run_main("start", "csv", "-", "default", "依頼")
         code, _, err = self.run_main("start", "csv", "-", "default", "依頼")
