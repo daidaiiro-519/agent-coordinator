@@ -387,6 +387,41 @@ class ThreadCommand(unittest.TestCase):
         self.assertIn(["claude", "stop", "s-1"], fake.calls)
         self.assertIn(["claude", "rm", "s-1"], fake.calls)
 
+    def test_end_starts_the_service_when_it_is_down_and_stops_it_after(self):
+        base = Fake([row("csv-reader", "s-1", 1)])
+        state = {"up": False}
+
+        def run(cmd, **kw):
+            if cmd == ["claude", "daemon", "status"]:
+                base.calls.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0, "pid: 1\n" if state["up"] else "not running\n", "")
+            if cmd == ["claude", "rm", "s-1"] and not state["up"]:
+                base.calls.append(cmd)
+                return subprocess.CompletedProcess(cmd, 1, "", "couldn't remove")
+            return base(cmd, **kw)
+
+        def popen(cmd, **kw):
+            base.calls.append(cmd)
+            state["up"] = True
+        with mock.patch.object(thread.subprocess, "Popen", popen):
+            code, _, _ = self.run_main(run, "end", "csv-reader")
+        self.assertEqual(code, 0)
+        calls = base.calls
+        self.assertLess(calls.index(["claude", "daemon", "run"]), calls.index(["claude", "rm", "s-1"]))
+        self.assertEqual(calls[-1], ["claude", "daemon", "stop", "--any", "--keep-workers"])
+
+    def test_end_leaves_a_running_service_alone(self):
+        base = Fake([row("csv-reader", "s-1", 1)])
+
+        def run(cmd, **kw):
+            if cmd == ["claude", "daemon", "status"]:
+                return subprocess.CompletedProcess(cmd, 0, "pid: 1\n", "")
+            return base(cmd, **kw)
+        with mock.patch.object(thread.subprocess, "Popen", side_effect=AssertionError("起動しない")):
+            code, _, _ = self.run_main(run, "end", "csv-reader")
+        self.assertEqual(code, 0)
+        self.assertNotIn(["claude", "daemon", "stop", "--any", "--keep-workers"], base.calls)
+
     def test_end_passes_short_id_not_session_id(self):
         sid = "3222bff6-bcd2-4785-9cf2-e20fcaded6ba"
         fake = Fake([row("csv-reader", sid, 1)])
@@ -400,7 +435,7 @@ class ThreadCommand(unittest.TestCase):
         base = Fake([row("csv-reader", "3222bff6-bcd2", 1)])
 
         def run(cmd, **kw):
-            if cmd[:2] == ["claude", "stop"]:
+            if cmd[:2] == ["claude", "rm"]:
                 return subprocess.CompletedProcess(cmd, 1, "", "No session matching")
             return base(cmd, **kw)
         code, _, err = self.run_main(run, "end", "csv-reader")
