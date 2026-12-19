@@ -43,6 +43,11 @@
       "handling": "別の場所に逃がさず、利用者に伝えて扱いを聞く"
     },
     {
+      "at": 3,
+      "condition": "利用者が、Codex で進めるよう頼んだ",
+      "handling": "`thread.py` を実行するときに、環境変数 `AGENT_COORDINATOR_TOOL=codex`（クラウドなら `codex-cloud`）を付け、`<Agent>` には `-` を、`<モデル>` には `default`（利用者が Codex のモデルを指定したら、その名前）を渡す。メッセージ「開始」は送らない（Codex のスレッドは、依頼文だけで始まり、結果は PR と報告のファイルで返す）"
+    },
+    {
       "at": 5,
       "condition": "返信が、スレッドからのエスカレーション",
       "handling": "`SendMessage` でスレッドの名前あてに答える"
@@ -63,7 +68,7 @@
       "handling": "順を決め直す"
     }
   ],
-  "version": "0.39.4",
+  "version": "0.39.5",
   "guardrails": [
     "要点は、memory（auto memory）の `MEMORY.md` の「## プロジェクトの要点」の節で読み書きする。節の中だけを書き換え、節が無ければ足す。memory のファイルは増やさない。",
     "要点を自分で書き換えた後は、書き換えた内容で振り分ける（`MEMORY.md` は、会話の途中では読み込み直されないため）。",
