@@ -165,6 +165,10 @@ def start(root, name, agent, model, body):
     role.remember_thread(found)  # 続きは Codex の常駐プロセスが動かし、環境変数が無いので、id でスレッドと見分ける
     for _ in range(5):
         if rpc(root, [("thread/name/set", {"threadId": found, "name": name})])[0] is not None:
+            for _ in range(30):  # 立てた直後は、一覧に出るまでに間がある。出てから返す（すぐ後の wait ・ list が見つけられるように）
+                if any(r["sessionId"] == found for r in rows(root)):
+                    break
+                time.sleep(1)
             return found, None
         time.sleep(1)
     stop(process)
