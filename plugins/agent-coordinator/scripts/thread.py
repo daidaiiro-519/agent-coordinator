@@ -121,6 +121,8 @@ def sessions(root, only=None):
             if name == (only or tool()):
                 failed = e
     if failed and not rows:
+        if isinstance(failed, ValueError):
+            fail(str(failed))
         raise failed
     return sorted(rows, key=lambda r: r.get("startedAt", 0))
 
