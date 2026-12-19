@@ -33,7 +33,8 @@ class Commands(unittest.TestCase):
 
     def test_each_tool_runs_the_command_of_the_same_name(self):
         cases = [
-            ("start", {"name": "a", "request": "依頼"}, ["start", "a", "-", "default", "依頼"]),
+            ("start", {"name": "a", "request": "依頼"}, ["start", "a", "agent-coordinator:thread", "default", "依頼"]),
+            ("start", {"name": "a", "request": "依頼", "place": "codex"}, ["start", "a", "-", "default", "依頼"]),
             ("start", {"name": "a", "request": "依頼", "agent": "x:thread", "model": "sonnet"}, ["start", "a", "x:thread", "sonnet", "依頼"]),
             ("resume", {"name": "a", "request": "続き"}, ["resume", "a", "続き"]),
             ("follow", {"name": "a"}, ["follow", "a"]),
@@ -96,6 +97,13 @@ class CodexSession(unittest.TestCase):
         self.assertEqual(run.calls[0][1]["env"]["CODEX_THREAD_ID"], "t-1")
         remember.assert_called_once_with("t-1")
         self.assertEqual(sweep.call_args[0][1], "t-1")
+
+    def test_a_thread_started_from_codex_takes_no_agent_unless_it_is_placed_on_claude(self):
+        for arguments, agent in (({"name": "a", "request": "x"}, "-"), ({"name": "a", "request": "x", "place": "claude"}, "agent-coordinator:thread")):
+            run = Run()
+            with mock.patch.object(mcp.role, "remember", return_value=False):
+                mcp.call("start", arguments, CODEX, run)
+            self.assertEqual(run.calls[0][0][2], agent)
 
     def test_the_sweep_starts_only_when_the_coordinator_is_newly_recorded(self):
         with mock.patch.object(mcp.role, "remember", return_value=False), mock.patch.object(mcp.role, "start_sweep") as sweep:

@@ -3,6 +3,7 @@
 
 道具とコマンドは、同じ名前で 1 対 1。道具は、thread.py を、会話の作業フォルダで実行して、その出力を返す（失敗は isError）。
 Codex は、シェルのコマンドをサンドボックスの中で実行するので、スレッドを扱う thread.py が動かない。MCP のサーバーは、サンドボックスの外で動く。
+Claude Code の見張り（止まったら知らせが来る）は、thread.py wait を Monitor で動かす。道具の wait は、時間の上限があるコーディングエージェント（Codex）のための物。
 Codex は、道具の呼び出しに会話の id（_meta の threadId）を付ける。それを CODEX_THREAD_ID として thread.py に渡し（置き場所が決まる）、その会話をコーディネーターとして記録する（Bash の hook が、thread.py のコマンドを見て行うことと同じ）。
 標準出力には JSON-RPC の文だけを出す（1 行に 1 文）。
 """
@@ -26,8 +27,8 @@ def spec(description, properties=None, required=()):
 TOOLS = {
     "start": spec("スレッドを立てる", {
         "name": NAME, "request": {**TEXT, "description": "依頼文"},
-        "model": {**TEXT, "description": "モデルの名前。選ばないときは default"},
-        "agent": {**TEXT, "description": "Claude Code のスレッドの Agent の名前。Codex のスレッドには渡さない"},
+        "model": {**TEXT, "description": "モデルの名前。渡さなければ、置き場所の既定のモデル"},
+        "agent": {**TEXT, "description": "Claude Code のスレッドの Agent の名前（既定は agent-coordinator:thread）。Codex のスレッドには渡さない"},
         "place": {"type": "string", "enum": ["claude", "codex", "codex-cloud"], "description": "スレッドの置き場所。渡さなければ、今のコーディングエージェント"}},
         ["name", "request"]),
     "resume": spec("止まっているスレッドに、続きを頼む", {"name": NAME, "request": {**TEXT, "description": "続きの依頼"}}, ["name", "request"]),
@@ -47,13 +48,14 @@ TOOLS = {
 }
 
 
-def command(name, a):
-    """道具の引数から、thread.py の引数と、足す環境変数を作る。作れないときは、理由の文を返す。"""
+def command(name, a, on_codex=False):
+    """道具の引数から、thread.py の引数と、足す環境変数を作る。作れないときは、理由の文を返す。on_codex は、Codex の会話からの呼び出しか。"""
     env = {}
     if name == "start":
         if a.get("place"):
             env["AGENT_COORDINATOR_TOOL"] = a["place"]
-        return ["start", a["name"], a.get("agent") or "-", a.get("model") or "default", a["request"]], env
+        claude = a.get("place") == "claude" or (not a.get("place") and not on_codex)  # Agent を使うのは、Claude Code のスレッドだけ
+        return ["start", a["name"], a.get("agent") or "agent-coordinator:thread" if claude else "-", a.get("model") or "default", a["request"]], env
     if name in ("resume",):
         return ["resume", a["name"], a["request"]], env
     if name in ("follow", "end"):
@@ -82,7 +84,8 @@ def call(name, arguments, meta, run=subprocess.run):
     missing = [key for key in TOOLS[name]["inputSchema"]["required"] if key not in arguments]
     if missing:
         return failure(f"引数 {', '.join(missing)} が無い")
-    args, env = command(name, arguments)
+    session = session_env(meta)
+    args, env = command(name, arguments, bool(session))
     if isinstance(args, str):
         return failure(args)
     note = None
@@ -92,7 +95,6 @@ def call(name, arguments, meta, run=subprocess.run):
             note.write(arguments["text"])
             note.close()
             args = ["keypoints", note.name]
-        session = session_env(meta)
         if session and role.remember(session["CODEX_THREAD_ID"]):  # Codex のコーディネーターが決まった。終わったスレッドの片づけを、待たずに始める
             role.start_sweep(os.getcwd(), session["CODEX_THREAD_ID"])
         done = run([sys.executable, str(THREAD), *args], cwd=os.getcwd(), env={**os.environ, **session, **env},
