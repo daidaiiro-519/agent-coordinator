@@ -2,6 +2,7 @@
 """PreToolUse（Bash）のフック。役割ごとに、git・gh の書き込みで、してはいけない物を止める。
 
 コーディネーター（agent_type が agent-coordinator:coordinator）：git commit、git push、ブランチの作成。
+コーディネーターは、シェルでファイルを書くのも止める（書き先が /tmp と memory と /dev の外のとき）：出力の向け先（> ・ >>）と、ファイルを変えるコマンド（tee ・ sed -i ・ truncate ・ rm ・ mv ・ cp ・ touch ・ mkdir ・ ln ・ dd of=）。ほかの道（スクリプトの中での書き込みなど）は、見ない。
 スレッド（agent_type が agent-coordinator:thread か、環境変数 AGENT_COORDINATOR_ROLE=thread）：強制の push、既定のブランチへの push、gh pr merge。
 command は、&& || ; | 改行で分け、shlex で読む。先頭の環境変数の代入と、git -C <dir>・git -c k=v は飛ばして見る。読めないときは止めない。
 """
@@ -33,6 +34,57 @@ ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 BRANCH_OTHER = {"-d", "-D", "--delete", "-m", "-M", "--move", "-l", "--list", "--show-current", "-a", "--all", "-r", "--remotes",
                 "--contains", "--merged", "--no-merged", "--no-contains", "-u", "--unset-upstream", "--edit-description"}
 FIXED_DEFAULTS = {"main", "master"}
+
+
+WRITE_MESSAGE = (
+    "コーディネーターが書くのは、memory の要点と、/tmp の下の承認画面だけです。"
+    "ほかのファイルを書くことは作業なので、スレッドに渡してください。"
+)
+WRITE_OPERATORS = {">", ">>", ">|", "&>", "&>>"}
+MEMORY_PATH = re.compile(r"(^|/)\.claude/projects/[^/]+/memory(/|$)")
+ALL_ARGS = {"tee", "rm", "touch", "mkdir", "truncate", "ln", "mv", "cp"}  # オプションでない語が、どれも書き先（か、変える元）のコマンド
+
+
+def redirect_targets(part):
+    """出力の向け先（> ・ >> ・ >| ・ &>）のファイル。引用符の中の > は、向け先ではない。"""
+    lexer = shlex.shlex(part, posix=False, punctuation_chars=True)
+    lexer.whitespace_split = False
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return []
+    targets = []
+    for k, token in enumerate(tokens[:-1]):
+        if token in WRITE_OPERATORS or (token == ">&" and not re.fullmatch(r"\d+|-", tokens[k + 1])):
+            targets.append(tokens[k + 1].strip("'\""))
+    return targets
+
+
+def shell_write_targets(part, tokens):
+    """シェルのコマンドの 1 区切りが、書き込む先のファイル。"""
+    targets = redirect_targets(part)
+    i = 0
+    while i < len(tokens) and ASSIGN.match(tokens[i]):
+        i += 1
+    words = tokens[i:]
+    if not words:
+        return targets
+    name, args = os.path.basename(words[0]), words[1:]
+    plain = [a for a in args if not a.startswith("-")]
+    if name in ALL_ARGS:
+        if name == "truncate":
+            plain = [a for k, a in enumerate(args) if not a.startswith("-") and not (k and args[k - 1] in ("-s", "--size", "-r", "--reference"))]
+        targets += plain
+    elif name == "sed" and any(a.startswith("-i") or a.startswith("--in-place") for a in args):
+        targets += plain[1:] if not any(a in ("-e", "-f") for a in args) else plain
+    elif name == "dd":
+        targets += [a[3:] for a in args if a.startswith("of=")]
+    return targets
+
+
+def coordinator_may_write(target, base):
+    path = os.path.normpath(os.path.join(base or "", os.path.expanduser(target))).replace("\\", "/")
+    return path == "/tmp" or path.startswith(("/tmp/", "/dev/")) or bool(MEMORY_PATH.search(path))
 
 
 def role_of(env, data):
@@ -134,6 +186,8 @@ def decide(env, raw_input):
                 tokens = shlex.split(part)
             except ValueError:
                 continue
+            if role == "coordinator" and any(not coordinator_may_write(target, base) for target in shell_write_targets(part, tokens)):
+                return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": WRITE_MESSAGE}}
             parsed = git_command(tokens)
             if not parsed:
                 continue

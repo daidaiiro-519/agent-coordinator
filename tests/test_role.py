@@ -59,6 +59,31 @@ class CodexInput(Role):
         self.assertEqual(check_git_write.role_of(self.env, {"session_id": "cx-9"}), None)
 
 
+class CoordinatorShellWrites(unittest.TestCase):
+    """コーディネーターは、シェルでもファイルを書けない（/tmp と memory と /dev は書ける）。Claude Code でも Codex でも同じ。"""
+
+    def decide(self, command, agent_type="agent-coordinator:coordinator"):
+        return check_git_write.decide({}, json.dumps({"tool_name": "Bash", "agent_type": agent_type, "cwd": "/repo", "tool_input": {"command": command}}))
+
+    def test_writes_to_work_files_are_stopped(self):
+        for command in ("printf 'x\\n' >> README.md", "echo x > src/a.py", "echo x>a.txt", "cat > notes.md <<'EOF'\nx\nEOF", "echo x | tee -a README.md",
+                        "sed -i 's/a/b/' README.md", "truncate -s 225 README.md", "rm README.md", "touch new.txt", "mkdir -p src/new",
+                        "mv a.txt b.txt", "cp /tmp/a.txt ./a.txt", "dd if=/dev/zero of=big.bin count=1", "FOO=1 echo x > a.txt", "ls && echo x > /repo/a.txt"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command)["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_reading_and_allowed_places_pass(self):
+        for command in ("python3 scripts/thread.py list 2>&1", "gh pr view 3 --json body > /tmp/pr.json", "git status >/dev/null 2>&1", "ls -la | head -3",
+                        "mkdir -p /tmp/approval && cp /tmp/a.json /tmp/approval/a.json", "echo x >> ~/.claude/projects/p/memory/MEMORY.md",
+                        "grep -n '>' README.md", "sed -n 1,5p README.md", "python3 scripts/thread.py wait csv"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.decide(command))
+
+    def test_threads_and_other_sessions_write_freely(self):
+        self.assertIsNone(self.decide("echo x > a.txt", agent_type="agent-coordinator:thread"))
+        self.assertIsNone(self.decide("echo x > a.txt", agent_type="general-purpose"))
+
+
 class CodexManifest(unittest.TestCase):
     def test_the_codex_manifest_names_the_hooks_file(self):
         """Codex は、プラグインの定義が hook のファイルを指定しないと、プラグインの hook を読まない（実物で確かめた）。"""
