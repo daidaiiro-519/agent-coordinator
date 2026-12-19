@@ -87,6 +87,16 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 
 `CLAUDE_CODE_TASK_LIST_ID` が空のセッションでは、フックは何も確かめません。
 
+## Codex で使う
+
+Codex でも、コーディネーターがスレッドに仕事を渡せます。Codex で「コーディネーターとして動いて」と頼むと、skill `coordinator-codex` の手順で、`thread.py` がスレッドを Codex のスレッドとして立てます。
+
+- スレッドの置き場所は、環境変数 `AGENT_COORDINATOR_TOOL` で決めます。`codex` は手元の Codex（`.claude/worktrees/<名前>` で `codex exec`）、`codex-cloud` は Codex のクラウド（`codex exec --cloud`）、`claude` は Claude Code です。無ければ、Codex の中で呼ばれたら `codex`、それ以外は `claude` です。
+- 続きは、`thread.py resume` が `codex exec resume <id>` で頼みます。Codex は id で会話を引き継ぎます。
+- Codex には、スレッドの一覧と状態を返すコマンドが無いので、立てたスレッドは、git の共通ディレクトリの `agent-coordinator/codex/` に記録します（状態、出力、最後の返事を書いた報告のファイル）。
+- hook は、Claude Code の形だけです。Codex では、hook が守らせている決まり（返事の形、元の作業コピーへの書き込みの禁止など）は、仕組みでは守られません。
+- クラウドのスレッドは、プラグインが Codex のアカウントで有効になっているときだけ、決まりの skill を読めます。クラウドのスレッドの PR は、`thread.py list` の PR の列に出ません（ブランチの名前が分からないため）。報告のファイルで見ます。
+
 ## Claude Projects で使う
 
 同じ skill が Claude Projects でも使えます。

@@ -5,12 +5,13 @@
 - --worktree <名前>：スレッドは起動したときから .claude/worktrees/<名前>（ブランチ worktree-<名前>）で動き、元の作業コピーへの書き込みと git の操作を拒まれる。
 - --settings の permissions：TaskCreate を使えなくする（スレッドの作業の一覧は、スレッドの中だけの物で、共有しない）。
 - --settings の env：スレッドは常駐プロセスから環境変数を受け継ぐので env -u では外せない。CLAUDE_CODE_TASK_LIST_ID を空にして、スレッドの to-do を共有の一覧に入れない。AGENT_COORDINATOR_ROLE=thread で、どの Agent のスレッドにもフックが thread-rules の本文を入れる。
+Codex のスレッド：環境変数 AGENT_COORDINATOR_TOOL が codex（手元）か codex-cloud（クラウド）のとき、または Codex の中で呼ばれたとき、スレッドを Codex のスレッドとして立てる（codex_threads.py）。<Agent> は使わない（- を渡す）。<モデル> は Codex のモデルの名前か default。
 再開するとき：フラグを付けずに sessionId で --resume する（フラグを付けると、設定を持たない写しが元の作業コピーで始まる）。名前では再開しない（名前の --resume は必ず写しを作る）。
 
 thread.py help    コマンドと引数の一覧を出す
 thread.py start <名前> <Agent> <モデル> <依頼文>
 thread.py resume <名前> <続きの依頼>
-thread.py follow <名前>    続きの頼み方を 1 行で出す（先頭の語、タブ、理由）。語は start（その名前のスレッドが無い）・send（キャッシュが有効で動いている）・resume（キャッシュが有効で止まっている）・new（キャッシュが無い。別の名前で新しく start し、前のスレッドの PR と報告の場所を依頼文に書く）。
+thread.py follow <名前>    続きの頼み方を 1 行で出す（先頭の語、タブ、理由）。語は start（その名前のスレッドが無い）・wait（Codex のスレッドが動いている。止まるのを待つ）・send（キャッシュが有効で動いている）・resume（キャッシュが有効で止まっている）・new（キャッシュが無い。別の名前で新しく start し、前のスレッドの PR と報告の場所を依頼文に書く）。
 thread.py list    名前・状態・sessionId・PR・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか
 thread.py wait <名前>    スレッドの状態が working でなくなるまで 5 秒おきに見て、変わったら「<名前> <状態>」を 1 行出して終わる（claude agents を見るだけで、モデルは呼ばない）。
     状態は done（終わった）・blocked（承認などで止まった）・stopped・failed など。claude agents に出なくなったときは「<名前> 見つからない」。
@@ -23,15 +24,35 @@ thread.py events [件数]    このリポジトリの記録（events.db）の新
 thread.py cost    このリポジトリのスレッドごとの実績（トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
 """
-import json, re, subprocess, sys, time, pathlib, datetime
+import json, os, re, subprocess, sys, time, pathlib, datetime
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import events
+import codex_threads
 
 FIRST_LINE = "作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。"
 def settings(name):
     """スレッドの設定。AGENT_COORDINATOR_THREAD で、記録の行にスレッドの名前が付く。"""
     return json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}, "permissions": {"deny": ["TaskCreate"]}})
+PLUGIN = pathlib.Path(__file__).resolve().parent.parent
+
+
+def tool():
+    """スレッドの置き場所。環境変数 AGENT_COORDINATOR_TOOL（claude ・ codex ・ codex-cloud）で決める。無ければ、Codex の中で呼ばれたら codex、それ以外は claude。"""
+    chosen = os.environ.get("AGENT_COORDINATOR_TOOL", "")
+    if chosen in ("claude", *codex_threads.TOOLS):
+        return chosen
+    return codex_threads.LOCAL if os.environ.get("CODEX_THREAD_ID") else "claude"
+
+
+def codex_first_line(where):
+    """Codex のスレッドの依頼文の先頭。手元では、決まりの Skill のファイルの場所も渡す（プラグインが Codex に入っていなくても読める）。"""
+    line = "作業を始める前に、プラグイン agent-coordinator の Skill「thread-rules」を読んで、その決まりに従う。"
+    if where == codex_threads.LOCAL:
+        line += f"Skill が見つからないときは、{PLUGIN / 'skills' / 'thread-rules' / 'SKILL.md'} を読む。"
+    return line
+
+
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
 
@@ -90,9 +111,16 @@ def show_events(limit):
 
 
 def sessions(root):
-    out = subprocess.run(["claude", "agents", "--json", "--all"], capture_output=True, text=True, check=True).stdout
-    rows = [r for r in json.loads(out) if r.get("cwd") and pathlib.Path(r["cwd"]).is_relative_to(root)]
-    return sorted(rows, key=lambda r: r.get("startedAt", 0))
+    """このリポジトリのスレッドの行（Claude Code の背景のセッションと、Codex のスレッド）。"""
+    codex = codex_threads.rows(root)
+    try:
+        out = subprocess.run(["claude", "agents", "--json", "--all"], capture_output=True, text=True, check=True).stdout
+        rows = [r for r in json.loads(out) if r.get("cwd") and pathlib.Path(r["cwd"]).is_relative_to(root)]
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        if tool() == "claude" and not codex:
+            raise
+        rows = []  # Claude Code が無い場所（Codex だけの場所）では、Codex のスレッドだけを見る
+    return sorted(rows + codex, key=lambda r: r.get("startedAt", 0))
 
 
 def find(root, name):
@@ -139,6 +167,16 @@ def start(name, agent, model, body):
     if not NAME.match(name):
         fail(f"名前「{name}」は使えません。小文字の英数字をハイフンでつないだ名前にしてください。")
     root = repo()
+    where = tool()
+    if where in codex_threads.TOOLS:
+        if find(root, name):
+            fail(f"名前「{name}」のスレッドがすでにあります。続きなら resume、新しい目的なら別の名前で start してください。")
+        found, why = codex_threads.start(root, name, where, model, codex_first_line(where) + "\n\n" + body)
+        if not found:
+            fail(f"スレッド「{name}」を立てられませんでした。{why}")
+        print(f"session: {found}")
+        log(root, "thread_start", name, f"tool={where} model={model} session={found}", model=model)
+        return
     lack = missing_tools(root, agent)
     if lack:
         fail(f"Agent「{agent}」は、{' と '.join(lack)} を使えないので、スレッドにできません（決まりの skill を呼べず、返信も送れない）。"
@@ -165,6 +203,13 @@ def resume(name, body):
     row = find(root, name)
     if not row:
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
+    if row.get("tool") in codex_threads.TOOLS:
+        if row.get("state") == "working":
+            fail(f"スレッド「{name}」は動いています。thread.py wait で止まるのを待ってから、resume で頼んでください。")
+        codex_threads.resume(root, name, body)
+        print(f"session: {row['sessionId']}")
+        log(root, "thread_resume", name, f"session={row['sessionId']}")
+        return
     if row.get("pid"):
         fail(f"スレッド「{name}」は動いています。SendMessage でスレッドの名前あてに頼み、thread.py wait を Monitor で張ってください。")
     r = subprocess.run(["claude", "--bg", "--resume", row["sessionId"], body], cwd=root, capture_output=True, text=True)
@@ -218,6 +263,9 @@ def pr(name):
 
 
 def report(row):
+    if row.get("tool") in codex_threads.TOOLS:
+        path = codex_threads.report_path(repo(), row["name"])
+        return str(path) if path.exists() else "-"
     path = pathlib.Path.home() / ".claude" / "jobs" / str(row.get("id")) / "tmp" / "report.md"
     return str(path) if path.exists() else "-"
 
@@ -282,6 +330,12 @@ def follow(name):
     row = find(repo(), name)
     if not row:
         print("start\tその名前のスレッドが無いので、start で立てる。")
+        return
+    if row.get("tool") in codex_threads.TOOLS:
+        if row.get("state") == "working":
+            print("wait\t動いているので、thread.py wait で止まるのを待ってから、resume で頼む。")
+        else:
+            print("resume\t止まっているので、resume で頼む（Codex は、id で会話を引き継ぐ）。")
         return
     a = activity(row["sessionId"])
     age = time.time() - a[0] if a else None
@@ -454,6 +508,12 @@ def end(name):
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
     failed = False
     log(repo(), "thread_end", name, f"id={row['id']}")
+    if row.get("tool") in codex_threads.TOOLS:
+        problem = codex_threads.end(repo(), name)
+        if problem:
+            fail(f"スレッド「{name}」を片づけられませんでした。{problem}")
+        print(f"removed {row['id']}")
+        return
     started = start_service()
     subprocess.run(["claude", "stop", row["id"]], capture_output=True, text=True)  # 止まっているスレッドでは失敗する。消せたかは claude rm の結果で見る
     r = subprocess.run(["claude", "rm", row["id"]], capture_output=True, text=True)
