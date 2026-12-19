@@ -117,8 +117,8 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 
 | 項目 | 確かめたこと |
 |---|---|
-| skill の長さ | `claude -p` の入力トークンから基準を引いて測りました。`coordinator-rules` の本文 8,711 バイト（3,519 文字）が、Sonnet で約 3,080 トークン、Haiku と Opus で 3,120 トークンです。1 文字約 0.9 トークン、1 バイト約 0.35 トークンで、5,000 トークンは約 14,000 バイトです。`tests/test_skill_size.py` の 9,000 バイトは、これに対して約 1.5 倍の余裕があります |
-| hook の経路の余裕 | 規則 2 つ（`coordinator-rules` と `coordinator-local`）で 7,843 文字（0.37.0 で数え直した値）、記録の節が最悪で約 1,600 文字、合計 9,443 文字です。そのため `restore_rules.py` の `fit_events` が、記録の節を、余裕 500 文字（`HOOK_MARGIN`）を残した残りに収めます（上限は `HOOK_LIMIT`）。`tests/test_restore_rules.py` の `HookLimit` が見ます |
+| skill の長さ | `claude -p` の入力トークンから基準を引いて測りました。`coordinator-rules` の本文 8,711 バイト（3,519 文字）が、Sonnet で約 3,080 トークン、Haiku と Opus で 3,120 トークンです。1 文字約 0.9 トークン、1 バイト約 0.35 トークンで、5,000 トークンは約 14,000 バイトです。0.38.0 の `coordinator-rules` は 4,984 バイトです。`tests/test_skill_size.py` の 9,000 バイトは、これに対して約 1.5 倍の余裕があります |
+| hook の経路の余裕 | 規則 2 つ（`coordinator-rules` と `coordinator-local`）で 4,044 文字（0.38.0 で数え直した値）、記録の節が最悪で約 1,600 文字、合計 5,644 文字です。上限に近づいたときは `restore_rules.py` の `fit_events` が、記録の節を、余裕 500 文字（`HOOK_MARGIN`）を残した残りに収めます（上限は `HOOK_LIMIT`）。`tests/test_restore_rules.py` の `HookLimit` が見ます |
 | compact の時点の記録 | `SessionStart`（compact）の時点では、会話の記録に、新しい `compact_boundary` の行が、まだ無いことを実機で確かめました。そのため、境目の位置ではなく、compact の回数（state の `_compacts`）と、記録にある境目の数を比べます。位置は、記録した値と実際の値がずれました（62 と 63） |
 | 標準の付け直し | 1 つのプロセスの中で、モデルが Skill を呼び出していれば、Claude Code が自分で付け直します（hook を外して、自動の compact を起こして確認）。再開（`--resume`、`thread.py resume`）した新しいプロセスでは、呼び出した記録を忘れて、付け直しません。hook が入れる経路（コーディネーターの役割による起動時の差し込み）は、モデルが Skill を呼んだ記録が無いので、標準の付け直しの対象にならず、hook が要ります |
 | 二重になる場合 | hook が有効で、モデルが同じプロセスの中で Skill を自分で呼び出すと、compact の後に規則が 2 回入ります（約 3,100 トークンの無駄）。コーディネーターの普通の経路では起きません。今は直しません |
