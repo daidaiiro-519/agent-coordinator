@@ -1,0 +1,138 @@
+import importlib.util
+import io
+import json
+import pathlib
+import types
+import unittest
+from unittest import mock
+
+SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "plugins" / "agent-coordinator" / "scripts"
+spec = importlib.util.spec_from_file_location("coordinator_mcp", SCRIPTS / "mcp.py")
+mcp = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mcp)
+
+CODEX = {"x-codex-turn-metadata": {}, "threadId": "t-1"}
+
+
+class Run:
+    """subprocess.run の代わり。呼ばれた引数を覚えて、決めた結果を返す。"""
+
+    def __init__(self, code=0, out="ok\n", err=""):
+        self.calls, self.result = [], types.SimpleNamespace(returncode=code, stdout=out, stderr=err)
+
+    def __call__(self, argv, **kw):
+        self.calls.append((argv[2:], kw))
+        return self.result
+
+
+class Commands(unittest.TestCase):
+    def call(self, name, arguments, meta=None, run=None):
+        run = run or Run()
+        with mock.patch.object(mcp.role, "remember", return_value=False):
+            return mcp.call(name, arguments, meta, run), run
+
+    def test_each_tool_runs_the_command_of_the_same_name(self):
+        cases = [
+            ("start", {"name": "a", "request": "依頼"}, ["start", "a", "-", "default", "依頼"]),
+            ("start", {"name": "a", "request": "依頼", "agent": "x:thread", "model": "sonnet"}, ["start", "a", "x:thread", "sonnet", "依頼"]),
+            ("resume", {"name": "a", "request": "続き"}, ["resume", "a", "続き"]),
+            ("follow", {"name": "a"}, ["follow", "a"]),
+            ("end", {"name": "a"}, ["end", "a"]),
+            ("list", {}, ["list"]),
+            ("wait", {"name": "a"}, ["wait", "a", str(mcp.WAIT_SECONDS)]),
+            ("wait", {"name": "a", "seconds": 30}, ["wait", "a", "30"]),
+            ("merge", {"name": "a"}, ["merge", "a"]),
+            ("merge", {"name": "a", "approved": True}, ["merge", "a", "--approved"]),
+            ("accept", {"name": "a", "note": "直す"}, ["accept", "a", "直す"]),
+            ("accept", {"name": "a", "done": 0}, ["accept", "a", "--done", "0"]),
+            ("events", {}, ["events"]),
+            ("events", {"count": 5}, ["events", "5"]),
+            ("cost", {}, ["cost"]),
+            ("sweep", {}, ["sweep"]),
+            ("keypoints", {}, ["keypoints"]),
+        ]
+        for name, arguments, expected in cases:
+            result, run = self.call(name, arguments)
+            self.assertEqual(run.calls[0][0], expected, name)
+            self.assertEqual(result, {"content": [{"type": "text", "text": "ok"}], "isError": False})
+
+    def test_every_tool_is_a_command_of_thread_py(self):
+        usage = (SCRIPTS / "thread.py").read_text(encoding="utf-8")
+        for name in mcp.TOOLS:
+            self.assertIn(f"thread.py {name}", usage)
+
+    def test_place_chooses_where_the_thread_runs(self):
+        run = self.call("start", {"name": "a", "request": "依頼", "place": "codex-cloud"})[1]
+        self.assertEqual(run.calls[0][1]["env"]["AGENT_COORDINATOR_TOOL"], "codex-cloud")
+
+    def test_a_failed_command_returns_its_output_as_an_error(self):
+        result = self.call("list", {}, run=Run(1, "", "読めない\n"))[0]
+        self.assertEqual(result, {"content": [{"type": "text", "text": "読めない"}], "isError": True})
+
+    def test_missing_or_conflicting_arguments_fail_without_running(self):
+        for name, arguments in (("start", {"name": "a"}), ("accept", {"name": "a"}), ("accept", {"name": "a", "note": "x", "done": 1})):
+            result, run = self.call(name, arguments)
+            self.assertTrue(result["isError"])
+            self.assertEqual(run.calls, [])
+
+    def test_new_key_points_go_through_a_file_that_is_removed(self):
+        seen = {}
+
+        def run(argv, **kw):
+            seen["text"] = pathlib.Path(argv[3]).read_text(encoding="utf-8")
+            seen["path"] = pathlib.Path(argv[3])
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        result = self.call("keypoints", {"text": "- ゴール：x\n"}, run=run)[0]
+        self.assertEqual(seen["text"], "- ゴール：x\n")
+        self.assertFalse(seen["path"].exists())
+        self.assertEqual(result["content"][0]["text"], "（出力は無い）")
+
+
+class CodexSession(unittest.TestCase):
+    def test_the_codex_conversation_id_reaches_thread_py_and_is_recorded_as_the_coordinator(self):
+        run = Run()
+        with mock.patch.object(mcp.role, "remember", return_value=True) as remember, mock.patch.object(mcp.role, "start_sweep") as sweep:
+            mcp.call("list", {}, CODEX, run)
+        self.assertEqual(run.calls[0][1]["env"]["CODEX_THREAD_ID"], "t-1")
+        remember.assert_called_once_with("t-1")
+        self.assertEqual(sweep.call_args[0][1], "t-1")
+
+    def test_the_sweep_starts_only_when_the_coordinator_is_newly_recorded(self):
+        with mock.patch.object(mcp.role, "remember", return_value=False), mock.patch.object(mcp.role, "start_sweep") as sweep:
+            mcp.call("list", {}, CODEX, Run())
+        sweep.assert_not_called()
+
+    def test_a_call_that_is_not_from_codex_records_nothing(self):
+        run = Run()
+        with mock.patch.dict(mcp.os.environ, {}, clear=False), mock.patch.object(mcp.role, "remember") as remember:
+            mcp.os.environ.pop("CODEX_THREAD_ID", None)
+            mcp.call("list", {}, {"threadId": "t-1"}, run)
+        remember.assert_not_called()
+        self.assertNotIn("CODEX_THREAD_ID", run.calls[0][1]["env"])
+
+
+class Protocol(unittest.TestCase):
+    def talk(self, *messages):
+        out = io.StringIO()
+        with mock.patch.object(mcp.sys, "stdout", out):
+            mcp.serve([json.dumps(m) for m in messages])
+        return [json.loads(line) for line in out.getvalue().splitlines()]
+
+    def test_initialize_and_tools_list(self):
+        first, second = self.talk({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}, {"method": "notifications/initialized"},
+                                  {"id": 2, "method": "tools/list"})
+        self.assertEqual(first["result"]["protocolVersion"], "2025-06-18")
+        self.assertEqual([t["name"] for t in second["result"]["tools"]], list(mcp.TOOLS))
+        self.assertTrue(all(t["description"] and t["inputSchema"]["type"] == "object" for t in second["result"]["tools"]))
+
+    def test_an_unknown_tool_and_a_broken_line_get_errors(self):
+        answers = self.talk({"id": 1, "method": "tools/call", "params": {"name": "nope"}})
+        self.assertEqual(answers[0]["error"]["code"], -32602)
+        out = io.StringIO()
+        with mock.patch.object(mcp.sys, "stdout", out):
+            mcp.serve(["{broken"])
+        self.assertEqual(json.loads(out.getvalue())["error"]["code"], -32700)
+
+
+if __name__ == "__main__":
+    unittest.main()

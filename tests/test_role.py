@@ -197,7 +197,7 @@ class SweepWhenTheCodexCoordinatorIsKnown(unittest.TestCase):
     def test_start_sweep_runs_thread_py_sweep_detached_and_ignores_failures(self):
         calls = []
         self.original("/repo", popen=lambda cmd, **kw: calls.append((cmd, kw)))
-        self.assertEqual(calls[0][0][1:], [str(check_git_write.THREAD), "sweep"])
+        self.assertEqual(calls[0][0][1:], [str(role.THREAD), "sweep"])
         self.assertEqual((calls[0][1]["cwd"], calls[0][1]["start_new_session"]), ("/repo", True))
 
         def boom(cmd, **kw):

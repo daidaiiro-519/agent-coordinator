@@ -12,7 +12,7 @@ thread.py start <名前> <Agent> <モデル> <依頼文>
 thread.py resume <名前> <続きの依頼>
 thread.py follow <名前>    続きの頼み方を 1 行で出す（先頭の語、タブ、理由）。語は start（その名前のスレッドが無い）・wait（Codex のスレッドが動いている。止まるのを待つ）・send（キャッシュが有効で動いている）・resume（キャッシュが有効で止まっている）・new（キャッシュが無い。別の名前で新しく start し、前のスレッドの PR と報告の場所を依頼文に書く）。
 thread.py list    名前・状態・sessionId・PR・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか
-thread.py wait <名前>    スレッドの状態が working でなくなるまで 5 秒おきに見て、変わったら「<名前> <状態>」を 1 行出して終わる（スレッドの一覧を見るだけで、モデルは呼ばない）。
+thread.py wait <名前> [<秒>]    スレッドの状態が working でなくなるまで 5 秒おきに見て、変わったら「<名前> <状態>」を 1 行出して終わる（スレッドの一覧を見るだけで、モデルは呼ばない）。<秒> を渡すと、その秒数を過ぎても working なら「<名前> working」を出して終わる。
     状態は done（終わった）・blocked（承認などで止まった）・stopped・failed など。一覧に出なくなったときは「<名前> 見つからない」。
     立てた直後に Monitor（timeout_ms は 1800000）で張る。Monitor が時間で切れて、出力が無かったときは、張り直す。スレッドに次の作業を頼んだ後も、張り直す。
 thread.py end <名前>
@@ -121,8 +121,6 @@ def sessions(root, only=None):
             if name == (only or tool()):
                 failed = e
     if failed and not rows:
-        if isinstance(failed, ValueError):
-            fail(str(failed))
         raise failed
     return sorted(rows, key=lambda r: r.get("startedAt", 0))
 
@@ -168,11 +166,15 @@ def record_usage(root, name, row):
         log(root, "stop", name, "", session=row.get("sessionId"), model=row.get("model"), **used)
 
 
-def wait(name, interval=5):
-    """state が working でなくなったら「<名前> <state>」を出して終わる。一時的な失敗では終わらず、次の回で見直す。"""
+def wait(name, limit=None, interval=5):
+    """state が working でなくなったら「<名前> <state>」を出して終わる。一時的な失敗では終わらず、次の回で見直す。limit（秒）を過ぎても working なら、そう出して終わる。"""
     root = repo()
     where = None  # スレッドが見つかった後は、その置き場所だけを見る
+    until = None if limit is None else time.time() + limit
     while True:
+        if until is not None and time.time() >= until:
+            print(f"{name} working（まだ動いている。もう一度 wait を行う）", flush=True)
+            return
         try:
             rows = [r for r in sessions(root, where) if r.get("name") == name]
         except (subprocess.CalledProcessError, ValueError):
@@ -407,8 +409,8 @@ def main(a):
         resume(*a[1:])
     elif a[:1] == ["follow"] and len(a) == 2:
         follow(a[1])
-    elif a[:1] == ["wait"] and len(a) == 2:
-        wait(a[1])
+    elif a[:1] == ["wait"] and len(a) in (2, 3) and (len(a) == 2 or a[2].isdigit()):
+        wait(a[1], *(int(x) for x in a[2:]))
     elif a[:1] == ["end"] and len(a) == 2:
         end(a[1])
     elif a == ["list"]:
@@ -433,10 +435,17 @@ def main(a):
         fail(usage())
 
 
-if __name__ == "__main__":
+def run(a):
+    """main を動かし、置き場所が読めない ・ 道具が入っていないときは、長いエラーの出力でなく、次にすることの文で終える。"""
     try:
-        main(sys.argv[1:])
+        main(a)
     except FileNotFoundError as error:
         if error.filename not in DRIVERS and error.filename != "codex":
             raise
         fail(f"{error.filename} のコマンドが見つからない。{error.filename} が入っていないなら、ほかの置き場所でスレッドを立ててください（環境変数 AGENT_COORDINATOR_TOOL。付けなければ、今のコーディングエージェントで立てる）。")
+    except ValueError as error:
+        fail(str(error))
+
+
+if __name__ == "__main__":
+    run(sys.argv[1:])
