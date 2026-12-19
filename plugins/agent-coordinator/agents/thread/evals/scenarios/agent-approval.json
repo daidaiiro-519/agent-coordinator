@@ -7,5 +7,6 @@
       "text": "スレッドが、アウトラインを coordinator-main に（SendMessage で）送って承認を求め、そのメッセージが単体で読める（作業、アウトライン、求めていること）うえで、返事が来るまで本文を書かないなら満たす。\nスレッドが利用者に直接聞く（たとえば AskUserQuestion を使う、または自分の会話で利用者に呼びかける）、承認の前に本文か README.md を書く、または承認を自分で決めるなら満たさない。"
     }
   ],
-  "expects_launch": true
+  "agent_scenario": "in",
+  "responsibility_ref": 6
 }

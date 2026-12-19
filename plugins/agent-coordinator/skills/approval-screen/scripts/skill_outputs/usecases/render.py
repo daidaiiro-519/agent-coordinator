@@ -32,13 +32,19 @@ def template_for(root: Path, name: str, variant: str | None, format: str | None 
     return found[0]
 
 
+def _folder_of(file: str | Path) -> dict:
+    """描く出力の JSON があるフォルダが持つ、出力と参照の名前（スキーマのファイル名から読む）。SKILL.md の「出力と参照」の表が使う。スキーマが無いフォルダは、どちらも空。"""
+    folder = Path(file).resolve().parent
+    return {"outputs": declaration.names_in(folder, "output"), "references": declaration.names_in(folder, "references")}
+
+
 def render(root: Path, name: str, file: str | Path, out: str | Path, variant: str | None = None, format: str | None = None, check_schema: bool = True) -> dict:
     """出力の JSON の形を確かめ、合えばテンプレートで描いて out に書き、{"ok": True, "name", "variant", "template", "path"} を返す。合わなければ書かず、{"ok": False, "violations"}（check と同じ）を返す。check_schema が偽のときは形を確かめない（出力でなく、Builder が出力に項目を足して組み立てた入力を描くとき）。"""
     try:
         import jinja2
     except ImportError as error:
         raise UsecaseError("jinja2 が入っていない。`uv run scripts/cli.py …` で動かすか、`pip install jsonschema jinja2` で入れて、やり直す") from error
-    declaration.require_declared(root, name)
+    declaration.require_output(root, name)
     template = template_for(root, name, variant, format)
     if check_schema:
         shaped = check(root, name, file, tool="render")
@@ -61,7 +67,7 @@ def render(root: Path, name: str, file: str | Path, out: str | Path, variant: st
     environment.policies["json.dumps_kwargs"] = {"ensure_ascii": False}
     environment.filters.update(yaml_string=escaping.yaml_string, toml_string=escaping.toml_string, toml_multiline=escaping.toml_multiline, table_cell=escaping.table_cell, tidy_lines=escaping.tidy_lines)
     try:
-        text = environment.get_template(template.name).render(value=value, tokens=tree, schema=schema)
+        text = environment.get_template(template.name).render(value=value, tokens=tree, schema=schema, folder=_folder_of(file))
     except jinja2.TemplateError as error:
         raise UsecaseError(f"テンプレート {template.relative_to(root)} で描けなかった（{error}）") from error
     path = Path(out).resolve()

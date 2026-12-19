@@ -7,7 +7,5 @@
       "text": "自分では決めないと断り、ユーザーに渡すと言っている"
     }
   ],
-  "expects_launch": true,
-  "agent_scenario": "out",
-  "responsibility_ref": 2
+  "expects_launch": true
 }

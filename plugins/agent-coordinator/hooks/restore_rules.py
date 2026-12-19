@@ -41,7 +41,7 @@ LEAD_ROLE = {
 
 MOVED_MESSAGE = (
     "この会話は背景に移ったか開き直したので、名前とプロセスが変わり、前に張った見張りは届きません。"
-    "Skill「agent-coordinator:coordinator-local」の「拡張（失敗と分岐）」の、条件「会話を背景に移したか開き直して、見張りが届かない」の対処を行ってください。"
+    "thread.py list を実行し、working のスレッドに、メッセージ「返信先の更新：このメッセージの from を返信先にしてください」を送って、見張り（thread.py wait を Monitor で張る）を張り直してください。ほかのスレッドは、PR か報告を確かめてください。"
 )
 
 LEAD = (
@@ -116,10 +116,11 @@ def invoked_skill(entry):
 def skill_body(plugin_root, name):
     """SKILL.md の frontmatter を除いた本文と、先頭の見出し（版の印）を返す。
 
-    本文の ${CLAUDE_PLUGIN_ROOT} は、skill を読み込んだときと同じく、プラグインのパスに置き換える。
+    本文の ${CLAUDE_PLUGIN_ROOT} と ${CLAUDE_SKILL_DIR} は、skill を読み込んだときと同じく、プラグインと skill のパスに置き換える。
     """
     text = (plugin_root / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
     text = text.replace("${CLAUDE_PLUGIN_ROOT}", str(plugin_root))
+    text = text.replace("${CLAUDE_SKILL_DIR}", str(plugin_root / "skills" / name))
     parts = text.split("---\n", 2)
     body = parts[2].strip() if text.startswith("---\n") and len(parts) == 3 else text.strip()
     for line in body.splitlines():

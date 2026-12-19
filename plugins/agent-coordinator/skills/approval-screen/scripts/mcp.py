@@ -15,13 +15,11 @@ sys.path.insert(0, str(HERE))
 
 from skill_outputs.entries import interface  # noqa: E402
 from skill_outputs.entries.mcp_server import serve  # noqa: E402
-from skill_outputs.usecases import declaration  # noqa: E402
 
 ROOT = HERE.parent  # skill.json があるフォルダ
 SERVER_INFO = {"name": "skill-outputs", "version": "0.1.0"}
 
-AVAILABLE = interface.mcp_tools(ROOT)
-TOOLS = {name: AVAILABLE[name] for name in declaration.exposed_tools(ROOT, list(AVAILABLE))}  # skill.json の scripts.tools に宣言した物だけを出す
+TOOLS = interface.mcp_tools(ROOT)
 
 if __name__ == "__main__":
     sys.exit(serve(TOOLS, SERVER_INFO))

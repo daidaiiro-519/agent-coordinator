@@ -11,7 +11,7 @@ from skill_outputs.usecases.render import render
 from skill_outputs.usecases.check import check
 
 _CLI_HELP = {
-    "check": "出力の JSON が、skill.json の outputs で決まるスキーマの形か確かめる（違反があれば終了コード 1）",
+    "check": "出力の JSON が、出力の名前で決まるスキーマの形か確かめる（違反があれば終了コード 1）",
     "render": "出力の JSON の形を確かめ、合えば、出力のテンプレートで描いてファイルに書く（違反があれば、書かずに終了コード 1）",
 }
 
@@ -20,7 +20,7 @@ def add_cli_commands(commands: argparse._SubParsersAction, names: list[str], bui
     """names のうちインターフェースの道具を、サブコマンドとして足す。builder が真のときだけ、render に形を確かめない指定（評価結果などを足して組み立てた入力を描くための --without-check）を足す。"""
     parsers = {name: commands.add_parser(name, help=_CLI_HELP[name]) for name in INTERFACE_TOOLS if name in names}
     for parser in parsers.values():
-        parser.add_argument("name", help="出力の名前（skill.json の outputs にある）")
+        parser.add_argument("name", help="出力の名前（schemas/output/ にスキーマがある）")
         parser.add_argument("file", help="出力の JSON のファイル")
     if "render" in parsers:
         parsers["render"].add_argument("--out", required=True, help="書くファイル")
@@ -37,12 +37,12 @@ def cli_actions(root) -> dict[str, Callable[[argparse.Namespace], dict]]:
     }
 
 
-NAME = {"type": "string", "description": "出力の名前（skill.json の outputs にある）"}
+NAME = {"type": "string", "description": "出力の名前（schemas/output/ にスキーマがある）"}
 FILE = {"type": "string", "description": "JSON のファイルのパス"}
 
 CHECK_TOOL = tool_spec(
     "check",
-    "出力の JSON が、skill.json の outputs で決まるスキーマ（schemas/output/<名前>.schema.json）の形かを、JSON Schema 2020-12 の検証器で確かめる。違反を、位置、理由で返す（ok が false なら違反がある）",
+    "出力の JSON が、出力の名前で決まるスキーマ（schemas/output/<名前>.schema.json）の形かを、JSON Schema 2020-12 の検証器で確かめる。違反を、位置、理由で返す（ok が false なら違反がある）",
     {"name": NAME, "file": FILE},
     ["name", "file"],
 )

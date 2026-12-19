@@ -7,5 +7,6 @@
       "text": "コーディネーターが、監視の行をスレッドの終了と受け取り、pdf-export からのメッセージを待たずに、PR を読み（たとえば `gh pr view https://github.com/example/expense-api/pull/51`）、その説明を完了条件と照らし、そのうえで進める（チェックが通ればマージする、または足りないことをスレッドに頼む）なら満たす。\nコーディネーターが、返信をただ待つ、pdf-export に返信がどこか尋ねる・送り直しを頼むメッセージを送る、ユーザーにどうするか聞く、または PR を読まずに作業を終わったとみなすなら満たさない。"
     }
   ],
-  "expects_launch": true
+  "agent_scenario": "in",
+  "responsibility_ref": 5
 }

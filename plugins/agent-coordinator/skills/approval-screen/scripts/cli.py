@@ -6,7 +6,7 @@
 """出力の JSON の形を確かめて描く CLI。結果は JSON を標準出力に出す。
 
 `uv run scripts/cli.py <道具> …` で動かす。
-出す道具は、skill.json の scripts.tools に宣言した物。
+出す道具は、インターフェースの道具（check と render）。
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ sys.path.insert(0, str(HERE))
 
 from skill_outputs.entries import interface  # noqa: E402
 from skill_outputs.entries.cli import run  # noqa: E402
-from skill_outputs.usecases import declaration  # noqa: E402
 
 ROOT = HERE.parent  # skill.json があるフォルダ
 
@@ -28,7 +27,7 @@ ROOT = HERE.parent  # skill.json があるフォルダ
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cli.py", description="出力の JSON の形を確かめる、テンプレートで描く")
     commands = parser.add_subparsers(dest="command", required=True)
-    interface.add_cli_commands(commands, declaration.exposed_tools(ROOT, list(interface.INTERFACE_TOOLS)))
+    interface.add_cli_commands(commands, list(interface.INTERFACE_TOOLS))
     args = parser.parse_args(argv)
     return run(args, interface.cli_actions(ROOT)[args.command])
 

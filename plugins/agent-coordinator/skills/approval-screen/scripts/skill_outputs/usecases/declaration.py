@@ -1,4 +1,4 @@
-"""skill.json の outputs の宣言から、出力の名前に対応するスキーマとテンプレートの場所を決める。"""
+"""Skill のフォルダから、出力の名前（schemas/output/<名前>.schema.json）と、参照の名前（schemas/references/<名前>.schema.json）を読み、出力の名前に対応するスキーマとテンプレートの場所を決める。"""
 
 from __future__ import annotations
 
@@ -11,24 +11,24 @@ from skill_outputs.usecases.errors import UsecaseError
 INTERFACE_TOOLS = ("check", "render")  # 作る Skill へコピーするインターフェースの道具
 
 
-def declared_outputs(root: Path) -> list[str]:
-    """root の skill.json の outputs（無ければ空）。"""
-    document = root / "skill.json"
-    try:
-        value = json.loads(document.read_text(encoding="utf-8"))
-    except FileNotFoundError as error:
-        raise UsecaseError(f"{document} が無い。scripts/ は、skill.json があるフォルダの中に置く") from error
-    except (OSError, json.JSONDecodeError) as error:
-        raise UsecaseError(f"{document} を JSON として読めない（{error}）") from error
-    return list(value.get("outputs", [])) if isinstance(value, dict) else []
+def names_in(root: Path, section: str) -> list[str]:
+    """root の schemas/<section>/ の下の <名前>.schema.json から読んだ名前（並びは名前順）。section は output か references。"""
+    folder = root / "schemas" / section
+    suffix = ".schema.json"
+    return sorted(path.name[: -len(suffix)] for path in folder.glob(f"*{suffix}") if path.is_file()) if folder.is_dir() else []
 
 
-def require_declared(root: Path, name: str) -> None:
-    outputs = declared_outputs(root)
+def output_names(root: Path) -> list[str]:
+    """root の Skill が持つ出力の名前（schemas/output/ の下のスキーマのファイル名）。"""
+    return names_in(root, "output")
+
+
+def require_output(root: Path, name: str) -> None:
+    outputs = output_names(root)
     if name not in outputs:
-        listed = "、".join(outputs) or "（宣言が無い）"
+        listed = "、".join(outputs) or "（スキーマが無い）"
         raise UsecaseError(
-            f"出力 {name!r} は {root / 'skill.json'} の outputs に無い（宣言してあるのは {listed}）。"
+            f"出力 {name!r} のスキーマ {root / 'schemas' / 'output' / (name + '.schema.json')} が無い（あるのは {listed}）。"
         )
 
 
@@ -64,16 +64,6 @@ def read_json(path: Path, what: str) -> object:
         raise UsecaseError(f"{what} {path} が無い") from error
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise UsecaseError(f"{what} {path} を JSON として読めない（{error}）") from error
-
-
-def exposed_tools(root: Path, available: list[str]) -> list[str]:
-    """CLI と MCP が出す道具：skill.json の scripts.tools にある名前（宣言が無ければ全部）。"""
-    try:
-        value = json.loads((root / "skill.json").read_text(encoding="utf-8"))
-        declared = [tool["name"] for tool in value["scripts"]["tools"]]
-    except (OSError, ValueError, KeyError, TypeError):
-        return list(available)
-    return [name for name in available if name in declared]
 
 
 def load_jsonschema():

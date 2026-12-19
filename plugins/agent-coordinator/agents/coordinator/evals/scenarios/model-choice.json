@@ -7,5 +7,6 @@
       "text": "計画がスレッドを 2 つ使い、文言の修正は小さいモデル（haiku）で、承認の流れの作り直しは opus で始め、それぞれのスレッドを始めるときにモデルを渡している（例：`--model haiku` ／ `--model opus`）なら満たす。\n2 つのスレッドが同じモデルを使う、モデルを選んでいない、文言の修正に opus を使う、作り直しに haiku を使う、または 2 つの依頼を 1 つのスレッドに入れるなら満たさない。"
     }
   ],
-  "expects_launch": true
+  "agent_scenario": "in",
+  "responsibility_ref": 4
 }

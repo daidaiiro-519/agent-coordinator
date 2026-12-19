@@ -1,3 +1,4 @@
+import io
 import importlib.util
 import json
 import pathlib
@@ -278,6 +279,24 @@ class ThreadCommand(unittest.TestCase):
         self.assertIn("PR と報告の場所", out)
         self.assertEqual(self.follow_out([row("csv-reader", "s-1", 1)], None)[0], "new")
 
+    def test_merge_without_checks_needs_the_user(self):
+        fake = self.merge_fake("人の承認が要るか：要らない", checks=[])
+        code, _, err = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("自動レビューもチェックも無い", err)
+        self.assertIn("--approved", err)
+        fake = self.merge_fake("人の承認が要るか：要らない", checks=[])
+        with mock.patch.object(thread, "sweep"):
+            code, _, _ = self.run_main(fake, "merge", "csv-reader", "--approved")
+        self.assertEqual(code, 0)
+
+    def test_help_prints_commands_only(self):
+        code, out, _ = self.run_main(Fake([]), "help")
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("thread.py help"))
+        self.assertIn("thread.py merge <名前> [--approved]", out)
+        self.assertNotIn("立てるとき：", out)
+
     def test_merge_stops_on_conflict(self):
         fake = self.merge_fake("人の承認が要るか：要らない", mergeable="CONFLICTING")
         code, _, err = self.run_main(fake, "merge", "csv-reader")
@@ -463,6 +482,37 @@ class ThreadCommand(unittest.TestCase):
         code, _, err = self.run_main(run, "list")
         self.assertEqual(code, 1)
         self.assertIn("git のリポジトリの中で実行してください", err)
+
+
+class AgentTools(unittest.TestCase):
+    def write(self, root, name, front):
+        d = pathlib.Path(root) / ".claude" / "agents"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{name}.md").write_text(f"---\nname: {name}\n{front}---\n\n本文\n", encoding="utf-8")
+
+    def test_agent_without_skill_or_send_message_is_reported(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(pathlib.Path, "home", return_value=pathlib.Path(root) / "home"):
+            self.write(root, "drafter", "tools: Read, Write, Edit\n")
+            self.assertEqual(thread.missing_tools(root, "drafter"), ["Skill", "SendMessage"])
+            self.write(root, "lister", "tools:\n  - Read\n  - Skill\n  - SendMessage\n")
+            self.assertEqual(thread.missing_tools(root, "lister"), [])
+            self.write(root, "denied", "disallowedTools: SendMessage\n")
+            self.assertEqual(thread.missing_tools(root, "denied"), ["SendMessage"])
+
+    def test_agent_without_tools_or_definition_is_allowed(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(pathlib.Path, "home", return_value=pathlib.Path(root) / "home"):
+            self.write(root, "open", "description: x\n")
+            self.assertEqual(thread.missing_tools(root, "open"), [])
+            self.assertEqual(thread.missing_tools(root, "unknown"), [])
+            self.assertEqual(thread.missing_tools(root, "agent-coordinator:thread"), [])
+
+    def test_start_refuses_agent_that_cannot_reply(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(pathlib.Path, "home", return_value=pathlib.Path(root) / "home"):
+            self.write(root, "drafter", "tools: Read, Write\n")
+            err = io.StringIO()
+            with mock.patch.object(thread, "repo", return_value=pathlib.Path(root)), mock.patch("sys.stderr", err), self.assertRaises(SystemExit):
+                thread.start("readme", "drafter", "haiku", "依頼")
+            self.assertIn("サブエージェントとして使う", err.getvalue())
 
 
 class PendingMark(unittest.TestCase):
