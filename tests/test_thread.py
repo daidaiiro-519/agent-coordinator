@@ -653,3 +653,11 @@ class KeyPoints(unittest.TestCase):
             thread.main(["keypoints", str(self.root / "missing.md")])
         self.assertIn("読めない", err.getvalue())
         self.assertEqual(self.run_command(), "- ゴール：x\n")
+
+    def test_a_place_that_cannot_be_written_fails_with_the_next_step(self):
+        source = self.root / "new.md"
+        source.write_text("- ゴール：x\n", encoding="utf-8")
+        (self.root / ".git").write_text("", encoding="utf-8")  # フォルダを作れない
+        with mock.patch("sys.stderr", io.StringIO()) as err, self.assertRaises(SystemExit):
+            thread.main(["keypoints", str(source)])
+        self.assertIn("サンドボックスの外", err.getvalue())

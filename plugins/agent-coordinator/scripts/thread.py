@@ -360,8 +360,11 @@ def keypoints(source=None):
             text = pathlib.Path(source).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as error:
             fail(f"{source} を読めない（{error}）。要点の全文を書いたファイルを渡してください。")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text.rstrip("\n") + "\n", encoding="utf-8")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text.rstrip("\n") + "\n", encoding="utf-8")
+        except OSError as error:
+            fail(f"要点を {path} に書けない（{error}）。サンドボックスの中で実行しているなら、サンドボックスの外での実行を求めて、同じコマンドをやり直してください。")
     print(path.read_text(encoding="utf-8").rstrip("\n") if path.exists() else "要点は、まだ無い。")
 
 
