@@ -9,7 +9,7 @@ sys.path.insert(0, str(HOOKS))
 import check_git_write, check_write, role
 
 REAL_START_SWEEP = check_git_write.start_sweep
-check_git_write.start_sweep = lambda cwd: None  # テストから、本物の片づけを始めない
+check_git_write.start_sweep = lambda *a, **k: None  # テストから、本物の片づけを始めない
 
 
 class Role(unittest.TestCase):
@@ -175,7 +175,7 @@ class SweepWhenTheCodexCoordinatorIsKnown(unittest.TestCase):
         self.env = {"XDG_STATE_HOME": self.tmp.name, "PLUGIN_ROOT": "/p"}
         self.started = []
         self.original = REAL_START_SWEEP
-        patcher = mock.patch.object(check_git_write, "start_sweep", self.started.append)
+        patcher = mock.patch.object(check_git_write, "start_sweep", lambda cwd, session=None, **k: self.started.append(cwd))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -204,6 +204,13 @@ class SweepWhenTheCodexCoordinatorIsKnown(unittest.TestCase):
             raise OSError("no")
         self.original("/repo", popen=boom)
         self.original(None, popen=boom)
+
+        once = []
+        env = {"AGENT_COORDINATOR_TMP": self.tmp.name}
+        for _ in range(2):  # 同じセッションで 2 回呼ばれても、始めるのは 1 回
+            self.original("/repo", "cx/9", popen=lambda cmd, **kw: once.append(cmd), env=env)
+        self.original("/repo", "cx-10", popen=lambda cmd, **kw: once.append(cmd), env=env)
+        self.assertEqual(len(once), 2)
 
         def bad(cmd, **kw):
             raise ValueError("embedded null byte")

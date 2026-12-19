@@ -174,12 +174,20 @@ def thread_push_blocked(args, cwd):
 THREAD = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "thread.py"
 
 
-def start_sweep(cwd, popen=subprocess.Popen):
+def start_sweep(cwd, session=None, popen=subprocess.Popen, env=None):
     """Codex のコーディネーターが決まったとき（そのセッションが、初めて thread.py を呼ぶとき）に、終わったスレッドの片づけ（thread.py sweep）を、待たずに始める。
-    Claude Code は、SessionStart の hook（sweep_on_start.py）が行う。Codex は、始まった時点ではコーディネーターか分からないので、ここで行う。失敗しても、コマンドを止めない。"""
-    if not isinstance(cwd, str) or not cwd:
-        return
+    Claude Code は、SessionStart の hook（sweep_on_start.py）が行う。Codex は、始まった時点ではコーディネーターか分からないので、ここで行う。
+    同じセッションが、thread.py を同時に 2 本呼んでも、片づけは 1 回だけ始める（セッションごとの印のファイルを、先に作れた方だけが始める）。失敗しても、コマンドを止めない。"""
     try:
+        if not isinstance(cwd, str) or not cwd:
+            return
+        if isinstance(session, str) and session:
+            mark = role_module.record_paths("sweep-" + re.sub(r"[^A-Za-z0-9_.-]", "_", session), env)[1]
+            mark.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            try:
+                os.close(os.open(mark, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+            except FileExistsError:
+                return
         popen([sys.executable, str(THREAD), "sweep"], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except Exception:  # 片づけを始められなくても、このあとの止める判定は続ける
         pass
@@ -194,7 +202,7 @@ def decide(env, raw_input):
         tool_input = data.get("tool_input")
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if role_module.remember_from_command(data, env):
-            start_sweep(data.get("cwd"))
+            start_sweep(data.get("cwd"), data.get("session_id"), env=env)
         role = role_of(env, data)
         if role is None or not isinstance(command, str):
             return None
