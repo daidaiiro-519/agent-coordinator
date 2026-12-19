@@ -429,16 +429,38 @@ def sweep():
         end(name)
 
 
+def service_running():
+    r = subprocess.run(["claude", "daemon", "status"], capture_output=True, text=True)
+    return not (r.stdout + r.stderr).lstrip().startswith("not running")
+
+
+def start_service(wait_seconds=15):
+    """バックグラウンドのサービスが止まっていたら、起動する（起動したら True）。
+
+    スレッドが 1 時間ほどで止まると、サービスも終わる。サービスが無いと、claude stop と claude rm が失敗する。
+    """
+    if service_running():
+        return False
+    subprocess.Popen(["claude", "daemon", "run"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    until = time.time() + wait_seconds
+    while time.time() < until and not service_running():
+        time.sleep(0.5)
+    return True
+
+
 def end(name):
     row = find(repo(), name)
     if not row:
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
     failed = False
     log(repo(), "thread_end", name, f"id={row['id']}")
-    for cmd in (["claude", "stop", row["id"]], ["claude", "rm", row["id"]]):
-        r = subprocess.run(cmd, capture_output=True, text=True)
-        print((r.stdout + r.stderr).strip())
-        failed = failed or r.returncode != 0
+    started = start_service()
+    subprocess.run(["claude", "stop", row["id"]], capture_output=True, text=True)  # 止まっているスレッドでは失敗する。消せたかは claude rm の結果で見る
+    r = subprocess.run(["claude", "rm", row["id"]], capture_output=True, text=True)
+    print((r.stdout + r.stderr).strip())
+    failed = r.returncode != 0
+    if started:
+        subprocess.run(["claude", "daemon", "stop", "--any", "--keep-workers"], capture_output=True, text=True)
     if failed:
         fail(f"スレッド「{name}」を片づけられませんでした。`claude agents --json --all` で id を確かめ、`claude stop <id>` と `claude rm <id>` を実行してください。")
 
