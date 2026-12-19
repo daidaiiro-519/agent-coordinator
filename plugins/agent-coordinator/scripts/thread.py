@@ -22,12 +22,13 @@ thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェッ�
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
 thread.py cost    このリポジトリのスレッドごとの実績（トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
+thread.py keypoints [<ファイル>]    プロジェクトの要点を出す。<ファイル> を渡すと、要点をその中身に置き換える（memory の無いコーディングエージェントの置き場所。Claude Code は memory を使う）
 """
 import datetime, json, os, pathlib, re, subprocess, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import events
-from drivers import DRIVERS
+from drivers import DRIVERS, common_dir
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "hooks"))
 import role
 
@@ -351,6 +352,22 @@ def sweep():
         end(name, row)
 
 
+def keypoints(source=None):
+    """プロジェクトの要点を出す。source（ファイル）があれば、要点をその中身に置き換える。置き場所は、git の共通のフォルダ（リポジトリには入らない）。"""
+    path = common_dir(repo()) / "agent-coordinator" / "key-points.md"
+    if source is not None:
+        try:
+            text = pathlib.Path(source).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            fail(f"{source} を読めない（{error}）。要点の全文を書いたファイルを渡してください。")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text.rstrip("\n") + "\n", encoding="utf-8")
+        except OSError as error:
+            fail(f"要点を {path} に書けない（{error}）。サンドボックスの中で実行しているなら、サンドボックスの外での実行を求めて、同じコマンドをやり直してください。")
+    print(path.read_text(encoding="utf-8").rstrip("\n") if path.exists() else "要点は、まだ無い。")
+
+
 def end(name, row=None):
     root = repo()
     row = row or find(root, name)
@@ -388,6 +405,8 @@ def main(a):
         show_cost()
     elif a == ["sweep"]:
         sweep()
+    elif a[:1] == ["keypoints"] and len(a) in (1, 2):
+        keypoints(*a[1:])
     elif a == ["help"]:
         print(usage())
     else:

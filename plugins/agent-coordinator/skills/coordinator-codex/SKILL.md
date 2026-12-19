@@ -3,7 +3,7 @@ name: "coordinator-codex"
 description: "コーディネーターの Codex での手順。Codex で、利用者がコーディネーターとして動くよう頼んだとき（作業をスレッドに渡して進めたいとき）に使う。Claude Code のセッションでは使わない。"
 ---
 
-# コーディネーターの Codex の手順（版 0.39.3）
+# コーディネーターの Codex の手順（版 0.39.4）
 
 ## 目的
 
@@ -31,3 +31,4 @@ Codex で、coordinator-rules の役割と判断を行うための手順。ス�
 ## ガードレール
 
 - コマンドと引数は、`thread.py help` で確認する
+- 要点は、`thread.py keypoints` で読む。書き換えるときは、要点の全文を `/tmp` の下のファイルに書き、`thread.py keypoints <ファイル>` を実行する
