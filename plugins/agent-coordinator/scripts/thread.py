@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
 """コーディネーターのスレッドを立てる・再開する・一覧にする・片づける。
 
-立てるとき：
-- --worktree <名前>：スレッドは起動したときから .claude/worktrees/<名前>（ブランチ worktree-<名前>）で動き、元の作業コピーへの書き込みと git の操作を拒まれる。
-- --settings の permissions：TaskCreate を使えなくする（スレッドの作業の一覧は、スレッドの中だけの物で、共有しない）。
-- --settings の env：スレッドは常駐プロセスから環境変数を受け継ぐので env -u では外せない。CLAUDE_CODE_TASK_LIST_ID を空にして、スレッドの to-do を共有の一覧に入れない。AGENT_COORDINATOR_ROLE=thread で、どの Agent のスレッドにもフックが thread-rules の本文を入れる。
-Codex のスレッド：環境変数 AGENT_COORDINATOR_TOOL が codex（手元）か codex-cloud（クラウド）のとき、または Codex の中で呼ばれたとき、スレッドを Codex のスレッドとして立てる（codex_threads.py）。<Agent> は使わない（- を渡す）。<モデル> は Codex のモデルの名前か default。
-再開するとき：フラグを付けずに sessionId で --resume する（フラグを付けると、設定を持たない写しが元の作業コピーで始まる）。名前では再開しない（名前の --resume は必ず写しを作る）。
+スレッドを動かすコーディングエージェントごとの違い（立て方 ・ 一覧 ・ 続き ・ 片づけ）は、drivers/ のドライバーが持つ。このファイルは、どのドライバーも同じ形で呼ぶ。
+スレッドの置き場所：環境変数 AGENT_COORDINATOR_TOOL（claude ・ codex ・ codex-cloud）で決める。無ければ、Codex の中で呼ばれたら codex、それ以外は claude。
+- claude：Claude Code の背景のセッション。.claude/worktrees/<名前>（ブランチ worktree-<名前>）で動く。
+- codex：手元の Codex。Codex が管理する worktree（ブランチ thread-<名前>）で動く。<Agent> は使わない（- を渡す）。<モデル> は Codex のモデルの名前か default。
+- codex-cloud：Codex のクラウド。<Agent> と <モデル> は codex と同じ。
 
 thread.py help    コマンドと引数の一覧を出す
 thread.py start <名前> <Agent> <モデル> <依頼文>
 thread.py resume <名前> <続きの依頼>
 thread.py follow <名前>    続きの頼み方を 1 行で出す（先頭の語、タブ、理由）。語は start（その名前のスレッドが無い）・wait（Codex のスレッドが動いている。止まるのを待つ）・send（キャッシュが有効で動いている）・resume（キャッシュが有効で止まっている）・new（キャッシュが無い。別の名前で新しく start し、前のスレッドの PR と報告の場所を依頼文に書く）。
 thread.py list    名前・状態・sessionId・PR・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか
-thread.py wait <名前>    スレッドの状態が working でなくなるまで 5 秒おきに見て、変わったら「<名前> <状態>」を 1 行出して終わる（claude agents を見るだけで、モデルは呼ばない）。
-    状態は done（終わった）・blocked（承認などで止まった）・stopped・failed など。claude agents に出なくなったときは「<名前> 見つからない」。
+thread.py wait <名前>    スレッドの状態が working でなくなるまで 5 秒おきに見て、変わったら「<名前> <状態>」を 1 行出して終わる（スレッドの一覧を見るだけで、モデルは呼ばない）。
+    状態は done（終わった）・blocked（承認などで止まった）・stopped・failed など。一覧に出なくなったときは「<名前> 見つからない」。
     立てた直後に Monitor（timeout_ms は 1800000）で張る。Monitor が時間で切れて、出力が無かったときは、張り直す。スレッドに次の作業を頼んだ後も、張り直す。
 thread.py end <名前>
 thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧に足し、一覧の全部を出す
@@ -24,40 +23,23 @@ thread.py events [件数]    このリポジトリの記録（events.db）の新
 thread.py cost    このリポジトリのスレッドごとの実績（トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
 """
-import json, os, re, subprocess, sys, time, pathlib, datetime
+import datetime, json, os, pathlib, re, subprocess, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import events
-import codex_threads
+from drivers import DRIVERS
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "hooks"))
 import role
 
-FIRST_LINE = "作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。"
-def settings(name):
-    """スレッドの設定。AGENT_COORDINATOR_THREAD で、記録の行にスレッドの名前が付く。"""
-    return json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}, "permissions": {"deny": ["TaskCreate"]}})
 PLUGIN = pathlib.Path(__file__).resolve().parent.parent
 
 
 def tool():
-    """スレッドの置き場所。環境変数 AGENT_COORDINATOR_TOOL（claude ・ codex ・ codex-cloud）で決める。無ければ、Codex の中で呼ばれたら codex、それ以外は claude。"""
+    """スレッドの置き場所（ドライバーの名前）。環境変数 AGENT_COORDINATOR_TOOL で決める。無ければ、Codex の中で呼ばれたら codex、それ以外は claude。"""
     chosen = os.environ.get("AGENT_COORDINATOR_TOOL", "")
-    if chosen in ("claude", *codex_threads.TOOLS):
+    if chosen in DRIVERS:
         return chosen
-    return codex_threads.LOCAL if os.environ.get("CODEX_THREAD_ID") else "claude"
-
-
-def codex_first_line(where):
-    """Codex のスレッドの依頼文の先頭。
-
-    手元では、決まりの Skill のファイルの場所も渡す（プラグインが Codex に入っていなくても読める）。
-    クラウドでは、決まりの本文そのものを渡す（クラウドの側には、利用者のプラグインが無いことがある。手元のファイルも読めない）。
-    """
-    rules = PLUGIN / "skills" / "thread-rules" / "SKILL.md"
-    if where == codex_threads.CLOUD:
-        body = rules.read_text(encoding="utf-8").split("---\n", 2)[-1].strip()
-        return "作業を始める前に、次の「スレッドの決まり」を読んで、その決まりに従う。\n\n<スレッドの決まり>\n" + body + "\n</スレッドの決まり>"
-    return f"作業を始める前に、プラグイン agent-coordinator の Skill「thread-rules」を読んで、その決まりに従う。Skill が見つからないときは、{rules} を読む。"
+    return "codex" if os.environ.get("CODEX_THREAD_ID") else "claude"
 
 
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -117,17 +99,23 @@ def show_events(limit):
         print(f"{ts}\t{r['role'] or '-'}\t{r['thread'] or '-'}\t{r['kind']}\t{r['tool'] or '-'}\t{ok}\t{r['summary'] or ''}")
 
 
-def sessions(root):
-    """このリポジトリのスレッドの行（Claude Code の背景のセッションと、Codex のスレッド）。"""
-    codex = codex_threads.rows(root)
-    try:
-        out = subprocess.run(["claude", "agents", "--json", "--all"], capture_output=True, text=True, check=True).stdout
-        rows = [r for r in json.loads(out) if r.get("cwd") and pathlib.Path(r["cwd"]).is_relative_to(root)]
-    except (OSError, subprocess.CalledProcessError, ValueError):
-        if tool() == "claude" and not codex:
-            raise
-        rows = []  # Claude Code が無い場所（Codex だけの場所）では、Codex のスレッドだけを見る
-    return sorted(rows + codex, key=lambda r: r.get("startedAt", 0))
+def sessions(root, only=None):
+    """このリポジトリのスレッドの行（どの置き場所の物も）。only があれば、その置き場所だけを見る。
+
+    使っていない置き場所は、道具が入っていないことがあるので、読めなくても止めない。使っている置き場所が読めず、ほかにも行が無いときだけ、失敗にする。
+    """
+    rows, failed = [], None
+    for name, driver in DRIVERS.items():
+        if only and name != only:
+            continue
+        try:
+            rows += driver.rows(root)
+        except (OSError, subprocess.CalledProcessError, ValueError) as e:
+            if name == (only or tool()):
+                failed = e
+    if failed and not rows:
+        raise failed
+    return sorted(rows, key=lambda r: r.get("startedAt", 0))
 
 
 def find(root, name):
@@ -135,74 +123,18 @@ def find(root, name):
     return rows[-1] if rows else None
 
 
-def agent_tools(root, agent):
-    """Agent の定義ファイル（リポジトリか利用者の .claude/agents/<名前>.md）の frontmatter から、(tools, disallowedTools) を返す。見つからなければ None。"""
-    if ":" in agent:
-        return None
-    for base in (pathlib.Path(root), pathlib.Path.home()):
-        path = base / ".claude" / "agents" / f"{agent}.md"
-        if not path.is_file():
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        if not text.startswith("---"):
-            return None, []
-        out, key = {}, None
-        for line in text.split("---", 2)[1].splitlines():
-            m = re.match(r"^(tools|disallowedTools)\s*:\s*(.*)$", line)
-            if m:
-                key = m.group(1)
-                out[key] = [x.strip().strip("\"'") for x in m.group(2).strip("[]").split(",") if x.strip()]
-            elif key and re.match(r"^\s+-\s+", line):
-                out[key].append(line.split("-", 1)[1].strip().strip("\"'"))
-            elif line.strip() and not line.startswith(" "):
-                key = None
-        return out.get("tools"), out.get("disallowedTools") or []
-    return None
-
-
-def missing_tools(root, agent):
-    """スレッドに要る道具（Skill と SendMessage）のうち、その Agent が使えない物。定義が見つからなければ空。"""
-    found = agent_tools(root, agent)
-    if not found:
-        return []
-    tools, denied = found
-    base = lambda names: {n.split("(")[0] for n in names}
-    return [n for n in ("Skill", "SendMessage") if n in base(denied) or (tools is not None and n not in base(tools))]
-
-
 def start(name, agent, model, body):
     if not NAME.match(name):
         fail(f"名前「{name}」は使えません。小文字の英数字をハイフンでつないだ名前にしてください。")
     root = repo()
-    where = tool()
-    if where in codex_threads.TOOLS:
-        if find(root, name):
-            fail(f"名前「{name}」のスレッドがすでにあります。続きなら resume、新しい目的なら別の名前で start してください。")
-        found, why = codex_threads.start(root, name, where, model, codex_first_line(where) + "\n\n" + body)
-        if not found:
-            fail(f"スレッド「{name}」を立てられませんでした。{why}")
-        print(f"session: {found}")
-        log(root, "thread_start", name, f"tool={where} model={model} session={found}", model=model)
-        return
-    lack = missing_tools(root, agent)
-    if lack:
-        fail(f"Agent「{agent}」は、{' と '.join(lack)} を使えないので、スレッドにできません（決まりの skill を呼べず、返信も送れない）。"
-             f"agent-coordinator:thread で start し、依頼文に「{agent} をサブエージェントとして使う」と書いてください。")
     if find(root, name):
         fail(f"名前「{name}」のスレッドがすでにあります。続きなら resume、新しい目的なら別の名前で start してください。")
-    cmd = ["claude", "--bg", "--agent", agent, "-n", name, "--worktree", name, "--model", model,
-           "--settings", settings(name), FIRST_LINE + "\n\n" + body]
-    r = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
-    if r.returncode:
-        fail(r.stdout + r.stderr)
-    for _ in range(30):
-        row = find(root, name)
-        if row:
-            print(f"session: {row['sessionId']}")
-            log(root, "thread_start", name, f"agent={agent} model={model} session={row['sessionId']}", model=model)
-            return
-        time.sleep(1)
-    fail(f"スレッド「{name}」が claude agents に出ません。`claude agents --json` で確かめてください。\n{r.stdout}")
+    driver = DRIVERS[tool()]
+    found, why = driver.start(root, name, agent, model, body)
+    if not found:
+        fail(why)
+    print(f"session: {found}")
+    log(root, "thread_start", name, f"tool={driver.NAME} agent={agent} model={model} session={found}", model=model)
 
 
 def resume(name, body):
@@ -210,22 +142,9 @@ def resume(name, body):
     row = find(root, name)
     if not row:
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
-    if row.get("tool") in codex_threads.TOOLS:
-        if row.get("state") == "working":
-            fail(f"スレッド「{name}」は動いています。thread.py wait で止まるのを待ってから、resume で頼んでください。")
-        codex_threads.resume(root, name, body)
-        print(f"session: {row['sessionId']}")
-        log(root, "thread_resume", name, f"session={row['sessionId']}")
-        return
-    if row.get("pid"):
-        fail(f"スレッド「{name}」は動いています。SendMessage でスレッドの名前あてに頼み、thread.py wait を Monitor で張ってください。")
-    r = subprocess.run(["claude", "--bg", "--resume", row["sessionId"], body], cwd=root, capture_output=True, text=True)
-    print(r.stdout + r.stderr)
-    m = re.search(r"started a copy as ([0-9a-f]+)", r.stdout + r.stderr)
-    if m:
-        for cmd in (["claude", "stop", m.group(1)], ["claude", "rm", m.group(1)]):
-            subprocess.run(cmd, capture_output=True, text=True)
-        fail(f"スレッド「{name}」は動いていたので、写し {m.group(1)} ができました。写しを止めて消しました。SendMessage でスレッドの名前あてに頼み、thread.py wait を Monitor で張ってください。")
+    why = DRIVERS[row["tool"]].resume(root, row, body)
+    if why:
+        fail(why)
     print(f"session: {row['sessionId']}")
     log(root, "thread_resume", name, f"session={row['sessionId']}")
 
@@ -233,25 +152,27 @@ def resume(name, body):
 def wait(name, interval=5):
     """state が working でなくなったら「<名前> <state>」を出して終わる。一時的な失敗では終わらず、次の回で見直す。"""
     root = repo()
+    where = None  # スレッドが見つかった後は、その置き場所だけを見る
     while True:
         try:
-            rows = [r for r in sessions(root) if r.get("name") == name]
+            rows = [r for r in sessions(root, where) if r.get("name") == name]
         except (subprocess.CalledProcessError, ValueError):
             time.sleep(interval)
             continue
         if not rows:
             print(f"{name} 見つからない", flush=True)
             return
+        where = rows[-1]["tool"]
         if rows[-1].get("state") != "working":
-            step = next_step(name)
+            step = next_step(name, rows[-1])
             print(f"{name} {rows[-1].get('state')}" + (f"（{step}）" if step else ""), flush=True)
             return
         time.sleep(interval)
 
 
-def next_step(name):
+def next_step(name, row=None):
     """止まったスレッドに開いている PR があれば、マージを自分で行うか、ユーザーに頼むかを 1 文で返す。"""
-    info = pr_info(name)
+    info = pr_info(name, row)
     if not info or info["state"] != "OPEN":
         return ""
     r = subprocess.run(["gh", "pr", "view", info["url"], "--json", "statusCheckRollup"], capture_output=True, text=True)
@@ -264,61 +185,13 @@ def next_step(name):
     return f"{info['url']} には自動レビューもチェックも無い。thread.py merge を試さずに、差分を確かめて、ユーザーにマージを頼む"
 
 
-def pr(name):
-    info = pr_info(name)
+def pr(name, row=None):
+    info = pr_info(name, row)
     return f"{info['url']} {info['state']}" if info else "-"
 
 
-def report(row):
-    if row.get("tool") in codex_threads.TOOLS:
-        path = codex_threads.report_path(repo(), row["name"])
-        return str(path) if path.exists() else "-"
-    path = pathlib.Path.home() / ".claude" / "jobs" / str(row.get("id")) / "tmp" / "report.md"
-    return str(path) if path.exists() else "-"
-
-
-def transcript(session_id):
-    for path in (pathlib.Path.home() / ".claude" / "projects").glob(f"*/{session_id}.jsonl"):
-        return path
-    return None
-
-
-def activity(session_id, now=None):
-    """会話の記録の終わりから、最後の動きの時刻（UTC の epoch 秒）・文脈の大きさ・キャッシュの有効時間（秒）を返す。読めなければ None。"""
-    path = transcript(session_id)
-    if not path:
-        return None
-    size = path.stat().st_size
-    with open(path, "rb") as f:
-        f.seek(max(0, size - 400000))
-        lines = f.read().decode("utf-8", "replace").splitlines()
-    last = ttl = None
-    for line in reversed(lines):
-        try:
-            d = json.loads(line)
-        except ValueError:
-            continue
-        u = (d.get("message") or {}).get("usage")
-        if d.get("type") != "assistant" or not u:
-            continue
-        if last is None:
-            ts = datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
-            ctx = u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
-            last = (ts, ctx)
-        c = u.get("cache_creation") or {}
-        if ttl is None and c.get("ephemeral_1h_input_tokens"):
-            ttl = 3600
-        elif ttl is None and c.get("ephemeral_5m_input_tokens"):
-            ttl = 300
-        if last and ttl:
-            break
-    if not last:
-        return None
-    return last[0], last[1], ttl or 300
-
-
-def activity_columns(session_id, now=None):
-    a = activity(session_id)
+def activity_columns(row, now=None):
+    a = DRIVERS[row["tool"]].activity(row)
     if not a:
         return "経過 -\t文脈 -\tキャッシュ -"
     ts, ctx, ttl = a
@@ -327,9 +200,11 @@ def activity_columns(session_id, now=None):
 
 
 def list_threads():
-    for row in sessions(repo()):
+    root = repo()
+    for row in sessions(root):
         if row.get("name"):
-            print(f"{row['name']}\t{row.get('state')}\t{row.get('sessionId')}\tPR {pr(row['name'])}\t報告 {report(row)}\t{activity_columns(row['sessionId'])}")
+            report = DRIVERS[row["tool"]].report(root, row) or "-"
+            print(f"{row['name']}\t{row.get('state')}\t{row.get('sessionId')}\tPR {pr(row['name'], row)}\t報告 {report}\t{activity_columns(row)}")
 
 
 def follow(name):
@@ -338,22 +213,7 @@ def follow(name):
     if not row:
         print("start\tその名前のスレッドが無いので、start で立てる。")
         return
-    if row.get("tool") in codex_threads.TOOLS:
-        if row.get("state") == "working":
-            print("wait\t動いているので、thread.py wait で止まるのを待ってから、resume で頼む。")
-        else:
-            print("resume\t止まっているので、resume で頼む（Codex は、id で会話を引き継ぐ）。")
-        return
-    a = activity(row["sessionId"])
-    age = time.time() - a[0] if a else None
-    if a and age < a[2]:
-        if row.get("pid"):
-            print(f"send\tキャッシュが有効（経過 {int(age // 60)}分）で動いているので、SendMessage で頼む。")
-        else:
-            print(f"resume\tキャッシュが有効（経過 {int(age // 60)}分）で止まっているので、resume で頼む。")
-    else:
-        why = "会話の記録が読めない" if a is None else f"キャッシュが切れている（経過 {int(age // 60)}分）"
-        print(f"new\t{why}ので、別の名前で新しいスレッドを start し、前のスレッドの PR と報告の場所を依頼文に書く。")
+    print("\t".join(DRIVERS[row["tool"]].follow(row)))
 
 
 def accept(name, text, done=None):
@@ -375,18 +235,19 @@ def accept(name, text, done=None):
         print(f"{n}. [{'x' if finished else ' '}] {item_text}")
 
 
-def branch(root, name):
+def branch(root, name, row=None):
     """スレッドの worktree が、いま居るブランチ。同じスレッドに続きを頼むと、新しいブランチに移るので、名前から決めない。"""
-    tree = pathlib.Path(root) / ".claude" / "worktrees" / name
-    if tree.exists():
+    row = row or find(root, name)
+    tree = row.get("tree") if row else None
+    if tree and pathlib.Path(tree).exists():
         r = subprocess.run(["git", "-C", str(tree), "branch", "--show-current"], capture_output=True, text=True)
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip()
     return f"worktree-{name}"
 
 
-def pr_info(name):
-    r = subprocess.run(["gh", "pr", "list", "--head", branch(repo(), name), "--state", "all", "--json", "url,state", "--limit", "1"],
+def pr_info(name, row=None):
+    r = subprocess.run(["gh", "pr", "list", "--head", branch(repo(), name, row), "--state", "all", "--json", "url,state", "--limit", "1"],
                        capture_output=True, text=True)
     try:
         rows = json.loads(r.stdout)
@@ -473,63 +334,32 @@ def sweep():
         name = row.get("name")
         if not name:
             continue
-        info = pr_info(name)
+        info = pr_info(name, row)
         if not info or info["state"] not in ("MERGED", "CLOSED"):
             continue
-        tree = root / ".claude" / "worktrees" / name
-        if tree.exists():
+        tree = row.get("tree")
+        if tree and pathlib.Path(tree).exists():
             s = subprocess.run(["git", "-C", str(tree), "status", "--porcelain"], capture_output=True, text=True)
             if s.stdout.strip():
                 print(f"残す：{name}（PR は {info['state']} だが、worktree に変更が残っている。スレッドに push を頼んでください）")
                 continue
-        act = activity(row["sessionId"]) if row.get("sessionId") else None
+        act = DRIVERS[row["tool"]].activity(row) if row.get("sessionId") else None
         if act and time.time() - act[0] < act[2]:
             print(f"残す：{name}（PR は {info['state']} だが、キャッシュが生きているので、続きを同じスレッドに頼める）")
             continue
         print(f"片づける：{name}（PR は {info['state']}）")
-        end(name)
+        end(name, row)
 
 
-def service_running():
-    r = subprocess.run(["claude", "daemon", "status"], capture_output=True, text=True)
-    return not (r.stdout + r.stderr).lstrip().startswith("not running")
-
-
-def start_service(wait_seconds=15):
-    """バックグラウンドのサービスが止まっていたら、起動する（起動したら True）。
-
-    スレッドが 1 時間ほどで止まると、サービスも終わる。サービスが無いと、claude stop と claude rm が失敗する。
-    """
-    if service_running():
-        return False
-    subprocess.Popen(["claude", "daemon", "run"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    until = time.time() + wait_seconds
-    while time.time() < until and not service_running():
-        time.sleep(0.5)
-    return True
-
-
-def end(name):
-    row = find(repo(), name)
+def end(name, row=None):
+    root = repo()
+    row = row or find(root, name)
     if not row:
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
-    failed = False
-    log(repo(), "thread_end", name, f"id={row['id']}")
-    if row.get("tool") in codex_threads.TOOLS:
-        problem = codex_threads.end(repo(), name)
-        if problem:
-            fail(f"スレッド「{name}」を片づけられませんでした。{problem}")
-        print(f"removed {row['id']}")
-        return
-    started = start_service()
-    subprocess.run(["claude", "stop", row["id"]], capture_output=True, text=True)  # 止まっているスレッドでは失敗する。消せたかは claude rm の結果で見る
-    r = subprocess.run(["claude", "rm", row["id"]], capture_output=True, text=True)
-    print((r.stdout + r.stderr).strip())
-    failed = r.returncode != 0
-    if started:
-        subprocess.run(["claude", "daemon", "stop", "--any", "--keep-workers"], capture_output=True, text=True)
-    if failed:
-        fail(f"スレッド「{name}」を片づけられませんでした。`claude agents --json --all` で id を確かめ、`claude stop <id>` と `claude rm <id>` を実行してください。")
+    log(root, "thread_end", name, f"id={row['id']}")
+    why = DRIVERS[row["tool"]].end(root, row)
+    if why:
+        fail(why)
 
 
 def main(a):

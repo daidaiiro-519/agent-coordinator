@@ -52,5 +52,5 @@
  "guardrails": [
   "コマンドと引数は、`thread.py help` で確認する"
  ],
- "version": "0.39.1"
+ "version": "0.39.3"
 }
