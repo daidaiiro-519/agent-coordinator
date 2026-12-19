@@ -108,7 +108,8 @@ def rows(root):
         cwd, created = t.get("cwd"), t.get("createdAt") or 0
         out.append({"name": t["name"], "id": t["id"], "sessionId": t["id"], "state": state, "tool": NAME,
                     "startedAt": created * 1000 if created < 10 ** 11 else created,  # Codex は秒。ほかの置き場所の行（ミリ秒）と並べられるようにそろえる
-                    "tree": cwd if cwd and pathlib.Path(cwd) != pathlib.Path(root) else None, "lastMessage": text, "turns": len(turns)})
+                    "tree": cwd if cwd and pathlib.Path(cwd) != pathlib.Path(root) else None, "lastMessage": text, "turns": len(turns),
+                    "path": t.get("path"), "model": t.get("model")})
     return out
 
 
@@ -209,6 +210,26 @@ def report(root, row):
 
 
 def activity(row):
+    return None
+
+
+def usage(row):
+    """スレッドが使ったトークンの累積。Codex が残す会話の記録（スレッドの path のファイル）の、最後の token_count から読む。読めなければ None。
+    Codex の input_tokens は、キャッシュから読んだ分を含むので、分けて返す。"""
+    try:
+        lines = pathlib.Path(row["path"]).read_text(encoding="utf-8").splitlines()
+    except (KeyError, TypeError, OSError, UnicodeDecodeError):
+        return None
+    for line in reversed(lines):
+        if '"token_count"' not in line:
+            continue
+        try:
+            total = json.loads(line)["payload"]["info"]["total_token_usage"]
+            cached = total.get("cached_input_tokens") or 0
+            return {"input_tokens": max((total.get("input_tokens") or 0) - cached, 0), "cache_read_tokens": cached,
+                    "cache_write_tokens": total.get("cache_write_input_tokens") or 0, "output_tokens": total.get("output_tokens") or 0}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
     return None
 
 

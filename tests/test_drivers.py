@@ -439,3 +439,21 @@ class Dispatch(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CodexUsage(unittest.TestCase):
+    """Codex のスレッドのトークンは、Codex が残す会話の記録の、最後の token_count から読む。"""
+
+    def test_reads_the_last_cumulative_total_and_splits_cached_input(self):
+        import json as _json, tempfile as _tempfile, pathlib as _pathlib
+        from drivers import codex as _codex
+        with _tempfile.TemporaryDirectory() as tmp:
+            path = _pathlib.Path(tmp) / "rollout.jsonl"
+            def count(i, c, w, o):
+                return _json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": i, "cached_input_tokens": c, "cache_write_input_tokens": w, "output_tokens": o}}}})
+            path.write_text("\n".join([count(100, 40, 0, 5), "not json token_count", count(1000, 700, 20, 90), _json.dumps({"type": "other"})]) + "\n", encoding="utf-8")
+            self.assertEqual(_codex.usage({"path": str(path)}), {"input_tokens": 300, "cache_read_tokens": 700, "cache_write_tokens": 20, "output_tokens": 90})
+            self.assertIsNone(_codex.usage({"path": str(path) + ".missing"}))
+            self.assertIsNone(_codex.usage({}))
+            path.write_text("{}\n", encoding="utf-8")
+            self.assertIsNone(_codex.usage({"path": str(path)}))

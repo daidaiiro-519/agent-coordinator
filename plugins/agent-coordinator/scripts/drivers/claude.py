@@ -175,6 +175,11 @@ def start_service(wait_seconds=15):
     return True
 
 
+def usage(row):
+    """Claude Code のトークンは、hook（record_event.py）が記録するので、ここでは返さない。"""
+    return None
+
+
 def end(root, row):
     started = start_service()
     subprocess.run(["claude", "stop", row["id"]], capture_output=True, text=True)  # 止まっているスレッドでは失敗する。消せたかは claude rm の結果で見る

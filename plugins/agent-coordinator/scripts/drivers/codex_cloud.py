@@ -157,6 +157,11 @@ def activity(row):
     return None
 
 
+def usage(row):
+    """クラウドのスレッドは、手元に会話の記録が無いので、ここでは返さない。"""
+    return None
+
+
 def end(root, row):
     """スレッドを止めて、Codex の側をしまい、記録を消す。"""
     name = row["name"]
