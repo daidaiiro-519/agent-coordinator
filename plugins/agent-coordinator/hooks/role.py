@@ -5,6 +5,8 @@
 - Codex のコーディネーター：Codex には agent_type が無いので、thread.py を呼んだ Codex のセッションの id を記録する（スレッドを扱うセッションが、コーディネーター）。
   記録するのは、Bash の hook（コマンドに、このプラグインの thread.py があるとき）と、thread.py 自身。
   Codex は、コマンドをサンドボックスの中で動かし、状態のフォルダに書けないことがあるので、書けないときは一時フォルダに書く。読むときは両方を見る。
+- Codex のスレッド：スレッドを立てたときに、その Codex のセッションの id を、同じ仕組みで記録する。
+  続きの依頼は、Codex の常駐プロセスが動かし、環境変数 AGENT_COORDINATOR_ROLE を持たないので、id で見分ける。
 """
 import json, os, pathlib, re, tempfile
 
@@ -14,13 +16,20 @@ PLUGIN_NAME = "agent-coordinator"
 THREAD_SCRIPT = re.compile(r"agent-coordinator[^\s'\"]*/scripts/thread\.py|scripts/thread\.py")
 
 
-def coordinators_paths(env=None):
+COORDINATORS, THREADS = "codex-coordinators.json", "codex-threads.json"
+
+
+def record_paths(file, env=None):
     """記録のファイルの候補。先頭が正の場所（状態のフォルダ）、次が、そこに書けないときの一時フォルダ。"""
     env = os.environ if env is None else env
     base = env.get("XDG_STATE_HOME") or str(pathlib.Path(env.get("HOME") or pathlib.Path.home()) / ".local" / "state")
     uid = os.getuid() if hasattr(os, "getuid") else 0
-    return [pathlib.Path(base) / PLUGIN_NAME / "codex-coordinators.json",
-            pathlib.Path(env.get("AGENT_COORDINATOR_TMP") or tempfile.gettempdir()) / f"{PLUGIN_NAME}-{uid}" / "codex-coordinators.json"]
+    return [pathlib.Path(base) / PLUGIN_NAME / file,
+            pathlib.Path(env.get("AGENT_COORDINATOR_TMP") or tempfile.gettempdir()) / f"{PLUGIN_NAME}-{uid}" / file]
+
+
+def coordinators_paths(env=None):
+    return record_paths(COORDINATORS, env)
 
 
 def coordinators_path(env=None):
@@ -35,9 +44,9 @@ def read_list(path):
     return [s for s in found if isinstance(s, str)] if isinstance(found, list) else []
 
 
-def codex_coordinators(env=None):
+def recorded(file, env=None):
     known = []
-    for path in coordinators_paths(env):
+    for path in record_paths(file, env):
         if path.parent.name.startswith(PLUGIN_NAME + "-"):  # 一時フォルダは、自分の持ち物のときだけ信じる
             try:
                 if hasattr(os, "getuid") and path.parent.stat().st_uid != os.getuid():
@@ -48,17 +57,36 @@ def codex_coordinators(env=None):
     return known
 
 
-def remember(session, env=None, keep=50):
-    """session を、コーディネーターとして記録する。正の場所に書けないときは、一時フォルダに書く。"""
-    if not session or session in codex_coordinators(env):
+def codex_coordinators(env=None):
+    return recorded(COORDINATORS, env)
+
+
+def codex_threads(env=None):
+    return recorded(THREADS, env)
+
+
+def write(file, session, env, keep):
+    """session を記録に足す。正の場所に書けないときは、一時フォルダに書く。"""
+    if not session or session in recorded(file, env):
         return
-    for path in coordinators_paths(env):
+    for path in record_paths(file, env):
         try:
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             path.write_text(json.dumps((read_list(path) + [session])[-keep:]), encoding="utf-8")
             return
         except OSError:
             continue
+
+
+def remember(session, env=None, keep=50):
+    """session を、コーディネーターとして記録する。スレッドとして記録した session は、記録しない。"""
+    if session and session not in codex_threads(env):
+        write(COORDINATORS, session, env, keep)
+
+
+def remember_thread(session, env=None, keep=200):
+    """スレッドを立てた側が呼ぶ。session（Codex のスレッドの id）を、スレッドとして記録する。"""
+    write(THREADS, session, env, keep)
 
 
 def remember_codex_coordinator(env=None):
@@ -84,12 +112,13 @@ def of(data, env=None):
     """役割（coordinator ・ thread）。どちらでもないセッションは None。"""
     env = os.environ if env is None else env
     agent_type = data.get("agent_type")
-    if agent_type == PLUGIN_NAME + ":thread" or env.get("AGENT_COORDINATOR_ROLE") == "thread":
+    session = data.get("session_id")
+    session = session if isinstance(session, str) and session else None
+    if agent_type == PLUGIN_NAME + ":thread" or env.get("AGENT_COORDINATOR_ROLE") == "thread" or (session and session in codex_threads(env)):
         return "thread"
     if agent_type == PLUGIN_NAME + ":coordinator":
         return "coordinator"
-    session = data.get("session_id")
-    if isinstance(session, str) and session and session in codex_coordinators(env):
+    if session and session in codex_coordinators(env):
         return "coordinator"
     return None
 

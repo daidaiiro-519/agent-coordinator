@@ -11,6 +11,7 @@ SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinato
 spec = importlib.util.spec_from_file_location("thread", SCRIPT)
 thread = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(thread)
+claude = thread.DRIVERS["claude"]
 
 ROOT = "/work/repo"
 
@@ -58,6 +59,10 @@ class ThreadCommand(unittest.TestCase):
         patcher = mock.patch.dict("os.environ", {"CLAUDE_PLUGIN_DATA": self._data.name})
         patcher.start()
         self.addCleanup(patcher.stop)
+        # Claude Code のスレッドだけを見る（試験が、本物の codex を呼ばない）
+        only = mock.patch.dict(thread.DRIVERS, {"claude": claude}, clear=True)
+        only.start()
+        self.addCleanup(only.stop)
 
     def run_main(self, fake, *args):
         with mock.patch.object(thread.subprocess, "run", fake), mock.patch.object(thread.time, "sleep"), \
@@ -77,8 +82,8 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(code, 0)
         bg = [c for c in fake.calls if c[:2] == ["claude", "--bg"]][0]
         self.assertEqual(bg[2:12], ["--agent", "agent-coordinator:thread", "-n", "csv-reader", "--worktree", "csv-reader",
-                                    "--model", "sonnet", "--settings", thread.settings("csv-reader")])
-        self.assertEqual(json.loads(thread.settings("csv-reader")), {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": "csv-reader"}, "permissions": {"deny": ["TaskCreate"]}})
+                                    "--model", "sonnet", "--settings", claude.settings("csv-reader")])
+        self.assertEqual(json.loads(claude.settings("csv-reader")), {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": "csv-reader"}, "permissions": {"deny": ["TaskCreate"]}})
         self.assertTrue(bg[12].startswith("作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで"))
         self.assertTrue(bg[12].endswith("目的：CSV を読む"))
         self.assertIn("session: s-1", out)
@@ -182,10 +187,10 @@ class ThreadCommand(unittest.TestCase):
 
     def test_list_adds_age_context_and_cache(self):
         fake = Fake([row("csv-reader", "s-1", 1)])
-        with mock.patch.object(thread, "activity", return_value=(1000.0, 180000, 3600)), mock.patch.object(thread.time, "time", return_value=1000.0 + 600):
+        with mock.patch.object(claude, "activity", return_value=(1000.0, 180000, 3600)), mock.patch.object(thread.time, "time", return_value=1000.0 + 600):
             code, out, _ = self.run_main(fake, "list")
         self.assertIn("経過 10分\t文脈 180k\tキャッシュ 有", out)
-        with mock.patch.object(thread, "activity", return_value=(1000.0, 180000, 3600)), mock.patch.object(thread.time, "time", return_value=1000.0 + 7200):
+        with mock.patch.object(claude, "activity", return_value=(1000.0, 180000, 3600)), mock.patch.object(thread.time, "time", return_value=1000.0 + 7200):
             code, out, _ = self.run_main(fake, "list")
         self.assertIn("経過 120分\t文脈 180k\tキャッシュ 無", out)
 
@@ -200,7 +205,7 @@ class ThreadCommand(unittest.TestCase):
             ]
             (d / "s-1.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
             with mock.patch.object(thread.pathlib.Path, "home", return_value=pathlib.Path(home)):
-                ts, ctx, ttl = thread.activity("s-1")
+                ts, ctx, ttl = claude.activity({"sessionId": "s-1"})
         self.assertEqual(ctx, 202)
         self.assertEqual(ttl, 3600)
         self.assertEqual(ts, 1797070200.0)
@@ -302,7 +307,7 @@ class ThreadCommand(unittest.TestCase):
 
     def follow_out(self, rows, activity_value, now=10000.0):
         fake = Fake(rows)
-        with mock.patch.object(thread, "activity", return_value=activity_value), mock.patch.object(thread.time, "time", return_value=now):
+        with mock.patch.object(claude, "activity", return_value=activity_value), mock.patch.object(thread.time, "time", return_value=now):
             code, out, _ = self.run_main(fake, "follow", "csv-reader")
         self.assertEqual(code, 0)
         self.assertEqual(out.count("\n"), 1)
@@ -484,7 +489,7 @@ class ThreadCommand(unittest.TestCase):
             base = Fake([row("warm", "w-1111", 1, cwd=str(root)), row("cold", "c-2222", 2, cwd=str(root))], pr_list=json.dumps([{"url": "u", "state": "MERGED"}]))
             now = thread.time.time()
             acts = {"w-1111": (now - 60, 40000, 3600), "c-2222": (now - 7200, 40000, 3600)}
-            with mock.patch.object(thread, "repo", return_value=root), mock.patch.object(thread, "activity", side_effect=lambda sid, now=None: acts[sid]):
+            with mock.patch.object(thread, "repo", return_value=root), mock.patch.object(claude, "activity", side_effect=lambda row: acts[row["sessionId"]]):
                 code, out, _ = self.run_main(base, "sweep")
         self.assertEqual(code, 0)
         self.assertIn("残す：warm", out)
@@ -570,24 +575,25 @@ class AgentTools(unittest.TestCase):
     def test_agent_without_skill_or_send_message_is_reported(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(pathlib.Path, "home", return_value=pathlib.Path(root) / "home"):
             self.write(root, "drafter", "tools: Read, Write, Edit\n")
-            self.assertEqual(thread.missing_tools(root, "drafter"), ["Skill", "SendMessage"])
+            self.assertEqual(claude.missing_tools(root, "drafter"), ["Skill", "SendMessage"])
             self.write(root, "lister", "tools:\n  - Read\n  - Skill\n  - SendMessage\n")
-            self.assertEqual(thread.missing_tools(root, "lister"), [])
+            self.assertEqual(claude.missing_tools(root, "lister"), [])
             self.write(root, "denied", "disallowedTools: SendMessage\n")
-            self.assertEqual(thread.missing_tools(root, "denied"), ["SendMessage"])
+            self.assertEqual(claude.missing_tools(root, "denied"), ["SendMessage"])
 
     def test_agent_without_tools_or_definition_is_allowed(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(pathlib.Path, "home", return_value=pathlib.Path(root) / "home"):
             self.write(root, "open", "description: x\n")
-            self.assertEqual(thread.missing_tools(root, "open"), [])
-            self.assertEqual(thread.missing_tools(root, "unknown"), [])
-            self.assertEqual(thread.missing_tools(root, "agent-coordinator:thread"), [])
+            self.assertEqual(claude.missing_tools(root, "open"), [])
+            self.assertEqual(claude.missing_tools(root, "unknown"), [])
+            self.assertEqual(claude.missing_tools(root, "agent-coordinator:thread"), [])
 
     def test_start_refuses_agent_that_cannot_reply(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(pathlib.Path, "home", return_value=pathlib.Path(root) / "home"):
             self.write(root, "drafter", "tools: Read, Write\n")
             err = io.StringIO()
-            with mock.patch.object(thread, "repo", return_value=pathlib.Path(root)), mock.patch("sys.stderr", err), self.assertRaises(SystemExit):
+            with mock.patch.object(thread, "repo", return_value=pathlib.Path(root)), mock.patch.object(thread, "sessions", return_value=[]), \
+                    mock.patch("sys.stderr", err), self.assertRaises(SystemExit):
                 thread.start("readme", "drafter", "haiku", "依頼")
             self.assertIn("サブエージェントとして使う", err.getvalue())
 

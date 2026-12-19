@@ -32,6 +32,33 @@ class Role(unittest.TestCase):
         role.remember_codex_coordinator({**self.env, "CODEX_THREAD_ID": "cx-1", "AGENT_COORDINATOR_ROLE": "thread"})
         self.assertEqual(role.codex_coordinators(self.env), [])
 
+    def test_a_recorded_codex_thread_is_a_thread_without_the_environment(self):
+        """続きの依頼は、Codex の常駐プロセスが動かし、環境変数を持たない。立てたときに記録した id で、スレッドと見分ける。"""
+        self.assertIsNone(role.of({"session_id": "th-1"}, self.env))
+        role.remember_thread("th-1", self.env)
+        self.assertEqual(role.codex_threads(self.env), ["th-1"])
+        self.assertEqual(role.of({"session_id": "th-1"}, self.env), "thread")
+        self.assertIsNone(role.of({"session_id": "th-2"}, self.env))
+
+    def test_a_recorded_thread_is_never_recorded_as_a_coordinator(self):
+        role.remember_thread("th-1", self.env)
+        role.remember_codex_coordinator({**self.env, "CODEX_THREAD_ID": "th-1"})
+        role.remember_from_command({"session_id": "th-1", "tool_input": {"command": "python3 /p/scripts/thread.py list"}}, {**self.env, "PLUGIN_ROOT": "/p"})
+        self.assertEqual(role.codex_coordinators(self.env), [])
+        self.assertEqual(role.of({"session_id": "th-1"}, self.env), "thread")
+
+    def test_a_thread_wins_over_an_earlier_coordinator_record(self):
+        role.remember("s-1", self.env)
+        role.remember_thread("s-1", self.env)
+        self.assertEqual(role.of({"session_id": "s-1"}, self.env), "thread")
+
+    def test_the_thread_record_falls_back_to_the_temporary_folder(self):
+        blocked = pathlib.Path(self.tmp.name) / "blocked"
+        blocked.write_text("")  # フォルダを作れない（同じ名前のファイルがある）
+        env = {"XDG_STATE_HOME": str(blocked), "AGENT_COORDINATOR_TMP": self.tmp.name + "/tmp"}
+        role.remember_thread("th-9", env)
+        self.assertEqual(role.of({"session_id": "th-9"}, env), "thread")
+
     def test_outside_codex_nothing_is_recorded(self):
         role.remember_codex_coordinator(self.env)
         self.assertFalse(role.coordinators_path(self.env).exists())
