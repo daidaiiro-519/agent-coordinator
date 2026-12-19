@@ -20,7 +20,7 @@ thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧
 thread.py accept <名前> --done <番号>    その番号の指摘を確かめ済みにし、一覧の全部を出す
 thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
-thread.py cost    このリポジトリのスレッドごとの実績（トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
+thread.py cost    このリポジトリのスレッドごとの実績（置き場所 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
 thread.py keypoints [<ファイル>]    プロジェクトの要点を出す。<ファイル> を渡すと、要点をその中身に置き換える（memory の無いコーディングエージェントの置き場所。Claude Code は memory を使う）
 """
@@ -76,10 +76,16 @@ def show_cost():
     if not rep["threads"]:
         print("記録がありません（スレッドの停止の記録が、まだ無い）。")
         return
-    print("スレッド\tモデル\tセッション\tマージ\t受け入れの指摘\t入力\t読み\t書き\t出力\t費用の目安(k)\t初回の書き(k)\t期限切れの書き直し(回)\t期限切れの書き(k)")
+    print("スレッド\t置き場所\tモデル\tセッション\tマージ\t受け入れの指摘\t入力\t読み\t書き\t出力\t費用の目安(k)\t初回の書き(k)\t期限切れの書き直し(回)\t期限切れの書き(k)")
     for t in rep["threads"]:
+        head = f"{t['name']}\t{t['tool']}\t{t['model'] or '-'}\t{t['sessions'] if t['tokens_known'] else '-'}\t{t['prs']}\t{t['accepts']}"
+        if not t["tokens_known"]:
+            print(head + "\t-" * 8)
+            continue
         i, r, w, o = t["tokens"]
-        print(f"{t['name']}\t{t['model'] or '-'}\t{t['sessions']}\t{t['prs']}\t{t['accepts']}\t{i}\t{r}\t{w}\t{o}\t{t['cost'] / 1000:.0f}\t{'-' if t['first_write'] is None else format(t['first_write'] / 1000, '.0f')}\t{t['expired']}\t{t['expired_write'] / 1000:.0f}")
+        print(f"{head}\t{i}\t{r}\t{w}\t{o}\t{t['cost'] / 1000:.0f}\t{'-' if t['first_write'] is None else format(t['first_write'] / 1000, '.0f')}\t{t['expired']}\t{t['expired_write'] / 1000:.0f}")
+    if any(not t["tokens_known"] for t in rep["threads"]):
+        print("Claude Code でない置き場所のスレッドは、トークンを記録していない（置き場所 ・ マージ ・ 受け入れの指摘だけを数える）")
     total, first, base = rep["total_cost"], rep["first_write_cost"], rep["first_base_cost"]
     print(f"合計 費用の目安 {total / 1000:.0f}k（基準入力トークン換算：読み 0.1、書き 2、出力 5）" if total else "合計 0")
     if base:
@@ -414,4 +420,9 @@ def main(a):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    try:
+        main(sys.argv[1:])
+    except FileNotFoundError as error:
+        if error.filename not in DRIVERS and error.filename != "codex":
+            raise
+        fail(f"{error.filename} のコマンドが見つからない。{error.filename} が入っていないなら、ほかの置き場所でスレッドを立ててください（環境変数 AGENT_COORDINATOR_TOOL。付けなければ、今のコーディングエージェントで立てる）。")

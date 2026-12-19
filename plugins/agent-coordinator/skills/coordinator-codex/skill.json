@@ -53,5 +53,5 @@
   "コマンドと引数は、`thread.py help` で確認する",
   "要点は、`thread.py keypoints` で読む。書き換えるときは、要点の全文を `/tmp` の下のファイルに書き、`thread.py keypoints <ファイル>` を実行する"
  ],
- "version": "0.39.5"
+ "version": "0.39.6"
 }

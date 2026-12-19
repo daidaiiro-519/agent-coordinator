@@ -529,12 +529,17 @@ class ThreadCommand(unittest.TestCase):
         for kw in (dict(kind="thread_start", thread="a", summary="session=s1"),
                    dict(kind="stop", session="s1", thread="a", model="m", input_tokens=1, cache_read_tokens=1000, cache_write_tokens=500, output_tokens=10),
                    dict(kind="thread_merge", thread="a"),
-                   dict(kind="thread_start", thread="b", summary="session=s2")):
+                   dict(kind="thread_start", thread="b", summary="session=s2"),
+                   dict(kind="thread_start", thread="c", summary="tool=codex agent=- model=default session=cx1"),
+                   dict(kind="accept", thread="c"),
+                   dict(kind="thread_merge", thread="c")):
             thread.events.record(db, repo="/work", **kw)
         with mock.patch.object(thread.events, "repo_root", return_value="/work"):
             code, out, _ = self.run_main(Fake([]), "cost")
         self.assertEqual(code, 0)
-        self.assertIn("a\tm\t1\t1\t0\t1\t1000\t500\t10\t", out)
+        self.assertIn("a\tclaude\tm\t1\t1\t0\t1\t1000\t500\t10\t", out)
+        self.assertIn("c\tcodex\t-\t-\t1\t1" + "\t-" * 8 + "\n", out)
+        self.assertIn("トークンを記録していない", out)
         self.assertIn("合計 費用の目安", out)
         self.assertIn("会話の記録が読めず", out)
         self.assertIn("終わった直後に新しく始めた：b（a の終わりから", out)

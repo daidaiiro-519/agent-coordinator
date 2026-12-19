@@ -271,6 +271,11 @@ def expired_rewrites(session, projects=None, ttl=3600):
     return None
 
 
+def _thread_row(name, tools):
+    """実績の 1 行。tool は、スレッドの置き場所（記録に無い古いスレッドは claude）。tokens_known は、トークンを記録しているか。"""
+    return dict(name=name, tool=tools.get(name, "claude"), tokens_known=True, model=None, sessions=0, prs=0, accepts=0, tokens=[0, 0, 0, 0], cost=0.0, first_write=None, first_base=0.0, unknown=0, expired=0, expired_write=0.0)
+
+
 def cost_report(path, repo, reuse_window=3600, projects=None):
     """スレッドごとの実績。トークンは、セッションごとの最後の停止の累積と、サブエージェントごとの最後の停止の累積を足す。
 
@@ -289,12 +294,14 @@ def cost_report(path, repo, reuse_window=3600, projects=None):
         rows = [dict(r) for r in con.execute("SELECT * FROM events WHERE repo = ? ORDER BY id", [repo])]
     finally:
         con.close()
-    session_thread = {}
+    session_thread, tools = {}, {}
     for r in rows:
         if r["thread"] and r["kind"] in ("thread_start", "thread_resume") and r["summary"]:
             for part in r["summary"].split():
                 if part.startswith("session="):
                     session_thread[part[8:]] = r["thread"]
+                elif part.startswith("tool="):
+                    tools[r["thread"]] = part[5:]
     for r in rows:
         if r["thread"] and r["session"]:
             session_thread.setdefault(r["session"], r["thread"])
@@ -311,7 +318,7 @@ def cost_report(path, repo, reuse_window=3600, projects=None):
         name = r["thread"]
         if not name:
             continue
-        th = threads.setdefault(name, dict(name=name, model=None, sessions=0, prs=0, accepts=0, tokens=[0, 0, 0, 0], cost=0.0, first_write=None, first_base=0.0, unknown=0, expired=0, expired_write=0.0))
+        th = threads.setdefault(name, _thread_row(name, tools))
         vals = [r["input_tokens"] or 0, r["cache_read_tokens"] or 0, r["cache_write_tokens"] or 0, r["output_tokens"] or 0]
         th["tokens"] = [a + b for a, b in zip(th["tokens"], vals)]
         th["cost"] += _cost(*vals)
@@ -328,6 +335,10 @@ def cost_report(path, repo, reuse_window=3600, projects=None):
             else:
                 th["first_write"] = (th["first_write"] or 0.0) + written * COST_WEIGHT["write"]
                 th["first_base"] += _cost(*vals)
+    for name, where in tools.items():
+        # Claude Code でない置き場所のスレッドは、トークンの記録が無い。置き場所 ・ マージ ・ 受け入れの指摘だけを数える行を足す
+        if where != "claude" and name not in threads:
+            threads[name] = dict(_thread_row(name, tools), tokens_known=False)
     for r in rows:
         if r["thread"] in threads:
             if r["kind"] == "thread_merge":
