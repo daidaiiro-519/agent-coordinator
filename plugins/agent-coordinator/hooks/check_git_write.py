@@ -181,7 +181,7 @@ def start_sweep(cwd, popen=subprocess.Popen):
         return
     try:
         popen([sys.executable, str(THREAD), "sweep"], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    except (OSError, subprocess.SubprocessError):
+    except Exception:  # 片づけを始められなくても、このあとの止める判定は続ける
         pass
 
 

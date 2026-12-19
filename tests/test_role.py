@@ -204,3 +204,7 @@ class SweepWhenTheCodexCoordinatorIsKnown(unittest.TestCase):
             raise OSError("no")
         self.original("/repo", popen=boom)
         self.original(None, popen=boom)
+
+        def bad(cmd, **kw):
+            raise ValueError("embedded null byte")
+        self.original("/re\x00po", popen=bad)
