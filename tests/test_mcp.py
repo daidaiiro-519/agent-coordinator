@@ -134,27 +134,84 @@ class Folder(unittest.TestCase):
         self.assertEqual(run.calls[0][1]["cwd"], "/repo/codex")
 
 
+HAS_SDK = importlib.util.find_spec("mcp") is not None and importlib.util.find_spec("mcp.server") is not None
+
+
+@unittest.skipUnless(HAS_SDK, "公式の MCP SDK が無い（uv run --with 'mcp>=2.4,<3' python -m unittest discover -s tests で動かす）")
 class Protocol(unittest.TestCase):
-    def talk(self, *messages):
-        out = io.StringIO()
-        with mock.patch.object(mcp.sys, "stdout", out):
-            mcp.serve([json.dumps(m) for m in messages])
-        return [json.loads(line) for line in out.getvalue().splitlines()]
+    """やり取りは公式の MCP SDK が受け持つ。SDK の Client で、サーバーをその場で動かして話す。"""
 
-    def test_initialize_and_tools_list(self):
-        first, second = self.talk({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}, {"method": "notifications/initialized"},
-                                  {"id": 2, "method": "tools/list"})
-        self.assertEqual(first["result"]["protocolVersion"], "2025-06-18")
-        self.assertEqual([t["name"] for t in second["result"]["tools"]], list(mcp.TOOLS))
-        self.assertTrue(all(t["description"] and t["inputSchema"]["type"] == "object" for t in second["result"]["tools"]))
+    def talk(self, body):
+        import anyio
+        from mcp import Client
 
-    def test_an_unknown_tool_and_a_broken_line_get_errors(self):
-        answers = self.talk({"id": 1, "method": "tools/call", "params": {"name": "nope"}})
-        self.assertEqual(answers[0]["error"]["code"], -32602)
-        out = io.StringIO()
-        with mock.patch.object(mcp.sys, "stdout", out):
-            mcp.serve(["{broken"])
-        self.assertEqual(json.loads(out.getvalue())["error"]["code"], -32700)
+        async def main():
+            async with Client(mcp.build_server()) as client:
+                return await body(client)
+
+        return anyio.run(main)
+
+    def test_tools_list_is_the_tools_as_written(self):
+        async def body(client):
+            return await client.list_tools()
+
+        listed = self.talk(body).tools
+        self.assertEqual([t.name for t in listed], list(mcp.TOOLS))
+        for tool in listed:
+            self.assertEqual(tool.description, mcp.TOOLS[tool.name]["description"])
+            self.assertEqual(tool.input_schema, mcp.TOOLS[tool.name]["inputSchema"])
+
+    def test_a_call_returns_what_the_tool_returns_and_passes_the_meta(self):
+        seen = {}
+
+        def call(name, arguments, meta, run=None):
+            seen.update(name=name, arguments=arguments, meta=meta)
+            return {"content": [{"type": "text", "text": "ok"}], "isError": False}
+
+        async def body(client):
+            return await client.call_tool("list", {}, meta=CODEX)
+
+        with mock.patch.object(mcp, "call", call):
+            result = self.talk(body)
+        self.assertEqual((result.content[0].text, result.is_error), ("ok", False))
+        self.assertEqual((seen["name"], seen["meta"]["threadId"]), ("list", "t-1"))
+        self.assertIn("x-codex-turn-metadata", seen["meta"])
+
+    def test_an_unknown_tool_gets_an_error(self):
+        from mcp import MCPError
+
+        async def body(client):
+            with self.assertRaises(MCPError) as caught:
+                await client.call_tool("nope", {})
+            return caught.exception
+
+        self.assertEqual(self.talk(body).code, -32602)
+
+    def test_a_waiting_tool_does_not_hold_up_the_others(self):
+        import time
+
+        import anyio
+
+        def call(name, arguments, meta, run=None):
+            if name == "wait":
+                time.sleep(2)
+            return {"content": [{"type": "text", "text": name}], "isError": False}
+
+        async def body(client):
+            order = []
+
+            async def go(name):
+                await client.call_tool(name, {"name": "a"})
+                order.append(name)
+
+            async with anyio.create_task_group() as group:
+                group.start_soon(go, "wait")
+                await anyio.sleep(0.2)
+                group.start_soon(go, "list")
+            return order
+
+        with mock.patch.object(mcp, "call", call):
+            self.assertEqual(self.talk(body), ["list", "wait"])
 
 
 if __name__ == "__main__":

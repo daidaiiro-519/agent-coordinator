@@ -68,7 +68,7 @@
       ]
     }
   },
-  "compatibility": "出力を確かめて描く scripts は jsonschema（4.24 以上）と jinja2 を使い、uv run で動く",
+  "compatibility": "出力を確かめて描く scripts は jsonschema（4.24 以上）と jinja2 を、MCP サーバーは公式の MCP SDK（mcp 2.4 以上）も使い、uv run で動く",
   "guardrails": [
     "承認の表に当たる PR だけに作る。承認点は増やさない。追認のためには作らない。",
     "画面から返事を送る仕組みは無い。利用者の返事は、端末への返信で受ける。",

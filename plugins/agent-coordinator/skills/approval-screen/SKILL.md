@@ -1,7 +1,7 @@
 ---
 name: "approval-screen"
 description: "人の承認が要る PR（承認の表の条件に当たる PR）の、承認するかを決めるための画面を、JSON から 1 枚の HTML にして作るときに使う。承認が要らない PR には使わない。"
-compatibility: "出力を確かめて描く scripts は jsonschema（4.24 以上）と jinja2 を使い、uv run で動く"
+compatibility: "出力を確かめて描く scripts は jsonschema（4.24 以上）と jinja2 を、MCP サーバーは公式の MCP SDK（mcp 2.4 以上）も使い、uv run で動く"
 ---
 
 # 承認画面を作る

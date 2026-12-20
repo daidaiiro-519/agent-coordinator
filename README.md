@@ -189,4 +189,10 @@ Skill 7 本と Agent 2 本は、定義の JSON（`skills/<名前>/skill.json`、
 python3 -m unittest discover -s tests
 ```
 
+MCP サーバーは公式の MCP SDK で動くので、MCP のやり取りの試験は SDK のある環境で動きます（無いと飛ばす）。全部を動かすときは、次のようにします。
+
+```
+uv run --with 'mcp>=2.4,<3' python -m unittest discover -s tests
+```
+
 判断の場面は、各定義の `evals/scenarios/` に置いてあります。Builder の `evaluate` で動かし、`review acceptance` で採点基準を判定します。

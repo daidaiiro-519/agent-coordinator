@@ -1,33 +1,24 @@
-"""MCP サーバー（stdio、標準ライブラリだけ）の共通の部分。mcp.py が、道具の一覧を渡して動かす。
+"""MCP サーバーの共通の部分。mcp.py が、道具の一覧を渡して動かす。
 
-標準出力には JSON-RPC の文だけを出す（1 行に 1 文）。ログなどの人向けの文字は標準エラーへ出す。
+やり取り（JSON-RPC、プロトコルの版、stdio の文字コード）は、公式の MCP Python SDK（mcp パッケージ）の低レベルの Server に任せる。
+道具の説明と inputSchema は手で書いた物をそのまま出し、返事も道具が返す dict をそのまま出す（SDK の型ヒントからの推し量りは使わない）。
+SDK は build_server と serve の中でだけ読む。tool_spec、answer、failure は CLI も使うので、SDK が無くても読める。
 """
 
 from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from typing import Callable
 
-from skill_outputs.entries import use_utf8
 from skill_outputs.usecases.errors import UsecaseError
-
-SUPPORTED_VERSIONS = ("2025-06-18", "2025-11-25")
 
 Tools = dict[str, tuple[dict, Callable[[dict], dict]]]
 
 
 def tool_spec(name: str, description: str, properties: dict, required: list[str]) -> dict:
     return {"name": name, "description": description, "inputSchema": {"type": "object", "properties": properties, "required": required}}
-
-
-def send(message: dict) -> None:
-    sys.stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
-    sys.stdout.flush()
-
-
-def error(request_id: object, code: int, text: str) -> None:
-    send({"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": text}})
 
 
 def answer(result: dict) -> dict:
@@ -39,6 +30,7 @@ def failure(text: str) -> dict:
 
 
 def call_tool(tools: Tools, name: str, arguments: dict) -> dict:
+    """道具を呼ぶ。SDK の低レベルの Server は引数を確かめないので、要る引数が無いことはここで返す。"""
     required = tools[name][0]["inputSchema"]["required"]
     missing = [key for key in required if key not in arguments]
     if missing:
@@ -51,40 +43,58 @@ def call_tool(tools: Tools, name: str, arguments: dict) -> dict:
         return failure(f"予期しない失敗（{type(problem).__name__}: {problem}）。定義と引数を確かめて、直らなければ、開発者へ報告する")
 
 
-def handle(tools: Tools, server_info: dict, message: dict) -> None:
-    method, request_id = message.get("method"), message.get("id")
-    if request_id is None:
-        return  # 通知には答えない
-    if method == "initialize":
-        requested = message.get("params", {}).get("protocolVersion")
-        version = requested if requested in SUPPORTED_VERSIONS else SUPPORTED_VERSIONS[-1]
-        send({"jsonrpc": "2.0", "id": request_id, "result": {
-            "protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": server_info}})
-    elif method == "ping":
-        send({"jsonrpc": "2.0", "id": request_id, "result": {}})
-    elif method == "tools/list":
-        send({"jsonrpc": "2.0", "id": request_id, "result": {"tools": [tool for tool, _ in tools.values()]}})
-    elif method == "tools/call":
-        params = message.get("params", {})
-        if params.get("name") not in tools:
-            error(request_id, -32602, f"道具 {params.get('name')!r} は無い。tools/list で道具の一覧を確かめる")
-            return
-        send({"jsonrpc": "2.0", "id": request_id, "result": call_tool(tools, params["name"], params.get("arguments", {}))})
-    else:
-        error(request_id, -32601, f"メソッド {method!r} には応じない。initialize、tools/list、tools/call を使う")
+def _load_sdk() -> None:
+    """公式の MCP SDK（パッケージ名 mcp）を読む。
+
+    入口の scripts/mcp.py と名前が同じなので、mcp.py のあるフォルダが sys.path にあると、SDK でなく入口のファイルが読まれる。
+    そのフォルダを一時的に外して SDK を読む。読んだ後は、SDK の中の import は SDK のパッケージから探すので、sys.path を戻してよい。
+    """
+    loaded = sys.modules.get("mcp")
+    if loaded is not None and hasattr(loaded, "__path__"):
+        return
+    sys.modules.pop("mcp", None)
+    saved = list(sys.path)
+    sys.path[:] = [entry for entry in saved if not (Path(entry or ".") / "mcp.py").is_file()]
+    try:
+        import mcp.server.stdio  # noqa: F401
+        import mcp.types  # noqa: F401
+    finally:
+        sys.path[:] = saved
+
+
+def build_server(tools: Tools, server_info: dict):
+    """道具の一覧から、SDK の低レベルの Server を組み立てる。"""
+    _load_sdk()
+    import anyio
+    from mcp import MCPError
+    from mcp.server import Server
+    from mcp.types import INVALID_PARAMS, CallToolResult, ListToolsResult, Tool
+
+    listed = [Tool.model_validate(spec) for spec, _ in tools.values()]
+
+    async def list_tools(ctx, params) -> ListToolsResult:
+        return ListToolsResult(tools=listed)
+
+    async def call(ctx, params) -> CallToolResult:
+        if params.name not in tools:
+            raise MCPError(code=INVALID_PARAMS, message=f"道具 {params.name!r} は無い。tools/list で道具の一覧を確かめる")
+        # 道具はファイルを読み書きする同期の処理なので、別のスレッドで動かし、その間も ping などに答えられるようにする
+        result = await anyio.to_thread.run_sync(call_tool, tools, params.name, params.arguments or {})
+        return CallToolResult.model_validate(result)
+
+    return Server(server_info["name"], version=server_info.get("version", ""), on_list_tools=list_tools, on_call_tool=call)
 
 
 def serve(tools: Tools, server_info: dict) -> int:
-    use_utf8()  # Windows でも、UTF-8 で読み書きする（既定の cp932 では、相手と日本語が合わず化ける）
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            message = json.loads(line)
-        except json.JSONDecodeError:
-            print(f"JSON でない行を受け取った：{line[:80]}", file=sys.stderr)
-            error(None, -32700, "JSON として読めない。1 行に 1 つの JSON-RPC の文を送る")
-            continue
-        handle(tools, server_info, message)
+    """stdio で動かす。標準入出力は SDK が UTF-8 で読み書きする（Windows の既定の cp932 によらない）。"""
+    server = build_server(tools, server_info)  # SDK もここで読む
+    import anyio
+    from mcp.server.stdio import stdio_server
+
+
+    async def run() -> None:
+        async with stdio_server() as (read_stream, write_stream):
+            await server.run(read_stream, write_stream, server.create_initialization_options())
+
+    anyio.run(run)
     return 0
