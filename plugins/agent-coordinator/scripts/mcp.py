@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""スレッドの操作（thread.py のコマンド）を、MCP の道具として出すサーバー（stdio、標準ライブラリだけ）。
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["mcp>=2.4,<3"]
+# ///
+"""スレッドの操作（thread.py のコマンド）を、MCP の道具として出すサーバー（stdio）。
 
 道具とコマンドは、同じ名前で 1 対 1。道具は、thread.py を、会話の作業フォルダ（folder）で実行して、その出力を返す（失敗は isError）。
 Codex は、シェルのコマンドをサンドボックスの中で実行するので、スレッドを扱う thread.py が動かない。MCP のサーバーは、サンドボックスの外で動く。
 Claude Code の見張り（止まったら知らせが来る）は、thread.py wait を Monitor で動かす。道具の wait は、時間の上限があるコーディングエージェント（Codex）のための物。
 Codex は、道具の呼び出しに会話の id（_meta の threadId）を付ける。それを CODEX_THREAD_ID として thread.py に渡し（置き場所が決まる）、その会話をコーディネーターとして記録する（Bash の hook が、thread.py のコマンドを見て行うことと同じ）。
-標準出力には JSON-RPC の文だけを出す（1 行に 1 文）。
+やり取り（JSON-RPC、プロトコルの版、stdio の文字コード）は、公式の MCP Python SDK（mcp パッケージ）の低レベルの Server に任せ、手で書いた道具の説明と inputSchema をそのまま出す。
+起動は uv run（上の依存を uv が入れる）。SDK は build_server と serve の中でだけ読むので、道具の部分の試験は SDK 無しでも動く。
 """
-import json, os, pathlib, subprocess, sys, tempfile, threading
+import json, os, pathlib, subprocess, sys, tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "hooks"))
 import role
 
 THREAD = pathlib.Path(__file__).resolve().parent / "thread.py"
-VERSIONS = ("2025-06-18", "2025-11-25")
 WAIT_SECONDS = 240  # wait の道具が、1 回の呼び出しで待つ長さの既定。Codex は、道具の呼び出しを 300 秒で打ち切る（0.179.0 の実測）ので、それより短くする
 
 NAME = {"type": "string", "description": "スレッドの名前（小文字の英数字とハイフン）"}
@@ -124,52 +128,73 @@ def failure(text):
     return {"content": [{"type": "text", "text": text}], "isError": True}
 
 
-LOCK = threading.Lock()
+def load_sdk():
+    """公式の MCP SDK（パッケージ名 mcp）を読む。読めなければ ImportError。
+
+    このファイル（mcp.py）と名前が同じなので、mcp.py のあるフォルダが sys.path にあると、SDK でなくこのファイルが読まれる。
+    そのフォルダを一時的に外して SDK を読む。読んだ後は、SDK の中の import は SDK のパッケージから探すので、sys.path を戻してよい。
+    """
+    loaded = sys.modules.get("mcp")
+    if loaded is not None and hasattr(loaded, "__path__"):
+        return
+    sys.modules.pop("mcp", None)
+    saved = list(sys.path)
+    sys.path[:] = [entry for entry in saved if not (pathlib.Path(entry or ".") / "mcp.py").is_file()]
+    try:
+        import mcp.server.stdio  # noqa: F401
+        import mcp.types  # noqa: F401
+    finally:
+        sys.path[:] = saved
 
 
-def send(message):
-    with LOCK:
-        sys.stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
-        sys.stdout.flush()
+def sdk_available():
+    try:
+        load_sdk()
+    except ImportError:
+        return False
+    return True
 
 
-def handle(message):
-    method, request_id = message.get("method"), message.get("id")
-    if request_id is None:
-        return  # 通知には答えない
-    params = message.get("params") or {}
-    if method == "initialize":
-        asked = params.get("protocolVersion")
-        send({"jsonrpc": "2.0", "id": request_id, "result": {"protocolVersion": asked if asked in VERSIONS else VERSIONS[-1],
-              "capabilities": {"tools": {}}, "serverInfo": {"name": "agent-coordinator", "version": "1"}}})
-    elif method == "ping":
-        send({"jsonrpc": "2.0", "id": request_id, "result": {}})
-    elif method == "tools/list":
-        send({"jsonrpc": "2.0", "id": request_id, "result": {"tools": [{"name": name, **tool} for name, tool in TOOLS.items()]}})
-    elif method == "tools/call":
-        if params.get("name") not in TOOLS:
-            send({"jsonrpc": "2.0", "id": request_id, "error": {"code": -32602, "message": f"道具 {params.get('name')!r} は無い"}})
-            return
+def build_server():
+    """道具の一覧から、SDK の低レベルの Server を組み立てる。"""
+    load_sdk()  # mcp の import より先に呼ぶ（このファイルでなく、SDK を読むため）
+    from anyio import to_thread
+    from mcp import MCPError
+    from mcp.server import Server
+    from mcp.types import INVALID_PARAMS, CallToolResult, ListToolsResult, Tool
+
+    listed = [Tool.model_validate({"name": name, **tool}) for name, tool in TOOLS.items()]
+
+    async def list_tools(ctx, params):
+        return ListToolsResult(tools=listed)
+
+    async def call_tool(ctx, params):
+        if params.name not in TOOLS:
+            raise MCPError(code=INVALID_PARAMS, message=f"道具 {params.name!r} は無い")
+        meta = dict(params.meta) if params.meta else None
         # 待つ道具（wait）が、ほかの道具を止めないように、呼び出しごとに別のスレッドで動かす
-        threading.Thread(target=lambda: send({"jsonrpc": "2.0", "id": request_id, "result": call(params["name"], params.get("arguments") or {}, params.get("_meta"))}), daemon=True).start()
-    else:
-        send({"jsonrpc": "2.0", "id": request_id, "error": {"code": -32601, "message": f"メソッド {method!r} には応じない"}})
+        result = await to_thread.run_sync(call, params.name, params.arguments or {}, meta)
+        return CallToolResult.model_validate(result)
+
+    return Server("agent-coordinator", version="1", on_list_tools=list_tools, on_call_tool=call_tool)
 
 
-def serve(lines=None):
-    for line in sys.stdin if lines is None else lines:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            handle(json.loads(line))
-        except ValueError:
-            send({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "JSON として読めない"}})
+def serve():
+    """stdio で動かす。標準入出力は SDK が UTF-8 で読み書きする（Windows の既定の cp932 によらない）。"""
+    server = build_server()  # SDK もここで読む（mcp の import より先に）
+    import anyio
+    from mcp.server.stdio import stdio_server
+
+    async def run():
+        async with stdio_server() as (read_stream, write_stream):
+            await server.run(read_stream, write_stream, server.create_initialization_options())
+
+    anyio.run(run)
     return 0
 
 
 if __name__ == "__main__":
-    import utf8  # Windows でも、UTF-8 で読み書きする
+    import utf8  # Windows でも、標準エラーなどを UTF-8 で書く（MCP のやり取りは SDK が UTF-8 にする）
 
     utf8.use()
     sys.exit(serve())

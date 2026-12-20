@@ -3,8 +3,9 @@
   "mcpServers": {
     "agent-coordinator": {
       "type": "stdio",
-      "command": "python3",
+      "command": "uv",
       "args": [
+        "run",
         "${PLUGIN_ROOT}/scripts/mcp.py"
       ]
     }

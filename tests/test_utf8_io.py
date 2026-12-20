@@ -22,17 +22,58 @@ def run_raw(argv, data="", env=None):
     return subprocess.run(argv, input=data.encode("utf-8"), capture_output=True, timeout=60, env={**WINDOWS_LIKE, **(env or {})})
 
 
+def has_sdk():
+    """この Python に公式の MCP SDK があるか。ほかの試験が scripts（mcp.py がある）を sys.path に足していても、取り違えない。"""
+    spec = importlib.util.spec_from_file_location("coordinator_mcp_sdk_check", PLUGIN / "scripts" / "mcp.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.sdk_available()
+
+
+HAS_SDK = has_sdk()
+
+
+def converse(argv, requests):
+    """MCP サーバーと、本物のクライアントのように話す（1 件ずつ答えを待つ）。SDK は標準入力が閉じると、答えていない要求を捨てるため。"""
+    process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=WINDOWS_LIKE)
+    out = []
+    try:
+        for request in requests:
+            process.stdin.write((json.dumps(request, ensure_ascii=False) + "\n").encode("utf-8"))
+            process.stdin.flush()
+            while "id" in request:
+                line = process.stdout.readline()
+                if not line:
+                    break
+                out.append(line)
+                if json.loads(line).get("id") == request["id"]:
+                    break
+        process.stdin.close()
+        out.append(process.stdout.read())
+        err = process.stderr.read()
+        return process.wait(timeout=60), b"".join(out), err
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        process.stdout.close()
+        process.stderr.close()
+
+
 class Utf8EvenWhenTheDefaultIsCp932(unittest.TestCase):
+    @unittest.skipUnless(HAS_SDK, "公式の MCP SDK が無い（uv run --with 'mcp>=2.4,<3' python -m unittest discover -s tests で動かす）")
     def test_mcp_server(self):
         requests = [
-            {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}},
+            {"jsonrpc": "2.0", "id": 0, "method": "initialize",
+             "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "tests", "version": "0"}}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
             {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": NAME, "arguments": {}}},
         ]
-        done = run_raw([sys.executable, str(PLUGIN / "scripts" / "mcp.py")], "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in requests))
-        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
-        self.assertNotIn(b"\r\n", done.stdout)
-        messages = {m["id"]: m for m in map(json.loads, done.stdout.decode("utf-8").splitlines())}  # UTF-8 として読めなければ、ここで落ちる
+        code, out, err = converse([sys.executable, str(PLUGIN / "scripts" / "mcp.py")], requests)
+        self.assertEqual(code, 0, err.decode("utf-8", "replace"))
+        self.assertNotIn(b"\r\n", out)
+        messages = {m["id"]: m for m in map(json.loads, out.decode("utf-8").splitlines())}  # UTF-8 として読めなければ、ここで落ちる
         tools = {tool["name"]: tool for tool in messages[1]["result"]["tools"]}
         self.assertEqual(tools["start"]["description"], "スレッドを立てる")
         self.assertIn(NAME, messages[2]["error"]["message"])
