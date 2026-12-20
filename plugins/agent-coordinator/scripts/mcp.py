@@ -14,10 +14,7 @@ Codex は、道具の呼び出しに会話の id（_meta の threadId）を付�
 """
 import json, os, pathlib, subprocess, sys, tempfile
 
-HERE = pathlib.Path(__file__).resolve().parent
-# 公式の MCP SDK のパッケージ名も mcp なので、このファイル（mcp.py）が SDK を隠さないよう、このフォルダは探す順から外す（このフォルダから読む物は無い）
-sys.path[:] = [entry for entry in sys.path if pathlib.Path(entry or ".").resolve() != HERE]
-sys.path.insert(0, str(HERE.parent / "hooks"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "hooks"))
 import role
 
 THREAD = pathlib.Path(__file__).resolve().parent / "thread.py"
@@ -131,9 +128,37 @@ def failure(text):
     return {"content": [{"type": "text", "text": text}], "isError": True}
 
 
+def load_sdk():
+    """公式の MCP SDK（パッケージ名 mcp）を読む。読めなければ ImportError。
+
+    このファイル（mcp.py）と名前が同じなので、mcp.py のあるフォルダが sys.path にあると、SDK でなくこのファイルが読まれる。
+    そのフォルダを一時的に外して SDK を読む。読んだ後は、SDK の中の import は SDK のパッケージから探すので、sys.path を戻してよい。
+    """
+    loaded = sys.modules.get("mcp")
+    if loaded is not None and hasattr(loaded, "__path__"):
+        return
+    sys.modules.pop("mcp", None)
+    saved = list(sys.path)
+    sys.path[:] = [entry for entry in saved if not (pathlib.Path(entry or ".") / "mcp.py").is_file()]
+    try:
+        import mcp.server.stdio  # noqa: F401
+        import mcp.types  # noqa: F401
+    finally:
+        sys.path[:] = saved
+
+
+def sdk_available():
+    try:
+        load_sdk()
+    except ImportError:
+        return False
+    return True
+
+
 def build_server():
     """道具の一覧から、SDK の低レベルの Server を組み立てる。"""
-    import anyio
+    load_sdk()  # mcp の import より先に呼ぶ（このファイルでなく、SDK を読むため）
+    from anyio import to_thread
     from mcp import MCPError
     from mcp.server import Server
     from mcp.types import INVALID_PARAMS, CallToolResult, ListToolsResult, Tool
@@ -148,7 +173,7 @@ def build_server():
             raise MCPError(code=INVALID_PARAMS, message=f"道具 {params.name!r} は無い")
         meta = dict(params.meta) if params.meta else None
         # 待つ道具（wait）が、ほかの道具を止めないように、呼び出しごとに別のスレッドで動かす
-        result = await anyio.to_thread.run_sync(call, params.name, params.arguments or {}, meta)
+        result = await to_thread.run_sync(call, params.name, params.arguments or {}, meta)
         return CallToolResult.model_validate(result)
 
     return Server("agent-coordinator", version="1", on_list_tools=list_tools, on_call_tool=call_tool)
@@ -156,10 +181,9 @@ def build_server():
 
 def serve():
     """stdio で動かす。標準入出力は SDK が UTF-8 で読み書きする（Windows の既定の cp932 によらない）。"""
+    server = build_server()  # SDK もここで読む（mcp の import より先に）
     import anyio
     from mcp.server.stdio import stdio_server
-
-    server = build_server()
 
     async def run():
         async with stdio_server() as (read_stream, write_stream):

@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
+from skill_outputs.entries import use_utf8
 from skill_outputs.usecases.errors import UsecaseError
 
 Tools = dict[str, tuple[dict, Callable[[dict], dict]]]
@@ -64,13 +65,14 @@ def _load_sdk() -> None:
 
 def build_server(tools: Tools, server_info: dict):
     """道具の一覧から、SDK の低レベルの Server を組み立てる。"""
-    _load_sdk()
-    import anyio
+    _load_sdk()  # mcp の import より先に呼ぶ（入口の mcp.py でなく、SDK を読むため）
+    from anyio import CapacityLimiter, to_thread
     from mcp import MCPError
     from mcp.server import Server
     from mcp.types import INVALID_PARAMS, CallToolResult, ListToolsResult, Tool
 
     listed = [Tool.model_validate(spec) for spec, _ in tools.values()]
+    one_at_a_time = CapacityLimiter(1)  # 道具は同じ評価の記録や出力のフォルダに書くので、前と同じく 1 件ずつ動かす
 
     async def list_tools(ctx, params) -> ListToolsResult:
         return ListToolsResult(tools=listed)
@@ -79,7 +81,7 @@ def build_server(tools: Tools, server_info: dict):
         if params.name not in tools:
             raise MCPError(code=INVALID_PARAMS, message=f"道具 {params.name!r} は無い。tools/list で道具の一覧を確かめる")
         # 道具はファイルを読み書きする同期の処理なので、別のスレッドで動かし、その間も ping などに答えられるようにする
-        result = await anyio.to_thread.run_sync(call_tool, tools, params.name, params.arguments or {})
+        result = await to_thread.run_sync(call_tool, tools, params.name, params.arguments or {}, limiter=one_at_a_time)
         return CallToolResult.model_validate(result)
 
     return Server(server_info["name"], version=server_info.get("version", ""), on_list_tools=list_tools, on_call_tool=call)
@@ -87,10 +89,10 @@ def build_server(tools: Tools, server_info: dict):
 
 def serve(tools: Tools, server_info: dict) -> int:
     """stdio で動かす。標準入出力は SDK が UTF-8 で読み書きする（Windows の既定の cp932 によらない）。"""
-    server = build_server(tools, server_info)  # SDK もここで読む
+    use_utf8()  # 標準エラー（道具の診断の文）も、Windows でも UTF-8 で書く。MCP のやり取りは SDK が UTF-8 にする
+    server = build_server(tools, server_info)  # SDK もここで読む（mcp の import より先に）
     import anyio
     from mcp.server.stdio import stdio_server
-
 
     async def run() -> None:
         async with stdio_server() as (read_stream, write_stream):

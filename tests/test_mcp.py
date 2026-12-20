@@ -134,7 +134,7 @@ class Folder(unittest.TestCase):
         self.assertEqual(run.calls[0][1]["cwd"], "/repo/codex")
 
 
-HAS_SDK = importlib.util.find_spec("mcp") is not None and importlib.util.find_spec("mcp.server") is not None
+HAS_SDK = mcp.sdk_available()  # ほかの試験が scripts を sys.path に足していても、SDK を読む
 
 
 @unittest.skipUnless(HAS_SDK, "公式の MCP SDK が無い（uv run --with 'mcp>=2.4,<3' python -m unittest discover -s tests で動かす）")

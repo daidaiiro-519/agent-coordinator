@@ -22,7 +22,15 @@ def run_raw(argv, data="", env=None):
     return subprocess.run(argv, input=data.encode("utf-8"), capture_output=True, timeout=60, env={**WINDOWS_LIKE, **(env or {})})
 
 
-HAS_SDK = importlib.util.find_spec("mcp") is not None and importlib.util.find_spec("mcp.server") is not None
+def has_sdk():
+    """この Python に公式の MCP SDK があるか。ほかの試験が scripts（mcp.py がある）を sys.path に足していても、取り違えない。"""
+    spec = importlib.util.spec_from_file_location("coordinator_mcp_sdk_check", PLUGIN / "scripts" / "mcp.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.sdk_available()
+
+
+HAS_SDK = has_sdk()
 
 
 def converse(argv, requests):
