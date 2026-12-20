@@ -53,12 +53,22 @@ def _load_sdk() -> None:
     loaded = sys.modules.get("mcp")
     if loaded is not None and hasattr(loaded, "__path__"):
         return
-    sys.modules.pop("mcp", None)
+    shadow = sys.modules.pop("mcp", None)  # SDK でない mcp（入口の mcp.py など）。SDK を読めなければ戻す
+    before = set(sys.modules)
     saved = list(sys.path)
     sys.path[:] = [entry for entry in saved if not (Path(entry or ".") / "mcp.py").is_file()]
     try:
         import mcp.server.stdio  # noqa: F401
         import mcp.types  # noqa: F401
+    except ImportError as error:
+        for name in [name for name in sys.modules if name not in before and (name == "mcp" or name.startswith("mcp."))]:
+            del sys.modules[name]  # この読み込みで途中まで読んだ物だけを外す（次に読むときに、壊れた物を使わない）
+        if shadow is not None:
+            sys.modules["mcp"] = shadow
+        raise ImportError(
+            f"公式の MCP SDK（mcp 2.4 以上）を読めない（{error}）。MCP サーバーは uv run で起動する（uv が SDK を入れる）。"
+            "uv を使わないときは、mcp>=2.4,<3 を入れた Python で動かす"
+        ) from error
     finally:
         sys.path[:] = saved
 
@@ -90,7 +100,11 @@ def build_server(tools: Tools, server_info: dict):
 def serve(tools: Tools, server_info: dict) -> int:
     """stdio で動かす。標準入出力は SDK が UTF-8 で読み書きする（Windows の既定の cp932 によらない）。"""
     use_utf8()  # 標準エラー（道具の診断の文）も、Windows でも UTF-8 で書く。MCP のやり取りは SDK が UTF-8 にする
-    server = build_server(tools, server_info)  # SDK もここで読む（mcp の import より先に）
+    try:
+        server = build_server(tools, server_info)  # SDK もここで読む（mcp の import より先に）
+    except ImportError as error:
+        print(error, file=sys.stderr)
+        return 1
     import anyio
     from mcp.server.stdio import stdio_server
 
