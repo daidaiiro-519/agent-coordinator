@@ -61,6 +61,12 @@ class Utf8EvenWhenTheDefaultIsCp932(unittest.TestCase):
         mcp.call("list", {}, None, run)
         self.assertEqual(seen["encoding"], "utf-8")
 
+    def test_the_error_handlers_stay(self):
+        """encoding だけを渡すと errors が strict に戻る。stderr の backslashreplace などは、そのまま残す。"""
+        code = f"import sys; sys.path.insert(0, {str(PLUGIN / 'hooks')!r}); import utf8; utf8.use(); print(sys.stdout.encoding, sys.stderr.errors)"
+        done = run_raw([sys.executable, "-c", code])
+        self.assertEqual(done.stdout.decode("utf-8").split(), ["utf-8", "backslashreplace"])
+
 
 class EveryTextSubprocessNamesItsEncoding(unittest.TestCase):
     def test_text_true_comes_with_utf8(self):

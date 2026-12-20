@@ -11,4 +11,5 @@ import sys
 def use():
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):  # テストが差し替えた StringIO などは、そのまま
-            stream.reconfigure(encoding="utf-8", **({} if stream is sys.stdin else {"newline": "\n"}))
+            # errors は元のまま（encoding だけを渡すと strict に戻り、stderr の backslashreplace などが外れる）
+            stream.reconfigure(encoding="utf-8", errors=stream.errors, **({} if stream is sys.stdin else {"newline": "\n"}))
