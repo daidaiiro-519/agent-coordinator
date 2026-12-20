@@ -33,7 +33,7 @@ PENDING_MESSAGE = (
 def pending(cwd):
     """承認待ちの印（まだ頼んでいない物）のファイルの一覧を返す。"""
     try:
-        r = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=cwd or None, capture_output=True, text=True, timeout=5)
+        r = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=cwd or None, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5)
         if r.returncode or not r.stdout.strip():
             return []
         d = pathlib.Path(cwd or ".") / r.stdout.strip() / "agent-coordinator" / "approval-pending"
@@ -78,4 +78,7 @@ def main():
 
 
 if __name__ == "__main__":
+    import utf8  # Windows でも、UTF-8 で読み書きする
+
+    utf8.use()
     sys.exit(main())

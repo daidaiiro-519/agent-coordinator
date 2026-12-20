@@ -124,7 +124,7 @@ HOOK = PLUGIN / "hooks/record_event.py"
 
 def run_hook(payload, data_dir, raw=None):
     env = {**os.environ, "CLAUDE_PLUGIN_DATA": str(data_dir)}
-    return subprocess.run([sys.executable, str(HOOK)], input=raw if raw is not None else json.dumps(payload), env=env, capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(HOOK)], input=raw if raw is not None else json.dumps(payload), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 class HookEndToEnd(unittest.TestCase):
@@ -171,7 +171,7 @@ class HookEndToEnd(unittest.TestCase):
 
     def test_thread_name_comes_from_env(self):
         env = {**os.environ, "CLAUDE_PLUGIN_DATA": str(self.data), "AGENT_COORDINATOR_THREAD": "csv-reader"}
-        subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "Stop", "cwd": str(self.repo)}), env=env, text=True)
+        subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "Stop", "cwd": str(self.repo)}), env=env, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(self.rows()[0]["thread"], "csv-reader")
 
     def test_other_events_record_nothing(self):
@@ -302,7 +302,7 @@ class Concurrency(unittest.TestCase):
     def test_parallel_hook_processes_lose_no_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = {**os.environ, "AGENT_COORDINATOR_DATA": tmp}
-            procs = [subprocess.Popen([sys.executable, str(HOOK)], stdin=subprocess.PIPE, env=env, text=True) for _ in range(30)]
+            procs = [subprocess.Popen([sys.executable, str(HOOK)], stdin=subprocess.PIPE, env=env, text=True, encoding="utf-8", errors="replace") for _ in range(30)]
             for i, p in enumerate(procs):
                 p.stdin.write(json.dumps({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": f"c{i}"}, "cwd": tmp}))
                 p.stdin.close()

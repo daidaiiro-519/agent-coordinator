@@ -57,7 +57,7 @@ def fail(msg):
 
 
 def repo():
-    r = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    r = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         fail("git のリポジトリの中で実行してください（コーディネーターを起動したリポジトリの直下）。")
     return pathlib.Path(r.stdout.strip())
@@ -197,7 +197,7 @@ def next_step(name, row=None):
     info = pr_info(name, row)
     if not info or info["state"] != "OPEN":
         return ""
-    r = subprocess.run(["gh", "pr", "view", info["url"], "--json", "statusCheckRollup"], capture_output=True, text=True)
+    r = subprocess.run(["gh", "pr", "view", info["url"], "--json", "statusCheckRollup"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
         checks = json.loads(r.stdout).get("statusCheckRollup")
     except ValueError:
@@ -262,7 +262,7 @@ def branch(root, name, row=None):
     row = row or find(root, name)
     tree = row.get("tree") if row else None
     if tree and pathlib.Path(tree).exists():
-        r = subprocess.run(["git", "-C", str(tree), "branch", "--show-current"], capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", str(tree), "branch", "--show-current"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip()
     return f"worktree-{name}"
@@ -270,7 +270,7 @@ def branch(root, name, row=None):
 
 def pr_info(name, row=None):
     r = subprocess.run(["gh", "pr", "list", "--head", branch(repo(), name, row), "--state", "all", "--json", "url,state", "--limit", "1"],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
         rows = json.loads(r.stdout)
     except ValueError:
@@ -280,7 +280,7 @@ def pr_info(name, row=None):
 
 def pending_dir(root):
     """承認待ちの印の置き場所（git の共通のフォルダの中。リポジトリには入らない）。"""
-    r = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=root, capture_output=True, text=True)
+    r = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return (pathlib.Path(root) / r.stdout.strip() / "agent-coordinator" / "approval-pending") if r.returncode == 0 and r.stdout.strip() else None
 
 
@@ -309,7 +309,7 @@ def merge(name, approved=False):
     if not info or info["state"] != "OPEN":
         fail(f"スレッド「{name}」に、開いている PR がありません。thread.py list で確かめてください。")
     url = info["url"]
-    r = subprocess.run(["gh", "pr", "view", url, "--json", "body,mergeable,statusCheckRollup"], capture_output=True, text=True)
+    r = subprocess.run(["gh", "pr", "view", url, "--json", "body,mergeable,statusCheckRollup"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
         v = json.loads(r.stdout)
     except ValueError:
@@ -332,12 +332,12 @@ def merge(name, approved=False):
            if (c.get("conclusion") or c.get("state")) not in ("SUCCESS", "NEUTRAL", "SKIPPED")]
     if bad:
         fail(f"チェックが通っていません：{', '.join(map(str, bad))}。マージしません。")
-    r = subprocess.run(["gh", "pr", "merge", url, "--squash", "--delete-branch"], capture_output=True, text=True)
+    r = subprocess.run(["gh", "pr", "merge", url, "--squash", "--delete-branch"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     # 成功したときの stderr は、スレッドが使っている worktree を gh が消せないという警告。片づけは sweep が行うので、出さない
     print((r.stdout + (r.stderr if r.returncode else "")).strip())
     if r.returncode:
         fail("マージに失敗しました。直さずに、理由を利用者に伝えてください。")
-    r = subprocess.run(["git", "pull", "--ff-only"], cwd=root, capture_output=True, text=True)
+    r = subprocess.run(["git", "pull", "--ff-only"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
     print((r.stdout + r.stderr).strip())
     if r.returncode:
         fail("git pull --ff-only に失敗しました。直さずに、理由を利用者に伝えてください。")
@@ -361,7 +361,7 @@ def sweep():
             continue
         tree = row.get("tree")
         if tree and pathlib.Path(tree).exists():
-            s = subprocess.run(["git", "-C", str(tree), "status", "--porcelain"], capture_output=True, text=True)
+            s = subprocess.run(["git", "-C", str(tree), "status", "--porcelain"], capture_output=True, text=True, encoding="utf-8", errors="replace")
             if s.stdout.strip():
                 print(f"残す：{name}（PR は {info['state']} だが、worktree に変更が残っている。スレッドに push を頼んでください）")
                 continue
@@ -448,4 +448,7 @@ def run(a):
 
 
 if __name__ == "__main__":
+    import utf8  # Windows でも、UTF-8 で読み書きする
+
+    utf8.use()
     run(sys.argv[1:])

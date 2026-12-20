@@ -50,7 +50,7 @@ PLUGIN_DATA_ID = "agent-coordinator-agent-coordinator"
 
 def repo_root(cwd):
     """cwd のリポジトリ（worktree なら本体）の絶対パス。git の外なら cwd。"""
-    r = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=cwd, capture_output=True, text=True)
+    r = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return str(pathlib.Path(r.stdout.strip()).parent) if r.returncode == 0 and r.stdout.strip() else str(pathlib.Path(cwd).resolve())
 
 

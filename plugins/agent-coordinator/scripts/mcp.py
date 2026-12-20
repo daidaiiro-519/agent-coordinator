@@ -110,7 +110,7 @@ def call(name, arguments, meta, run=subprocess.run):
         if session and role.remember(session["CODEX_THREAD_ID"]):  # Codex のコーディネーターが決まった。終わったスレッドの片づけを、待たずに始める
             role.start_sweep(folder(meta), session["CODEX_THREAD_ID"])
         done = run([sys.executable, str(THREAD), *args], cwd=folder(meta), env={**os.environ, **session, **env},
-                   stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError as problem:
         return failure(f"thread.py を実行できない（{problem}）")
     finally:
@@ -169,4 +169,7 @@ def serve(lines=None):
 
 
 if __name__ == "__main__":
+    import utf8  # Windows でも、UTF-8 で読み書きする
+
+    utf8.use()
     sys.exit(serve())

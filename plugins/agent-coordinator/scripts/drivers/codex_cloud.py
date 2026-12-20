@@ -172,7 +172,7 @@ def end(root, row):
             os.killpg(t["pid"], 15)
         except OSError:
             pass
-    subprocess.run(["codex", "archive", row["id"]], capture_output=True, text=True)
+    subprocess.run(["codex", "archive", row["id"]], capture_output=True, text=True, encoding="utf-8", errors="replace")
     threads.pop(name, None)
     save(root, threads)
     for path in (log_path(root, name), report_path(root, name)):

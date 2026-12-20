@@ -18,7 +18,7 @@ PLUGIN = pathlib.Path(__file__).resolve().parents[2]
 
 def common_dir(root):
     """git の共通のフォルダ（worktree からでも同じ場所。リポジトリには入らない）。"""
-    r = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True)
+    r = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return pathlib.Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else pathlib.Path(root) / ".git"
 
 

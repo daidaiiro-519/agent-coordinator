@@ -297,4 +297,7 @@ def main():
 
 
 if __name__ == "__main__":
+    import utf8  # Windows でも、UTF-8 で読み書きする
+
+    utf8.use()
     sys.exit(main())

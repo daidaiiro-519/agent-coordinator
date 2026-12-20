@@ -95,7 +95,7 @@ def rows(root):
     listed = rpc(root, [("thread/list", {"limit": 100, "sourceKinds": ["exec"]})])[0]
     if listed is None:
         raise ValueError("codex app-server が、スレッドの一覧を返しませんでした。サンドボックスの中で実行しているなら、サンドボックスの外での実行を求めて、同じコマンドをやり直してください。")
-    r = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True)
+    r = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     origin = address(r.stdout) if r.returncode == 0 else ""
     threads = [t for t in listed.get("data") or [] if t.get("name") and t.get("id") and mine(t, root, origin)]
     details = rpc(root, [("thread/read", {"threadId": t["id"], "includeTurns": True}) for t in threads]) if threads else []
@@ -180,7 +180,7 @@ def resume(root, row, body, seconds=30):
     name = row["name"]
     if row.get("state") == "working":
         return f"スレッド「{name}」は動いています。thread.py wait で止まるのを待ってから、resume で頼んでください。"
-    r = subprocess.run(["codex", "queue", "--thread", row["id"], "--message", body, "--resume"], cwd=str(root), capture_output=True, text=True)
+    r = subprocess.run(["codex", "queue", "--thread", row["id"], "--message", body, "--resume"], cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         return f"スレッド「{name}」に続きを頼めませんでした。{(r.stdout + r.stderr).strip()}"
     # 続きのターンが始まるまで待つ（始まる前に thread.py wait を張ると、前のターンの「終わった」を読んでしまう）
@@ -234,14 +234,14 @@ def usage(row):
 
 
 def end(root, row):
-    r = subprocess.run(["codex", "archive", row["id"]], cwd=str(root), capture_output=True, text=True)
+    r = subprocess.run(["codex", "archive", row["id"]], cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         return f"スレッド「{row['name']}」を片づけられませんでした。{(r.stdout + r.stderr).strip()}"
     tree = row.get("tree")
     if tree and pathlib.Path(tree).exists():
-        if subprocess.run(["git", "-C", tree, "status", "--porcelain"], capture_output=True, text=True).stdout.strip():
+        if subprocess.run(["git", "-C", tree, "status", "--porcelain"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip():
             return f"スレッド「{row['name']}」は片づけましたが、worktree {tree} は、変更が残っているので残しました。"
-        r = subprocess.run(["git", "-C", str(root), "worktree", "remove", "--force", tree], capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", str(root), "worktree", "remove", "--force", tree], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             return f"スレッド「{row['name']}」は片づけましたが、worktree {tree} を消せませんでした（{(r.stdout + r.stderr).strip()}）。"
     (common_dir(root) / "agent-coordinator" / "reports" / f"{row['name']}.md").unlink(missing_ok=True)
