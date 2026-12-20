@@ -9,6 +9,7 @@ import json
 import sys
 from typing import Callable
 
+from skill_outputs.entries import use_utf8
 from skill_outputs.usecases.errors import UsecaseError
 
 SUPPORTED_VERSIONS = ("2025-06-18", "2025-11-25")
@@ -74,6 +75,7 @@ def handle(tools: Tools, server_info: dict, message: dict) -> None:
 
 
 def serve(tools: Tools, server_info: dict) -> int:
+    use_utf8()  # Windows でも、UTF-8 で読み書きする（既定の cp932 では、相手と日本語が合わず化ける）
     for line in sys.stdin:
         line = line.strip()
         if not line:

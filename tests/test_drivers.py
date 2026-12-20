@@ -55,7 +55,7 @@ elif args[:1] == ["exec"]:
     new = "t-%d" % (len(threads) + 1)
     tree = os.path.join(os.environ["FAKE_CODEX_TREES"], new)
     subprocess.run(["git", "worktree", "add", "-q", "--detach", tree], check=True, capture_output=True)
-    origin = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True).stdout.strip()
+    origin = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
     threads.append({"id": new, "name": None, "cwd": tree, "createdAt": 1700000000 + len(threads), "updatedAt": 1700000000,
                     "gitInfo": {"sha": "0", "branch": None, "originUrl": origin + ".git" if origin else None},
                     "turns": [] if os.environ.get("FAKE_CODEX_END") == "none" else [turn(os.environ.get("FAKE_CODEX_REPLY", "完了"))]})

@@ -370,7 +370,7 @@ class InjectRules(unittest.TestCase):
             [sys.executable, str(HOOK)],
             input=event("startup"),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             env={"CLAUDE_CODE_PROJECTS_SESSION": "1"},
         )
         self.assertEqual(result.returncode, 0)

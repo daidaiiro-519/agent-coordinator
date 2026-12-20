@@ -18,13 +18,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from skill_outputs.entries import interface  # noqa: E402
+from skill_outputs.entries import interface, use_utf8  # noqa: E402
 from skill_outputs.entries.cli import run  # noqa: E402
 
 ROOT = HERE.parent  # skill.json があるフォルダ
 
 
 def main(argv: list[str] | None = None) -> int:
+    use_utf8()  # 引数の解析（--help、引数の誤り）の文字も、Windows でも UTF-8 で出す
     parser = argparse.ArgumentParser(prog="cli.py", description="出力の JSON の形を確かめる、テンプレートで描く")
     commands = parser.add_subparsers(dest="command", required=True)
     interface.add_cli_commands(commands, list(interface.INTERFACE_TOOLS))

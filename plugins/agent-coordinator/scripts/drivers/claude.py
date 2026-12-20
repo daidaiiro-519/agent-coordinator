@@ -19,7 +19,7 @@ def settings(name):
 
 def rows(root):
     """このリポジトリの背景のセッション。claude が無いか失敗したときは、例外を出す（thread.py が、使っている置き場所かで扱いを決める）。"""
-    out = subprocess.run(["claude", "agents", "--json", "--all"], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(["claude", "agents", "--json", "--all"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
     found = []
     for r in json.loads(out):
         if not (r.get("cwd") and pathlib.Path(r["cwd"]).is_relative_to(root)):
@@ -71,7 +71,7 @@ def start(root, name, agent, model, body):
                       f"agent-coordinator:thread で start し、依頼文に「{agent} をサブエージェントとして使う」と書いてください。")
     cmd = ["claude", "--bg", "--agent", agent, "-n", name, "--worktree", name, *([] if model == "default" else ["--model", model]),
            "--settings", settings(name), FIRST_LINE + "\n\n" + body]
-    r = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+    r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         return None, r.stdout + r.stderr
     for _ in range(30):
@@ -86,12 +86,12 @@ def resume(root, row, body):
     name = row["name"]
     if row.get("pid"):
         return f"スレッド「{name}」は動いています。SendMessage でスレッドの名前あてに頼み、thread.py wait を Monitor で張ってください。"
-    r = subprocess.run(["claude", "--bg", "--resume", row["sessionId"], body], cwd=root, capture_output=True, text=True)
+    r = subprocess.run(["claude", "--bg", "--resume", row["sessionId"], body], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
     print(r.stdout + r.stderr)
     m = re.search(r"started a copy as ([0-9a-f]+)", r.stdout + r.stderr)
     if m:
         for cmd in (["claude", "stop", m.group(1)], ["claude", "rm", m.group(1)]):
-            subprocess.run(cmd, capture_output=True, text=True)
+            subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
         return f"スレッド「{name}」は動いていたので、写し {m.group(1)} ができました。写しを止めて消しました。SendMessage でスレッドの名前あてに頼み、thread.py wait を Monitor で張ってください。"
     return None
 
@@ -157,7 +157,7 @@ def follow(row):
 
 
 def service_running():
-    r = subprocess.run(["claude", "daemon", "status"], capture_output=True, text=True)
+    r = subprocess.run(["claude", "daemon", "status"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return not (r.stdout + r.stderr).lstrip().startswith("not running")
 
 
@@ -182,11 +182,11 @@ def usage(row):
 
 def end(root, row):
     started = start_service()
-    subprocess.run(["claude", "stop", row["id"]], capture_output=True, text=True)  # 止まっているスレッドでは失敗する。消せたかは claude rm の結果で見る
-    r = subprocess.run(["claude", "rm", row["id"]], capture_output=True, text=True)
+    subprocess.run(["claude", "stop", row["id"]], capture_output=True, text=True, encoding="utf-8", errors="replace")  # 止まっているスレッドでは失敗する。消せたかは claude rm の結果で見る
+    r = subprocess.run(["claude", "rm", row["id"]], capture_output=True, text=True, encoding="utf-8", errors="replace")
     print((r.stdout + r.stderr).strip())
     if started:
-        subprocess.run(["claude", "daemon", "stop", "--any", "--keep-workers"], capture_output=True, text=True)
+        subprocess.run(["claude", "daemon", "stop", "--any", "--keep-workers"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         return f"スレッド「{row['name']}」を片づけられませんでした。`claude agents --json --all` で id を確かめ、`claude stop <id>` と `claude rm <id>` を実行してください。"
     return None

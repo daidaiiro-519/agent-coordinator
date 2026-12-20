@@ -134,7 +134,7 @@ def coordinator_blocked(sub, args):
 
 def run_git(cwd, *args):
     try:
-        r = subprocess.run(["git", *args], cwd=cwd or None, capture_output=True, text=True, timeout=5)
+        r = subprocess.run(["git", *args], cwd=cwd or None, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5)
         return r.stdout.strip() if r.returncode == 0 else None
     except Exception:
         return None
@@ -230,4 +230,7 @@ def main():
 
 
 if __name__ == "__main__":
+    import utf8  # Windows でも、UTF-8 で読み書きする
+
+    utf8.use()
     sys.exit(main())

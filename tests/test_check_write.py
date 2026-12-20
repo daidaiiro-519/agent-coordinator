@@ -60,7 +60,7 @@ class CheckMemoryWrite(unittest.TestCase):
 
     def test_runs_as_a_process(self):
         payload = json.dumps({"agent_type": "agent-coordinator:thread", "tool_input": {"file_path": MEM}})
-        r = subprocess.run([sys.executable, str(SCRIPT)], input=payload, capture_output=True, text=True, env={**os.environ, "AGENT_COORDINATOR_ROLE": ""})
+        r = subprocess.run([sys.executable, str(SCRIPT)], input=payload, capture_output=True, text=True, encoding="utf-8", errors="replace", env={**os.environ, "AGENT_COORDINATOR_ROLE": ""})
         self.assertEqual(r.returncode, 0)
         self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
 

@@ -14,7 +14,7 @@ SECTIONS = ["利用者に見える変化", "振る舞いの変化", "構造の�
 
 
 def cli(*args):
-    return subprocess.run(["uv", "run", "scripts/cli.py", *args], cwd=SKILL, capture_output=True, text=True)
+    return subprocess.run(["uv", "run", "scripts/cli.py", *args], cwd=SKILL, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 def run(command, data, tmp):
