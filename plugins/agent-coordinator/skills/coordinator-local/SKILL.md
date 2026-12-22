@@ -3,7 +3,7 @@ name: "coordinator-local"
 description: "コーディネーターのローカル（Claude Code CLI）での手順。agent 定義に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。"
 ---
 
-# コーディネーターのローカルの手順（版 0.39.8）
+# コーディネーターのローカルの手順（版 0.40.0）
 
 ## 目的
 
@@ -41,4 +41,3 @@ description: "コーディネーターのローカル（Claude Code CLI）での
 - 見張りは、`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で実行する（止まったら知らせが来る。道具 `wait` は使わない）。
 - MCP の道具が使えないときは、同じ名前のコマンドを `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py` で実行する（引数は `thread.py help`）。
 - 依頼文の返信先には、このエージェント自身の名前（`ListAgents` に出る名前）を書き、返信は `SendMessage` で送るよう書く。
-- タスクの説明に、`agent: <Agent の名前>（<選んだ理由>）` を書く。
