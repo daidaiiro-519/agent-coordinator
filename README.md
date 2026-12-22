@@ -148,7 +148,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターの決まり。責務、判断表（要点の読み書き・返事の書き方・スレッドからのエスカレーションの受け方を含む）、エスカレーション条件、共通の言葉（プロジェクトの要点・計画・優先順の基準・依頼文）。場所に依らない |
 | `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい memory の MEMORY.md に書く手順、スレッドのコマンド（`thread.py`）で立てる・再開する・一覧にする・片づける手順、止まった知らせを受けてプルリクエストか報告のファイルを読む手順、自動レビューが通ったプルリクエストをマージする手順、背景に移った後に知らせを張り直す手順 |
 | `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、プロジェクトの指示に書く手順、スレッドの結果をプルリクエストで受け取る手順 |
-| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。エスカレーション条件、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト。判断表の「始める前」「終える前」）、結果の書き方（共通の言葉の「結果」の項目）、成果物の言葉 |
+| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドの決まり。エスカレーション条件、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト。判断表の「作業の始めと終わり」）、結果の書き方（共通の言葉の「結果」の項目）、成果物の言葉 |
 | `plugins/agent-coordinator/skills/approval-screen/` | 承認画面を作る Builder。JSON（`schemas/output/approval-screen.schema.json` で検証）を、固定の節の順・色と文字（`assets/tokens.json`）・部品で、1 枚の HTML にする（Skill 自身の口 `scripts/cli.py` の `check` と `render`。Builder が無くても動く）。図は節ごとに自由（主張・SVG・代替の文が必須）。`example/pr53.json` が実例。まだ、どの手順からも呼ばれない（使い方の接続は別の PR） |
 | `tests/test_approval_screen.py` | 必須が欠けたら断ること、図の主張が空なら断ること、節が順に出ること、PR #53 の見本と同じ節立てになることのテスト |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。起動時に skill `coordinator-rules` と `coordinator-local` を呼ぶ（定義は `agents/coordinator/agent.json`、`coordinator.md` は描いた物） |
