@@ -183,6 +183,19 @@ Skill 7 本と Agent 2 本は、定義の JSON（`skills/<名前>/skill.json`、
 
 評価ケース（`claude plugin eval`）は使いません。ケースの frontmatter に、実行するエージェントを選ぶ項目が無いためです。
 
+## MCP の道具を変えたとき
+
+`.mcp.json` の `toolListing` は、MCP サーバーの道具の一覧の写しです。Claude Projects のクラウドのスレッドは、これが無いと道具を出しません（公式の文書に無い欄なので、変わることがあります）。
+
+道具の名前・説明・引数を変えたら `python3 scripts/sync_tool_listing.py` で書き直し、一緒にコミットします。ずれていると、PR の check が失敗します。
+
+## 更新の届き方
+
+main にマージした内容が、入れてある所に届きます。届けたい変更では、プラグインの版（`plugin.json` 2 つと、決まりの Skill の見出しと `skill.json` の版）を上げます。
+
+- **Claude（claude.ai・Claude Projects）:** [プラグインの設定](https://claude.ai/customize/plugins)の「Add」→「Manage marketplaces」で、このマーケットプレイスの「Sync automatically」を入れると、main への push のたびに届きます。入れていなければ「Check for updates」で取り込みます。
+- **Claude Code（コマンドで入れた物）:** `claude plugin marketplace update agent-coordinator` のあと `claude plugin update <名前>@agent-coordinator`
+
 ## テスト
 
 ```
