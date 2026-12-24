@@ -1,0 +1,19 @@
+name: check
+
+# PR と main への push で、.mcp.json の道具の一覧（toolListing）が、MCP サーバーの道具とそろっているかを確かめる。
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tool-listing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v6
+      - run: python3 scripts/sync_tool_listing.py --check
