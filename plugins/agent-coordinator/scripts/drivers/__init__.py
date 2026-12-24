@@ -10,6 +10,7 @@ thread.py は、どのドライバーも同じ形で呼ぶ。ドライバーが�
 - activity(row)：(最後の動きの時刻, 文脈の大きさ, キャッシュの有効時間) か None。
 - usage(row)：スレッドが使ったトークンの累積（input_tokens ・ cache_read_tokens ・ cache_write_tokens ・ output_tokens）。置き場所が自分で記録するとき、または読めないときは None。
 - end(root, row)：None か理由。
+行の pr（url ・ state）は、置き場所が PR を知っているときだけ持つ。無ければ、thread.py がブランチから探す。
 """
 import pathlib, subprocess
 
@@ -22,6 +23,6 @@ def common_dir(root):
     return pathlib.Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else pathlib.Path(root) / ".git"
 
 
-from . import claude, codex, codex_cloud  # noqa: E402（上の PLUGIN と common_dir を、ドライバーが使う）
+from . import claude, codex, codex_cloud, projects  # noqa: E402（上の PLUGIN と common_dir を、ドライバーが使う）
 
-DRIVERS = {module.NAME: module for module in (claude, codex, codex_cloud)}
+DRIVERS = {module.NAME: module for module in (claude, codex, codex_cloud, projects)}

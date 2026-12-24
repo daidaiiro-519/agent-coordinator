@@ -2,10 +2,11 @@
 """コーディネーターのスレッドを立てる・再開する・一覧にする・片づける。
 
 スレッドを動かすコーディングエージェントごとの違い（立て方 ・ 一覧 ・ 続き ・ 片づけ）は、drivers/ のドライバーが持つ。このファイルは、どのドライバーも同じ形で呼ぶ。
-スレッドの置き場所：環境変数 AGENT_COORDINATOR_TOOL（claude ・ codex ・ codex-cloud）で決める。無ければ、Codex の中で呼ばれたら codex、それ以外は claude。
+スレッドの置き場所：環境変数 AGENT_COORDINATOR_TOOL（claude ・ codex ・ codex-cloud）で決める。無ければ、Codex の中で呼ばれたら codex、Claude Projects のクラウドの中なら projects、それ以外は claude。
 - claude：Claude Code の背景のセッション。.claude/worktrees/<名前>（ブランチ worktree-<名前>）で動く。
 - codex：手元の Codex。Codex が管理する worktree（ブランチ thread-<名前>）で動く。<Agent> は使わない（- を渡す）。<モデル> は Codex のモデルの名前か default。
 - codex-cloud：Codex のクラウド。<Agent> と <モデル> は codex と同じ。
+- projects：Claude Projects のクラウドのスレッド。渡された PR を見る ・ マージするだけで、立てる ・ 続き ・ 片づけは、プロジェクトのスレッドのツールで行う。
 
 thread.py help    コマンドと引数の一覧を出す
 thread.py start <名前> <Agent> <モデル> <依頼文>
@@ -28,6 +29,7 @@ import datetime, json, os, pathlib, re, subprocess, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import events
+import pulls
 from drivers import DRIVERS, common_dir
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "hooks"))
 import role
@@ -36,11 +38,13 @@ PLUGIN = pathlib.Path(__file__).resolve().parent.parent
 
 
 def tool():
-    """スレッドの置き場所（ドライバーの名前）。環境変数 AGENT_COORDINATOR_TOOL で決める。無ければ、Codex の中で呼ばれたら codex、それ以外は claude。"""
+    """スレッドの置き場所（ドライバーの名前）。環境変数 AGENT_COORDINATOR_TOOL で決める。無ければ、Codex の中で呼ばれたら codex、Claude Projects のクラウドの中なら projects、それ以外は claude。"""
     chosen = os.environ.get("AGENT_COORDINATOR_TOOL", "")
     if chosen in DRIVERS:
         return chosen
-    return "codex" if os.environ.get("CODEX_THREAD_ID") else "claude"
+    if os.environ.get("CODEX_THREAD_ID"):
+        return "codex"
+    return "projects" if pulls.cloud() else "claude"
 
 
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -197,9 +201,8 @@ def next_step(name, row=None):
     info = pr_info(name, row)
     if not info or info["state"] != "OPEN":
         return ""
-    r = subprocess.run(["gh", "pr", "view", info["url"], "--json", "statusCheckRollup"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
-        checks = json.loads(r.stdout).get("statusCheckRollup")
+        checks = pulls.view(info["url"]).get("statusCheckRollup")
     except ValueError:
         return ""
     if checks:
@@ -269,13 +272,9 @@ def branch(root, name, row=None):
 
 
 def pr_info(name, row=None):
-    r = subprocess.run(["gh", "pr", "list", "--head", branch(repo(), name, row), "--state", "all", "--json", "url,state", "--limit", "1"],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
-    try:
-        rows = json.loads(r.stdout)
-    except ValueError:
-        return None
-    return rows[0] if rows else None
+    root = repo()
+    row = row or find(root, name)
+    return (row or {}).get("pr") or pulls.find(branch(root, name, row))
 
 
 def pending_dir(root):
@@ -309,11 +308,10 @@ def merge(name, approved=False):
     if not info or info["state"] != "OPEN":
         fail(f"スレッド「{name}」に、開いている PR がありません。thread.py list で確かめてください。")
     url = info["url"]
-    r = subprocess.run(["gh", "pr", "view", url, "--json", "body,mergeable,statusCheckRollup"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
-        v = json.loads(r.stdout)
-    except ValueError:
-        fail(f"PR を読めませんでした。{r.stdout}{r.stderr}")
+        v = pulls.view(url)
+    except ValueError as error:
+        fail(str(error))
     need = needs_approval(v.get("body"))
     if need is None:
         fail("PR の説明文に「人の承認が要るか」がありません。スレッドに書き足すよう頼んでください。マージしません。")
@@ -332,15 +330,16 @@ def merge(name, approved=False):
            if (c.get("conclusion") or c.get("state")) not in ("SUCCESS", "NEUTRAL", "SKIPPED")]
     if bad:
         fail(f"チェックが通っていません：{', '.join(map(str, bad))}。マージしません。")
-    r = subprocess.run(["gh", "pr", "merge", url, "--squash", "--delete-branch"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    # 成功したときの stderr は、スレッドが使っている worktree を gh が消せないという警告。片づけは sweep が行うので、出さない
-    print((r.stdout + (r.stderr if r.returncode else "")).strip())
-    if r.returncode:
+    merged, output = pulls.merge(url, v.get("head"))
+    if output:
+        print(output)
+    if not merged:
         fail("マージに失敗しました。直さずに、理由を利用者に伝えてください。")
-    r = subprocess.run(["git", "pull", "--ff-only"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    print((r.stdout + r.stderr).strip())
-    if r.returncode:
-        fail("git pull --ff-only に失敗しました。直さずに、理由を利用者に伝えてください。")
+    if not pulls.cloud():  # クラウドのコンテナは、自分の作業ブランチに居る。main の作業コピーは無い
+        r = subprocess.run(["git", "pull", "--ff-only"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        print((r.stdout + r.stderr).strip())
+        if r.returncode:
+            fail("git pull --ff-only に失敗しました。直さずに、理由を利用者に伝えてください。")
     set_pending(root, name, False)
     print(f"merged: {url}")
     log(root, "thread_merge", name, f"{url} approved={bool(approved)}")
@@ -354,7 +353,7 @@ def sweep():
     root = repo()
     for row in sessions(root):
         name = row.get("name")
-        if not name:
+        if not name or row["tool"] == "projects":  # クラウドのスレッドは、プロジェクトの側で閉じる
             continue
         info = pr_info(name, row)
         if not info or info["state"] not in ("MERGED", "CLOSED"):
@@ -394,6 +393,8 @@ def end(name, row=None):
     row = row or find(root, name)
     if not row:
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
+    if row["tool"] == "projects":
+        fail(DRIVERS["projects"].end(root, row))
     record_usage(root, name, row)
     log(root, "thread_end", name, f"id={row['id']}")
     why = DRIVERS[row["tool"]].end(root, row)

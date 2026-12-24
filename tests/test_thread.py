@@ -56,7 +56,7 @@ class ThreadCommand(unittest.TestCase):
         # 記録は、利用者の events.db ではなく、試験用の場所に書く
         self._data = tempfile.TemporaryDirectory()
         self.addCleanup(self._data.cleanup)
-        patcher = mock.patch.dict("os.environ", {"CLAUDE_PLUGIN_DATA": self._data.name})
+        patcher = mock.patch.dict("os.environ", {"CLAUDE_PLUGIN_DATA": self._data.name, "CLAUDE_CODE_PROJECTS_SESSION": ""})
         patcher.start()
         self.addCleanup(patcher.stop)
         # Claude Code のスレッドだけを見る（試験が、本物の codex を呼ばない）
@@ -617,7 +617,7 @@ class AgentTools(unittest.TestCase):
             self.write(root, "drafter", "tools: Read, Write\n")
             err = io.StringIO()
             with mock.patch.object(thread, "repo", return_value=pathlib.Path(root)), mock.patch.object(thread, "sessions", return_value=[]), \
-                    mock.patch("sys.stderr", err), self.assertRaises(SystemExit):
+                    mock.patch.dict("os.environ", {"CLAUDE_CODE_PROJECTS_SESSION": ""}), mock.patch("sys.stderr", err), self.assertRaises(SystemExit):
                 thread.start("readme", "drafter", "haiku", "依頼")
             self.assertIn("サブエージェントとして使う", err.getvalue())
 

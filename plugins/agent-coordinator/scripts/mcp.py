@@ -22,27 +22,30 @@ WAIT_SECONDS = 240  # wait の道具が、1 回の呼び出しで待つ長さの
 
 NAME = {"type": "string", "description": "スレッドの名前（小文字の英数字とハイフン）"}
 TEXT = {"type": "string"}
+REPO = {"type": "string", "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"}
+EVERY = ("list", "events", "cost", "keypoints")  # 読むだけの道具。repo を渡さず、リポジトリがいくつもあれば、全部について返す
+CLOUD = "。Claude Projects のクラウドでは使えない（プロジェクトのスレッドのツールで行う）"
 
 
 def spec(description, properties=None, required=()):
-    return {"description": description, "inputSchema": {"type": "object", "properties": properties or {}, "required": list(required)}}
+    return {"description": description, "inputSchema": {"type": "object", "properties": {**(properties or {}), "repo": REPO}, "required": list(required)}}
 
 
 TOOLS = {
-    "start": spec("スレッドを立てる", {
+    "start": spec("スレッドを立てる" + CLOUD, {
         "name": NAME, "request": {**TEXT, "description": "依頼文"},
         "model": {**TEXT, "description": "モデルの名前。渡さなければ、置き場所の既定のモデル"},
         "agent": {**TEXT, "description": "Claude Code のスレッドの Agent の名前（既定は agent-coordinator:thread）。Codex のスレッドには渡さない"},
         "place": {"type": "string", "enum": ["claude", "codex", "codex-cloud"], "description": "スレッドの置き場所。渡さなければ、今のコーディングエージェント"}},
         ["name", "request"]),
-    "resume": spec("止まっているスレッドに、続きを頼む", {"name": NAME, "request": {**TEXT, "description": "続きの依頼"}}, ["name", "request"]),
+    "resume": spec("止まっているスレッドに、続きを頼む" + CLOUD, {"name": NAME, "request": {**TEXT, "description": "続きの依頼"}}, ["name", "request"]),
     "follow": spec("続きの頼み方を 1 行で返す（先頭の語：start ・ wait ・ send ・ resume ・ new）", {"name": NAME}, ["name"]),
-    "list": spec("このリポジトリのスレッドの一覧（名前 ・ 状態 ・ PR ・ 報告のファイルなど）を返す"),
+    "list": spec("このリポジトリのスレッドの一覧（名前 ・ 状態 ・ PR ・ 報告のファイルなど）を返す。Claude Projects のクラウドでは、スレッドが出した PR の一覧（名前は、ブランチの claude/ から後ろ）"),
     "wait": spec("スレッドが止まるのを待ち、「<名前> <状態>」を返す。seconds を過ぎても動いていれば「<名前> working」を返すので、もう一度呼ぶ", {
         "name": NAME, "seconds": {"type": "integer", "minimum": 1, "description": f"待つ長さ（秒）。既定は {WAIT_SECONDS}"}}, ["name"]),
     "merge": spec("承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする", {
         "name": NAME, "approved": {"type": "boolean", "description": "人の承認が要る PR を、利用者が承認したあとに true"}}, ["name"]),
-    "end": spec("スレッドを片づける", {"name": NAME}, ["name"]),
+    "end": spec("スレッドを片づける" + CLOUD, {"name": NAME}, ["name"]),
     "accept": spec("利用者の指摘を受け入れの一覧に足す（note）か、その番号の指摘を確かめ済みにして（done）、一覧の全部を返す", {
         "name": NAME, "note": {**TEXT, "description": "足す指摘"}, "done": {"type": "integer", "minimum": 0, "description": "確かめ済みにする指摘の番号"}}, ["name"]),
     "events": spec("このリポジトリの記録の新しい順の件数を、古い順に返す", {"count": {"type": "integer", "minimum": 1, "description": "件数。既定は 30"}}),
@@ -96,6 +99,27 @@ def folder(meta, env=None):
     return env.get("CLAUDE_PROJECT_DIR") or os.getcwd()
 
 
+def is_repository(path):
+    return any((place / ".git").exists() for place in (path, *path.parents))
+
+
+def choose(name, arguments, base):
+    """道具を動かすリポジトリのフォルダ。決められないときは、理由の文を返す。
+
+    Claude Projects のクラウドでは、会話の作業フォルダはリポジトリではなく、その下にリポジトリが並ぶ。"""
+    base = pathlib.Path(base)
+    below = [] if is_repository(base) or not base.is_dir() else sorted(p for p in base.iterdir() if (p / ".git").exists())
+    names = " ・ ".join(p.name for p in below)
+    if arguments.get("repo"):
+        asked = base / arguments["repo"]
+        if asked.is_dir() and is_repository(asked):
+            return [str(asked)]
+        return f"リポジトリ「{arguments['repo']}」が見つからない" + (f"。あるのは {names}" if below else "")
+    if len(below) > 1 and (name not in EVERY or "text" in arguments):
+        return f"リポジトリがいくつもあるので、どれかを repo で渡す（{names}）"
+    return [str(p) for p in below] or [str(base)]
+
+
 def call(name, arguments, meta, run=subprocess.run):
     missing = [key for key in TOOLS[name]["inputSchema"]["required"] if key not in arguments]
     if missing:
@@ -104,6 +128,9 @@ def call(name, arguments, meta, run=subprocess.run):
     args, env = command(name, arguments, bool(session))
     if isinstance(args, str):
         return failure(args)
+    folders = choose(name, arguments, folder(meta))
+    if isinstance(folders, str):
+        return failure(folders)
     note = None
     try:
         if name == "keypoints" and "text" in arguments:
@@ -113,15 +140,17 @@ def call(name, arguments, meta, run=subprocess.run):
             args = ["keypoints", note.name]
         if session and role.remember(session["CODEX_THREAD_ID"]):  # Codex のコーディネーターが決まった。終わったスレッドの片づけを、待たずに始める
             role.start_sweep(folder(meta), session["CODEX_THREAD_ID"])
-        done = run([sys.executable, str(THREAD), *args], cwd=folder(meta), env={**os.environ, **session, **env},
-                   stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        results = [run([sys.executable, str(THREAD), *args], cwd=place, env={**os.environ, **session, **env},
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace") for place in folders]
     except OSError as problem:
         return failure(f"thread.py を実行できない（{problem}）")
     finally:
         if note is not None:
             pathlib.Path(note.name).unlink(missing_ok=True)
-    text = (done.stdout + done.stderr).strip() or "（出力は無い）"
-    return {"content": [{"type": "text", "text": text}], "isError": done.returncode != 0}
+    texts = [(done.stdout + done.stderr).strip() or "（出力は無い）" for done in results]
+    if len(folders) > 1:
+        texts = [f"## {pathlib.Path(place).name}\n{text}" for place, text in zip(folders, texts)]
+    return {"content": [{"type": "text", "text": "\n\n".join(texts)}], "isError": any(done.returncode for done in results)}
 
 
 def failure(text):
