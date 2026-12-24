@@ -111,7 +111,13 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 
 この hook は、`SessionStart` と `UserPromptSubmit` で、会話で呼び済みの決まりの skill（4つのうち前に呼んだものすべて）を調べます。最後の compact 以降の会話に、その skill の今の版の本文が無いとき（compact で本文が付け直されないとき、プラグインの更新で版が変わったとき）、hook が今の本文を会話に入れます。これはローカルでも Claude Projects でも働きます。skill の本文の先頭の見出しにある版は、`plugin.json` の `version` と同じです。
 
-フックと共有のタスク一覧は、ローカル（Claude Code CLI）だけで働きます。
+Claude Projects の会話では、フックに役割の情報（`agent_type`）が渡らないので、コーディネーターとスレッドを見分けられません。そこで、どちらもしてはいけない次の物だけを、`check_git_write.py` が止めます。
+
+- main への push（1 つもブランチが無い、空のリポジトリへの最初の push は止めない）
+- 強制の push（作業ブランチへの `--force-with-lease` は止めない）
+- `gh pr merge` と、`gh api` でのマージ（マージは、利用者の承認のあとに、道具 `merge` で行う）
+
+ほかの止めるフックと共有のタスク一覧は、ローカル（Claude Code CLI）だけで働きます。
 
 ### クラウドのスレッドでの MCP の道具
 
@@ -174,7 +180,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `tests/measure_context.py` | 過去の会話の記録から、キャッシュと文脈の実測を出す（読むだけ）。同じスレッドで続けるかの判断（今は、キャッシュが切れているかだけで決める）の費用を、見直すときに使う |
 | `scripts/events.py` の `cost_report` と `thread.py cost` | スレッドごとの実績（トークン、費用の目安、マージした数、受け入れの指摘）と、初回の文脈の書き込みの割合（最初の応答が書いたキャッシュを、会話の記録から読む。停止の記録は、1 回のターンで終わるスレッドでは 1 件しか無く、初回と全体を分けられない）、前の応答から 1 時間（キャッシュの期限）を超えてあいた後に、文脈を読み直した回数と書き込み（これも会話の記録の時刻から読む。人の待ちも含むので、スレッドごとに見る）、終わった直後に別のスレッドを新しく始めた組を出す。事実だけで、調整はしない。スレッドの記録の行には、`thread.py start` が渡す環境変数 `AGENT_COORDINATOR_THREAD` で名前が付く |
 | `plugins/agent-coordinator/hooks/hooks.json` | `SessionStart`、`UserPromptSubmit`、`PreToolUse`（Artifact・Write 系・Bash・SendMessage）、`Stop` などにフックを結びつける |
-| `plugins/agent-coordinator/hooks/check_git_write.py` | Bash の git・gh の書き込みを役割ごとに止めるフック。コーディネーターは commit・push・ブランチの作成、スレッドは強制の push・既定のブランチへの push・`gh pr merge` |
+| `plugins/agent-coordinator/hooks/check_git_write.py` | Bash の git・gh の書き込みを役割ごとに止めるフック。コーディネーターは commit・push・ブランチの作成、スレッドは強制の push・既定のブランチへの push・`gh pr merge`。Claude Projects の会話では、main への push・強制の push・gh でのマージ |
 | `plugins/agent-coordinator/hooks/check_reply_shape.py` | Stop のフック。コーディネーターの、承認を頼む返事の先頭 1 行が承認画面の場所でなければ、言い直させる（終了コード 2） |
 | `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |
 | `plugins/agent-coordinator/hooks/sweep_on_start.py` | SessionStart のフック。コーディネーターが始まるとき、PR がマージ済みか閉じたスレッドを片づける（`thread.py sweep`。キャッシュが生きているスレッドは残る）。失敗しても開始を止めない |

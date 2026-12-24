@@ -4,6 +4,8 @@
 コーディネーター（agent_type が agent-coordinator:coordinator）：git commit、git push、ブランチの作成。
 コーディネーターは、シェルでファイルを書くのも止める（書き先が /tmp と memory と /dev の外のとき）：出力の向け先（> ・ >>）と、ファイルを変えるコマンド（tee ・ sed -i ・ truncate ・ rm ・ mv ・ cp ・ touch ・ mkdir ・ ln ・ dd of=）。ほかの道（スクリプトの中での書き込みなど）は、見ない。
 スレッド（agent_type が agent-coordinator:thread か、環境変数 AGENT_COORDINATOR_ROLE=thread）：強制の push、既定のブランチへの push、gh pr merge。
+Claude Projects の会話（環境変数 CLAUDE_CODE_PROJECTS_SESSION=1 で、役割の情報が入力に無いとき）：コーディネーターとスレッドを見分けられないので、
+どちらもしてはいけない物だけを止める。既定のブランチへの push、強制の push（作業ブランチへの --force-with-lease は、マージ済みのブランチを作り直すときに使うので止めない）、gh での PR のマージ。
 command は、&& || ; | 改行で分け、shlex で読む。先頭の環境変数の代入と、git -C <dir>・git -c k=v は飛ばして見る。読めないときは止めない。
 """
 import json
@@ -30,6 +32,12 @@ THREAD_MESSAGE = (
     "作業ブランチに push して PR を開き、コーディネーターに返信してください。"
     "main に入れるのはコーディネーターです。"
 )
+
+PROJECTS_MESSAGE = (
+    "Claude Projects の会話では、main への push、強制の push、gh でのマージをしません。"
+    "作業ブランチに push して PR を開いてください。マージは、利用者の承認のあとに、スレッドの道具 merge で行ってください。"
+)
+GH_MERGE_PATH = re.compile(r"(^|/)pulls/\d+/(merge|ccr/auto_merge)/?$")
 
 SPLIT = re.compile(r"&&|\|\||;|\||\n")
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -171,6 +179,28 @@ def thread_push_blocked(args, cwd):
     return run_git(cwd, "symbolic-ref", "--short", "HEAD") in defaults
 
 
+def projects_push_blocked(args, cwd):
+    """作業ブランチへの --force-with-lease のほかは、スレッドと同じ物を止める。既定のブランチも無い空のリポジトリへの最初の push は、PR を開けないので止めない。"""
+    if not thread_push_blocked([a for a in args if not a.startswith("--force-with-lease")], cwd):
+        return False
+    remote = next((a for a in args if not a.startswith("-")), "origin")
+    return run_git(cwd, "ls-remote", "--heads", remote) != ""
+
+
+def gh_merges(rest):
+    """gh pr merge か、gh api で PR をマージする（自動のマージを入れる）呼び方か。"""
+    if rest[:2] == ["pr", "merge"]:
+        return True
+    if rest[0] != "api" or not any(GH_MERGE_PATH.search(a.split("?", 1)[0]) for a in rest[1:]):
+        return False
+    for k, a in enumerate(rest):
+        if a in ("-X", "--method"):
+            return rest[k + 1:k + 2] != [] and rest[k + 1].upper() == "PUT"
+        if a.startswith("--method=") or (a.startswith("-X") and len(a) > 2):
+            return a.split("=", 1)[-1].removeprefix("-X").upper() == "PUT"
+    return False
+
+
 start_sweep = role_module.start_sweep
 
 
@@ -185,6 +215,8 @@ def decide(env, raw_input):
         if role_module.remember_from_command(data, env):
             start_sweep(data.get("cwd"), data.get("session_id"), env=env)
         role = role_of(env, data)
+        if role is None and env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
+            role = "projects"
         if role is None or not isinstance(command, str):
             return None
         base = data.get("cwd") if isinstance(data.get("cwd"), str) else None
@@ -195,6 +227,9 @@ def decide(env, raw_input):
                 continue
             if role == "coordinator" and any(not coordinator_may_write(target, base) for target in shell_write_targets(part, tokens)):
                 return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": WRITE_MESSAGE}}
+            if role == "projects" and tokens[:1] == ["cd"] and len(tokens) == 2:
+                base = os.path.join(base or "", os.path.expanduser(tokens[1]))  # 会話の作業フォルダは、リポジトリの外のことが多い
+                continue
             parsed = git_command(tokens)
             if not parsed:
                 continue
@@ -204,6 +239,10 @@ def decide(env, raw_input):
             if role == "coordinator":
                 blocked = tool == "git" and coordinator_blocked(rest[0], rest[1:])
                 message = COORDINATOR_MESSAGE
+            elif role == "projects":
+                cwd = os.path.join(base, directory) if base and directory else (directory or base)
+                blocked = gh_merges(rest) if tool == "gh" else rest[0] == "push" and projects_push_blocked(rest[1:], cwd)
+                message = PROJECTS_MESSAGE
             else:
                 cwd = os.path.join(base, directory) if base and directory else (directory or base)
                 if tool == "gh":

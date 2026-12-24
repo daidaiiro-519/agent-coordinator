@@ -88,6 +88,56 @@ class Thread(unittest.TestCase):
         self.assertIsNotNone(call("git push -f", None, env={"AGENT_COORDINATOR_ROLE": "thread"}))
 
 
+PROJECTS = {"CLAUDE_CODE_PROJECTS_SESSION": "1"}
+
+
+class Projects(unittest.TestCase):
+    """Claude Projects の会話は、入力に役割の情報が無い。"""
+
+    def denied(self, command, **kw):
+        out = call(command, agent_type=None, env=PROJECTS, **kw)
+        return bool(out) and "Claude Projects" in out["hookSpecificOutput"]["permissionDecisionReason"]
+
+    def test_push_to_default_branch_force_push_and_merge_are_denied(self):
+        for command in ["git push origin main", "git push origin HEAD:main", "git push github feature:refs/heads/main", "git -C /r push origin master",
+                        "git push -f origin feature", "git push --force origin feature", "git push origin +feature", "git push --force-with-lease origin main",
+                        "gh pr merge 1", "gh api -X PUT repos/o/r/pulls/1/merge", "gh api repos/o/r/pulls/1/merge --method PUT -f merge_method=squash",
+                        "gh api --method=PUT repos/o/r/pulls/1/ccr/auto_merge"]:
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command))
+
+    def test_work_is_allowed(self):
+        for command in ["git commit -m x", "git checkout -b new", "git push -u origin claude/x", "git push --force-with-lease origin claude/x", "git push",
+                        "echo a > /work/f", "gh api repos/o/r/pulls -f title=x -f head=claude/x -f base=main", "gh api repos/o/r/pulls/1/merge",
+                        "gh api repos/o/r/pulls/1", "git fetch origin main", "git merge origin/main"]:
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command))
+
+    def test_push_without_refspec_looks_at_the_folder_after_cd(self):
+        seen = []
+
+        def fake_git(cwd, *args):
+            seen.append(cwd)
+            return "main" if "--short" in args else None
+        raw = json.dumps({"tool_name": "Bash", "cwd": "/home/user", "tool_input": {"command": "cd repo && git push"}})
+        with mock.patch.object(hook, "run_git", fake_git):
+            self.assertIsNotNone(hook.decide(PROJECTS, raw))
+        self.assertEqual(set(seen), {"/home/user/repo"})
+
+    def test_first_push_to_an_empty_repository_is_allowed(self):
+        raw = json.dumps({"tool_name": "Bash", "cwd": "/r", "tool_input": {"command": "git push -u origin main"}})
+        with mock.patch.object(hook, "run_git", lambda _cwd, *args: "" if args[0] == "ls-remote" else None):
+            self.assertIsNone(hook.decide(PROJECTS, raw))
+
+    def test_known_roles_keep_their_own_rules(self):
+        self.assertIn("thread.py merge", call("git commit -m x", env=PROJECTS)["hookSpecificOutput"]["permissionDecisionReason"])
+        self.assertIsNotNone(call("git push --force-with-lease origin feature", agent_type=THREAD, env=PROJECTS))
+
+    def test_outside_projects_nothing_changes(self):
+        for env in ({}, {"CLAUDE_CODE_PROJECTS_SESSION": "0"}):
+            self.assertIsNone(call("git push origin main", agent_type=None, env=env))
+
+
 class Others(unittest.TestCase):
     def test_other_roles_and_tools_are_ignored(self):
         self.assertIsNone(call("git commit -m x", None))
