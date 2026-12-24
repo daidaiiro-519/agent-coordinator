@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import pathlib
+import tempfile
 import types
 import unittest
 from unittest import mock
@@ -132,6 +133,56 @@ class Folder(unittest.TestCase):
         with mock.patch.object(mcp.role, "remember", return_value=False):
             mcp.call("list", {}, {"x-codex-turn-metadata": {"workspaces": {"/repo/codex": {}}}, "threadId": "t-1"}, run)
         self.assertEqual(run.calls[0][1]["cwd"], "/repo/codex")
+
+
+class Repositories(unittest.TestCase):
+    """Claude Projects のクラウドでは、会話の作業フォルダはリポジトリではなく、その下にリポジトリが並ぶ。"""
+
+    def setUp(self):
+        self._base = tempfile.TemporaryDirectory()
+        self.addCleanup(self._base.cleanup)
+        self.base = pathlib.Path(self._base.name)
+
+    def add(self, *names):
+        for name in names:
+            (self.base / name / ".git").mkdir(parents=True)
+
+    def call(self, name, arguments, run=None):
+        run = run or Run()
+        with mock.patch.dict(mcp.os.environ, {"CLAUDE_PROJECT_DIR": str(self.base)}):
+            return mcp.call(name, arguments, None, run), [kw["cwd"] for _, kw in run.calls]
+
+    def test_the_only_repository_below_is_used(self):
+        self.add("a")
+        (self.base / "notes").mkdir()
+        self.assertEqual(self.call("merge", {"name": "x"})[1], [str(self.base / "a")])
+
+    def test_reading_tools_cover_every_repository(self):
+        self.add("b", "a")
+        for name in ("list", "events", "cost", "keypoints"):
+            result, places = self.call(name, {})
+            self.assertEqual(places, [str(self.base / "a"), str(self.base / "b")], name)
+            self.assertEqual(result, {"content": [{"type": "text", "text": "## a\nok\n\n## b\nok"}], "isError": False})
+
+    def test_other_tools_ask_which_repository_and_do_not_run(self):
+        self.add("a", "b")
+        for name, arguments in (("start", {"name": "x", "request": "y"}), ("merge", {"name": "x"}), ("sweep", {}), ("keypoints", {"text": "y"})):
+            result, places = self.call(name, arguments)
+            self.assertTrue(result["isError"])
+            self.assertIn("a ・ b", result["content"][0]["text"])
+            self.assertEqual(places, [])
+
+    def test_the_named_repository_is_used(self):
+        self.add("a", "b")
+        self.assertEqual(self.call("merge", {"name": "x", "repo": "b"})[1], [str(self.base / "b")])
+        self.assertEqual(self.call("list", {"repo": str(self.base / "a")})[1], [str(self.base / "a")])
+        result, places = self.call("list", {"repo": "c"})
+        self.assertTrue(result["isError"])
+        self.assertEqual(places, [])
+
+    def test_a_folder_inside_a_repository_is_used_as_it_is(self):
+        self.add(".", "nested")
+        self.assertEqual(self.call("list", {})[1], [str(self.base)])
 
 
 HAS_SDK = mcp.sdk_available()  # ほかの試験が scripts を sys.path に足していても、SDK を読む

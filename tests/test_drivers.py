@@ -346,7 +346,7 @@ class ThreadCommandOnCodex(WithFakeCodex):
             self.assertEqual(thread.tool(), "codex")
         with mock.patch.dict(os.environ, {"AGENT_COORDINATOR_TOOL": "codex-cloud"}):
             self.assertEqual(thread.tool(), "codex-cloud")
-        env = {k: v for k, v in os.environ.items() if k not in ("AGENT_COORDINATOR_TOOL", "CODEX_THREAD_ID")}
+        env = {k: v for k, v in os.environ.items() if k not in ("AGENT_COORDINATOR_TOOL", "CODEX_THREAD_ID", "CLAUDE_CODE_PROJECTS_SESSION")}
         with mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(thread.tool(), "claude")
 

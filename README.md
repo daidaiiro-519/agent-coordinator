@@ -113,6 +113,21 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 
 フックと共有のタスク一覧は、ローカル（Claude Code CLI）だけで働きます。
 
+### クラウドのスレッドでの MCP の道具
+
+クラウドのスレッドは、1 つずつ別のコンテナで動きます。コンテナの中の `claude` はサインインしていないので、そこから新しいスレッドは立てられません。GitHub の GraphQL（`gh pr`）も使えないので、PR は REST（`gh api`）で扱います。
+
+| 道具 | クラウドでの動き |
+|---|---|
+| `list` ・ `follow` ・ `wait` | クラウドのスレッドが出した PR（ブランチ `claude/<名前>`）を見る。状態は PR の状態（open ・ merged ・ closed）で、スレッドが作業中かは分からない |
+| `merge` | ローカルと同じ確かめ（承認 ・ 食い違い ・ チェック）をして、マージする。マージするかはいつも利用者が決めるので、承認のあとに `approved` を付けたときだけ |
+| `accept` ・ `events` ・ `cost` | 動く。記録はそのコンテナの中だけで、ほかのスレッドからは見えず、コンテナが片づくと消える |
+| `keypoints` | 使えない。要点はプロジェクトの指示にあると返す |
+| `sweep` | 何もしない（スレッドは、プロジェクトの側で閉じる） |
+| `start` ・ `resume` ・ `end` | 使えない。プロジェクトのスレッドのツールで行うよう返す |
+
+プロジェクトにリポジトリがいくつもあるときは、`repo` にリポジトリのフォルダの名前を渡します。`list` ・ `events` ・ `cost` は、渡さなければ全部について返します。
+
 ## 規則の長さの根拠
 
 規則の長さの上限は、compact（会話の要約）の後に規則が残る仕組みから決めています。確かめた物と、確かめていない物を分けて書きます。
@@ -168,6 +183,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `plugins/agent-coordinator/scripts/thread.py` | コーディネーターがスレッドを立てる（`start`：名前の形と重なりの確認、`--worktree`・`--settings`・依頼文の1行目）・再開する（`resume`：sessionId でフラグなし。動いているスレッドは断る）・一覧にする（`list`：状態・プルリクエスト・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか）・続きの頼み方を決める（`follow`：start・send・resume・new のどれか）・利用者の指摘を受け入れの一覧に足す（`accept`）・マージする（`merge`）・片づける（`end`・`sweep`）コマンド。最上位の `bin/` には置かない（claude.ai が受け付けないため） |
 | `plugins/agent-coordinator/hooks/restore_rules.py` | 呼び済みの決まりの skill と、ローカルのセッションの役割の決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を入れるフック。Claude Projects の会話では、skill を呼ぶよう伝える。ローカルのコーディネーターが背景に移ったか開き直したときは、スレッドの止まった知らせを張り直すよう伝える。入れる本文の `${CLAUDE_PLUGIN_ROOT}` はプラグインのパスに置き換える |
 | `tests/test_check_git_write.py` ・ `tests/test_check_reply_shape.py` ・ `tests/test_write_report.py` | `check_git_write.py` ・ `check_reply_shape.py` ・ `write_report.py` の単体テスト |
+| `plugins/agent-coordinator/scripts/pulls.py` ・ `scripts/drivers/projects.py` ・ `tests/test_projects.py` | GitHub の PR を探す ・ 読む ・ マージする（クラウドでは REST）、クラウドのスレッドのドライバー、その単体テスト |
 | `tests/test_restore_rules.py` | `restore_rules.py` の単体テスト |
 | `tests/test_thread.py` | `thread.py` の単体テスト |
 | `tests/test_sweep_on_start.py` | `sweep_on_start.py` の単体テスト |

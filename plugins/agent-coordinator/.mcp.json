@@ -9,7 +9,7 @@
       "toolListing": [
         {
           "name": "start",
-          "description": "スレッドを立てる",
+          "description": "スレッドを立てる。Claude Projects のクラウドでは使えない（プロジェクトのスレッドのツールで行う）",
           "inputSchema": {
             "properties": {
               "name": {
@@ -36,6 +36,10 @@
                   "codex-cloud"
                 ],
                 "description": "スレッドの置き場所。渡さなければ、今のコーディングエージェント"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
               }
             },
             "required": [
@@ -47,7 +51,7 @@
         },
         {
           "name": "resume",
-          "description": "止まっているスレッドに、続きを頼む",
+          "description": "止まっているスレッドに、続きを頼む。Claude Projects のクラウドでは使えない（プロジェクトのスレッドのツールで行う）",
           "inputSchema": {
             "properties": {
               "name": {
@@ -57,6 +61,10 @@
               "request": {
                 "type": "string",
                 "description": "続きの依頼"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
               }
             },
             "required": [
@@ -74,6 +82,10 @@
               "name": {
                 "type": "string",
                 "description": "スレッドの名前（小文字の英数字とハイフン）"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
               }
             },
             "required": [
@@ -84,9 +96,14 @@
         },
         {
           "name": "list",
-          "description": "このリポジトリのスレッドの一覧（名前 ・ 状態 ・ PR ・ 報告のファイルなど）を返す",
+          "description": "このリポジトリのスレッドの一覧（名前 ・ 状態 ・ PR ・ 報告のファイルなど）を返す。Claude Projects のクラウドでは、スレッドが出した PR の一覧（名前は、ブランチの claude/ から後ろ）",
           "inputSchema": {
-            "properties": {},
+            "properties": {
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
             "required": [],
             "type": "object"
           }
@@ -104,6 +121,10 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "待つ長さ（秒）。既定は 240"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
               }
             },
             "required": [
@@ -114,7 +135,7 @@
         },
         {
           "name": "merge",
-          "description": "承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする",
+          "description": "承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする。Claude Projects のクラウドでは、いつも利用者の承認が要る",
           "inputSchema": {
             "properties": {
               "name": {
@@ -123,7 +144,11 @@
               },
               "approved": {
                 "type": "boolean",
-                "description": "人の承認が要る PR を、利用者が承認したあとに true"
+                "description": "利用者がマージを承認したあとに true"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
               }
             },
             "required": [
@@ -134,12 +159,16 @@
         },
         {
           "name": "end",
-          "description": "スレッドを片づける",
+          "description": "スレッドを片づける。Claude Projects のクラウドでは使えない（プロジェクトのスレッドのツールで行う）",
           "inputSchema": {
             "properties": {
               "name": {
                 "type": "string",
                 "description": "スレッドの名前（小文字の英数字とハイフン）"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
               }
             },
             "required": [
@@ -165,6 +194,10 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "確かめ済みにする指摘の番号"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
               }
             },
             "required": [
@@ -182,6 +215,10 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "件数。既定は 30"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
               }
             },
             "required": [],
@@ -192,7 +229,12 @@
           "name": "cost",
           "description": "スレッドごとの実績（置き場所 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）を返す",
           "inputSchema": {
-            "properties": {},
+            "properties": {
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
             "required": [],
             "type": "object"
           }
@@ -201,19 +243,28 @@
           "name": "sweep",
           "description": "PR が MERGED か CLOSED のスレッドを片づける",
           "inputSchema": {
-            "properties": {},
+            "properties": {
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
             "required": [],
             "type": "object"
           }
         },
         {
           "name": "keypoints",
-          "description": "プロジェクトの要点を返す。text を渡すと、要点をその全文に置き換える",
+          "description": "プロジェクトの要点を返す。text を渡すと、要点をその全文に置き換える。Claude Projects のクラウドでは使えない（要点は、プロジェクトの指示にある）",
           "inputSchema": {
             "properties": {
               "text": {
                 "type": "string",
                 "description": "新しい要点の全文"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
               }
             },
             "required": [],

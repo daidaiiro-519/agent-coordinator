@@ -75,7 +75,7 @@ class Utf8EvenWhenTheDefaultIsCp932(unittest.TestCase):
         self.assertNotIn(b"\r\n", out)
         messages = {m["id"]: m for m in map(json.loads, out.decode("utf-8").splitlines())}  # UTF-8 として読めなければ、ここで落ちる
         tools = {tool["name"]: tool for tool in messages[1]["result"]["tools"]}
-        self.assertEqual(tools["start"]["description"], "スレッドを立てる")
+        self.assertTrue(tools["start"]["description"].startswith("スレッドを立てる"))
         self.assertIn(NAME, messages[2]["error"]["message"])
 
     def test_hook(self):
