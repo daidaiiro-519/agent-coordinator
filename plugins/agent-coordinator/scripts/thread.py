@@ -320,6 +320,8 @@ def merge(name, approved=False):
     if need and not approved:
         set_pending(root, name, True)
         fail("人の承認が要る PR です。承認の証拠の URL を返事の先頭 1 行にして、利用者に承認を頼んでください。承認が返ったら --approved を付けて再実行します。マージしません。")
+    if pulls.cloud() and not approved:  # Claude Projects では、マージするかは、いつも利用者が決める（skill coordinator-projects）
+        fail(f"Claude Projects では、マージは利用者が決めます。{url} を添えて、利用者にマージを頼んでください。返事が来たら --approved を付けて再実行します。マージしません。")
     if not (v.get("statusCheckRollup") or []) and not approved:
         fail(f"自動レビューもチェックも無い PR です。{url} を添えて、利用者にマージを頼んでください。返事が来たら --approved を付けて再実行します。マージしません。")
     if v.get("mergeable") == "CONFLICTING":
@@ -374,6 +376,8 @@ def sweep():
 
 def keypoints(source=None):
     """プロジェクトの要点を出す。source（ファイル）があれば、要点をその中身に置き換える。置き場所は、git の共通のフォルダ（リポジトリには入らない）。"""
+    if pulls.cloud():
+        fail("Claude Projects の要点は、プロジェクトの指示の「## プロジェクトの要点」の節にあります。ここでは読み書きしません（コーディネーターが get_project_settings で読み、update_project_settings で書く）。")
     path = common_dir(repo()) / "agent-coordinator" / "key-points.md"
     if source is not None:
         try:

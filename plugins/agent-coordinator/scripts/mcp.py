@@ -43,15 +43,15 @@ TOOLS = {
     "list": spec("このリポジトリのスレッドの一覧（名前 ・ 状態 ・ PR ・ 報告のファイルなど）を返す。Claude Projects のクラウドでは、スレッドが出した PR の一覧（名前は、ブランチの claude/ から後ろ）"),
     "wait": spec("スレッドが止まるのを待ち、「<名前> <状態>」を返す。seconds を過ぎても動いていれば「<名前> working」を返すので、もう一度呼ぶ", {
         "name": NAME, "seconds": {"type": "integer", "minimum": 1, "description": f"待つ長さ（秒）。既定は {WAIT_SECONDS}"}}, ["name"]),
-    "merge": spec("承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする", {
-        "name": NAME, "approved": {"type": "boolean", "description": "人の承認が要る PR を、利用者が承認したあとに true"}}, ["name"]),
+    "merge": spec("承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする。Claude Projects のクラウドでは、いつも利用者の承認が要る", {
+        "name": NAME, "approved": {"type": "boolean", "description": "利用者がマージを承認したあとに true"}}, ["name"]),
     "end": spec("スレッドを片づける" + CLOUD, {"name": NAME}, ["name"]),
     "accept": spec("利用者の指摘を受け入れの一覧に足す（note）か、その番号の指摘を確かめ済みにして（done）、一覧の全部を返す", {
         "name": NAME, "note": {**TEXT, "description": "足す指摘"}, "done": {"type": "integer", "minimum": 0, "description": "確かめ済みにする指摘の番号"}}, ["name"]),
     "events": spec("このリポジトリの記録の新しい順の件数を、古い順に返す", {"count": {"type": "integer", "minimum": 1, "description": "件数。既定は 30"}}),
     "cost": spec("スレッドごとの実績（置き場所 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）を返す"),
     "sweep": spec("PR が MERGED か CLOSED のスレッドを片づける"),
-    "keypoints": spec("プロジェクトの要点を返す。text を渡すと、要点をその全文に置き換える", {"text": {**TEXT, "description": "新しい要点の全文"}}),
+    "keypoints": spec("プロジェクトの要点を返す。text を渡すと、要点をその全文に置き換える。Claude Projects のクラウドでは使えない（要点は、プロジェクトの指示にある）", {"text": {**TEXT, "description": "新しい要点の全文"}}),
 }
 
 

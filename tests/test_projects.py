@@ -85,7 +85,7 @@ class Cloud(unittest.TestCase):
         self.assertIn("waiting", names)
 
     def test_merge_checks_then_merges_the_checked_commit_without_graphql(self):
-        code, out, err = self.main("merge", "new")
+        code, out, err = self.main("merge", "new", "--approved")
         self.assertEqual((code, err), (0, ""))
         self.assertIn("merged: https://github.com/o/r/pull/3", out)
         put, delete = self.writes()
@@ -96,27 +96,41 @@ class Cloud(unittest.TestCase):
         self.assertFalse([c for c in self.calls if c[:2] == ["gh", "pr"] or c[:2] == ["git", "pull"]])
 
     def test_merge_stops_for_the_same_reasons_as_on_a_computer(self):
-        cases = [("要る", {"body": BODY.replace("要らない", "要る")}, None), ("CONFLICTING", {"mergeable": False}, None), ("mergeable", {"mergeable": None}, None),
-                 ("test", {}, [{"name": "test", "status": "in_progress", "conclusion": None}]), ("チェックも無い", {}, [])]
+        cases = [("分かったこと", {"body": "人の承認が要るか：要らない"}, None), ("CONFLICTING", {"mergeable": False}, None), ("mergeable", {"mergeable": None}, None),
+                 ("test", {}, [{"name": "test", "status": "in_progress", "conclusion": None}])]
         for word, change, checks in cases:
             with self.subTest(word):
                 self.pulls[0] = {**pull(3, "claude/new"), **change}
                 self.checks = [{"name": "test", "status": "completed", "conclusion": "success"}] if checks is None else checks
-                code, _, err = self.main("merge", "new")
+                code, _, err = self.main("merge", "new", "--approved")
                 self.assertEqual(code, 1)
                 self.assertIn(word, err)
                 self.assertEqual(self.writes(), [])
 
+    def test_merge_is_always_the_users_decision(self):
+        for body in (BODY, BODY.replace("要らない", "要る")):
+            self.pulls[0] = {**pull(3, "claude/new"), "body": body}
+            code, _, err = self.main("merge", "new")
+            self.assertEqual(code, 1)
+            self.assertIn("利用者に", err)
+            self.assertEqual(self.writes(), [])
+
+    def test_key_points_are_in_the_project_instructions(self):
+        for args in (("keypoints",), ("keypoints", "/tmp/x.md")):
+            code, _, err = self.main(*args)
+            self.assertEqual(code, 1)
+            self.assertIn("プロジェクトの指示", err)
+
     def test_a_refused_merge_fails_and_keeps_the_branch(self):
         self.refused = ("/merge",)
-        code, out, err = self.main("merge", "new")
+        code, out, err = self.main("merge", "new", "--approved")
         self.assertEqual(code, 1)
         self.assertIn("409", out)
         self.assertEqual(len(self.writes()), 1)
 
     def test_a_branch_that_cannot_be_deleted_does_not_undo_the_merge(self):
         self.refused = ("/git/refs",)
-        code, out, _ = self.main("merge", "new")
+        code, out, _ = self.main("merge", "new", "--approved")
         self.assertEqual(code, 0)
         self.assertIn("消せなかった", out)
 

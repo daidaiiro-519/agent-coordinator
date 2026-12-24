@@ -645,6 +645,9 @@ class KeyPoints(unittest.TestCase):
     """プロジェクトの要点（memory の無いコーディングエージェントの置き場所）。"""
 
     def setUp(self):
+        local = mock.patch.dict("os.environ", {"CLAUDE_CODE_PROJECTS_SESSION": ""})
+        local.start()
+        self.addCleanup(local.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = pathlib.Path(self.tmp.name)

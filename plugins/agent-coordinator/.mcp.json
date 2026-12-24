@@ -135,7 +135,7 @@
         },
         {
           "name": "merge",
-          "description": "承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする",
+          "description": "承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする。Claude Projects のクラウドでは、いつも利用者の承認が要る",
           "inputSchema": {
             "properties": {
               "name": {
@@ -144,7 +144,7 @@
               },
               "approved": {
                 "type": "boolean",
-                "description": "人の承認が要る PR を、利用者が承認したあとに true"
+                "description": "利用者がマージを承認したあとに true"
               },
               "repo": {
                 "type": "string",
@@ -255,7 +255,7 @@
         },
         {
           "name": "keypoints",
-          "description": "プロジェクトの要点を返す。text を渡すと、要点をその全文に置き換える",
+          "description": "プロジェクトの要点を返す。text を渡すと、要点をその全文に置き換える。Claude Projects のクラウドでは使えない（要点は、プロジェクトの指示にある）",
           "inputSchema": {
             "properties": {
               "text": {
