@@ -60,7 +60,7 @@ def view(url):
         repository, number = URL.search(url).groups()
         pull = api(f"repos/{repository}/pulls/{number}")
         mergeable = {True: "MERGEABLE", False: "CONFLICTING"}.get(pull.get("mergeable"), "UNKNOWN")
-        return {"body": pull.get("body"), "mergeable": mergeable, "statusCheckRollup": checks(repository, pull["head"]["sha"]), "head": pull["head"]["sha"]}
+        return {"body": pull.get("body"), "state": state(pull), "title": pull.get("title"), "mergeable": mergeable, "statusCheckRollup": checks(repository, pull["head"]["sha"]), "head": pull["head"]["sha"]}
     r = run("pr", "view", url, "--json", "body,mergeable,statusCheckRollup")
     try:
         return json.loads(r.stdout)
@@ -68,8 +68,17 @@ def view(url):
         raise ValueError(f"PR を読めませんでした。{r.stdout}{r.stderr}") from None
 
 
+def allowed(repository):
+    """PR に使ってよいマージのしかた。squash を先に使い、リポジトリが squash を許さないときだけ、許している物を使う。"""
+    try:
+        settings = api(f"repos/{repository}") or {}
+    except ValueError:
+        return "squash"
+    return next((m for m, key in (("squash", "allow_squash_merge"), ("merge", "allow_merge_commit"), ("rebase", "allow_rebase_merge")) if settings.get(key, m == "squash")), "squash")
+
+
 def merge(url, head=None):
-    """squash でマージし、PR のブランチを消す。(成功したか, 出力)。head は、確かめたコミット。その後に push があれば、マージしない。"""
+    """squash でマージし、PR のブランチを消す（クラウドでは、スレッドのブランチ claude/... だけを消す）。(成功したか, 出力)。head は、確かめたコミット。その後に push があれば、マージしない。"""
     if not cloud():
         r = run("pr", "merge", url, "--squash", "--delete-branch")
         # 成功したときの stderr は、スレッドが使っている worktree を gh が消せないという警告。片づけは sweep が行うので、出さない
@@ -77,9 +86,12 @@ def merge(url, head=None):
     repository, number = URL.search(url).groups()
     try:
         pull = api(f"repos/{repository}/pulls/{number}")
-        api(f"repos/{repository}/pulls/{number}/merge", "-X", "PUT", "-f", "merge_method=squash", *(["-f", f"sha={head}"] if head else []))
+        api(f"repos/{repository}/pulls/{number}/merge", "-X", "PUT", "-f", f"merge_method={allowed(repository)}", *(["-f", f"sha={head}"] if head else []))
     except ValueError as error:
         return False, str(error)
+    same = (pull["head"].get("repo") or {}).get("full_name", "").lower() == repository.lower()
+    if not same or not pull["head"]["ref"].startswith("claude/"):  # fork や、ほかの人のブランチは消さない
+        return True, ""
     try:
         api(f"repos/{repository}/git/refs/heads/{pull['head']['ref']}", "-X", "DELETE")
     except ValueError:

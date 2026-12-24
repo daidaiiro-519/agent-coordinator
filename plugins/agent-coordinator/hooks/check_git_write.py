@@ -35,9 +35,13 @@ THREAD_MESSAGE = (
 
 PROJECTS_MESSAGE = (
     "Claude Projects の会話では、main への push、強制の push、gh でのマージをしません。"
-    "作業ブランチに push して PR を開いてください。マージは、利用者の承認のあとに、スレッドの道具 merge で行ってください。"
+    "作業ブランチに push して PR を開いてください。マージは、利用者の承認のあとに、道具 merge に PR の URL と approved を渡して行ってください（どのリポジトリの PR もマージできます）。利用者に、GitHub での操作を頼む必要はありません。"
 )
 GH_MERGE_PATH = re.compile(r"(^|/)pulls/\d+/(merge|ccr/auto_merge)/?$")
+
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1([^\n]*)\n(.*?)(?:\n[ \t]*\2(?=\n|$)|\Z)", re.S)
+SHELL_BEFORE = re.compile(r"(^|[\s;|&/])(ba|z|da)?sh(\s+-\S*)*\s*$")  # 中身を、シェルのコマンドとして動かす呼び方
+UNSHARED_REMOTE = re.compile(r"^(/|\.|~|file://)|\.wiki(\.git)?/?$")  # 手元のフォルダと、GitHub の wiki（PR が無い）
 
 SPLIT = re.compile(r"&&|\|\||;|\||\n")
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -156,7 +160,7 @@ def default_branches(cwd):
     return names
 
 
-def thread_push_blocked(args, cwd):
+def thread_push_blocked(args, cwd, current=None):
     flags = [a for a in args if a.startswith("-")]
     for a in flags:
         if a in ("-f", "--force", "--force-if-includes") or a.startswith("--force-with-lease"):
@@ -176,14 +180,73 @@ def thread_push_blocked(args, cwd):
         targets.append(dest.removeprefix("refs/heads/"))
     if targets:
         return any(t in defaults for t in targets)
-    return run_git(cwd, "symbolic-ref", "--short", "HEAD") in defaults
+    return (current or run_git(cwd, "symbolic-ref", "--short", "HEAD")) in defaults
 
 
-def projects_push_blocked(args, cwd):
+def projects_parts(command):
+    """コマンドの区切り。引用符の中とヒアドキュメントの中は、コマンドではなく文章なので、分けない（文書やコミットの文に書いた git push で止めない）。"""
+    command = HEREDOC.sub(lambda m: m.group(0) if SHELL_BEFORE.search(command[:m.start()].rsplit("\n", 1)[-1]) else m.group(3) + "\n", command)
+    parts, part, quote, k = [], "", None, 0
+    while k < len(command):
+        c = command[k]
+        if c == "\\" and quote != "'":
+            part += command[k:k + 2]
+            k += 2
+            continue
+        if quote:
+            quote = None if c == quote else quote
+        elif c in "'\"":
+            quote = c
+        elif c == "#" and (not part or part[-1].isspace()):  # コメント。行の終わりまで読まない
+            k = command.find("\n", k) if "\n" in command[k:] else len(command)
+            continue
+        elif c in ";|\n" or (c == "&" and command[k + 1:k + 2] != ">" and not part.endswith(">")):
+            parts.append(part)
+            part = ""
+            k += 2 if command[k:k + 2] in ("&&", "||") else 1
+            continue
+        part += c
+        k += 1
+    if quote:  # 引用符が閉じていない。読み違えて見逃さないよう、文字だけで分ける
+        return SPLIT.split(command)
+    found = []
+    for part in [*parts, part]:
+        try:
+            tokens = shlex.split(part)
+        except ValueError:
+            tokens = []
+        script = next((tokens[k + 1] for k, a in enumerate(tokens[:-1]) if k and re.fullmatch(r"-[a-z]*c", a)), None) if tokens and re.fullmatch(r"(.*/)?(ba|z|da)?sh", tokens[0]) else None
+        found += projects_parts(script) if script else [part]
+    return found
+
+
+def switched_to(rest, cwd):
+    """git checkout ・ git switch が移る先のブランチ。ブランチを移らない呼び方なら None。"""
+    if rest[0] not in ("checkout", "switch") or "--" in rest:
+        return None
+    for k, a in enumerate(rest[:-1]):
+        if a in ("-b", "-B", "-c", "-C", "--create", "--force-create"):
+            return rest[k + 1]
+    names = [a for a in rest[1:] if not a.startswith("-")]
+    if len(names) != 1:
+        return None
+    known = rest[0] == "switch" or any(run_git(cwd, "rev-parse", "--verify", "--quiet", ref + names[0]) for ref in ("refs/heads/", "refs/remotes/origin/"))
+    return names[0] if known else None  # git checkout <ファイル> は、ブランチを移らない
+
+
+def projects_push_blocked(args, cwd, current=None):
     """作業ブランチへの --force-with-lease のほかは、スレッドと同じ物を止める。既定のブランチも無い空のリポジトリへの最初の push は、PR を開けないので止めない。"""
-    if not thread_push_blocked([a for a in args if not a.startswith("--force-with-lease")], cwd):
+    if "--dry-run" in args or "-n" in args:
         return False
-    remote = next((a for a in args if not a.startswith("-")), "origin")
+    positional = [a for a in args if not a.startswith("-")]
+    if "--tags" in args and len(positional) < 2:  # タグだけを送る
+        return False
+    lease = any(a.startswith("--force-with-lease") for a in args)
+    if not thread_push_blocked([a for a in args if not a.startswith("--force-with-lease") and not (lease and a == "--force-if-includes")], cwd, current):
+        return False
+    remote = positional[0] if positional else "origin"
+    if UNSHARED_REMOTE.search(run_git(cwd, "config", "--get", f"remote.{remote}.url") or remote):
+        return False
     return run_git(cwd, "ls-remote", "--heads", remote) != ""
 
 
@@ -220,7 +283,8 @@ def decide(env, raw_input):
         if role is None or not isinstance(command, str):
             return None
         base = data.get("cwd") if isinstance(data.get("cwd"), str) else None
-        for part in SPLIT.split(command):
+        current = {}  # この 1 つのコマンドの中で移ったブランチ（フォルダごと）
+        for part in projects_parts(command) if role == "projects" else SPLIT.split(command):
             try:
                 tokens = shlex.split(part)
             except ValueError:
@@ -241,8 +305,11 @@ def decide(env, raw_input):
                 message = COORDINATOR_MESSAGE
             elif role == "projects":
                 cwd = os.path.join(base, directory) if base and directory else (directory or base)
-                blocked = gh_merges(rest) if tool == "gh" else rest[0] == "push" and projects_push_blocked(rest[1:], cwd)
+                blocked = gh_merges(rest) if tool == "gh" else rest[0] == "push" and projects_push_blocked(rest[1:], cwd, current.get(cwd))
                 message = PROJECTS_MESSAGE
+                branch = switched_to(rest, cwd) if tool == "git" else None
+                if branch:
+                    current[cwd] = branch
             else:
                 cwd = os.path.join(base, directory) if base and directory else (directory or base)
                 if tool == "gh":

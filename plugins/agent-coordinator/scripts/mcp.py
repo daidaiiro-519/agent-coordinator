@@ -43,8 +43,10 @@ TOOLS = {
     "list": spec("このリポジトリのスレッドの一覧（名前 ・ 状態 ・ PR ・ 報告のファイルなど）を返す。Claude Projects のクラウドでは、スレッドが出した PR の一覧（名前は、ブランチの claude/ から後ろ）"),
     "wait": spec("スレッドが止まるのを待ち、「<名前> <状態>」を返す。seconds を過ぎても動いていれば「<名前> working」を返すので、もう一度呼ぶ", {
         "name": NAME, "seconds": {"type": "integer", "minimum": 1, "description": f"待つ長さ（秒）。既定は {WAIT_SECONDS}"}}, ["name"]),
-    "merge": spec("承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする。Claude Projects のクラウドでは、いつも利用者の承認が要る", {
-        "name": NAME, "approved": {"type": "boolean", "description": "利用者がマージを承認したあとに true"}}, ["name"]),
+    "merge": spec("承認 ・ 食い違い ・ チェックを確かめて、PR をマージする。Claude Projects のクラウドでは、いつも利用者の承認が要り、承認があれば、どのリポジトリのどの PR もマージできる", {
+        "name": {**TEXT, "description": "スレッドの名前（小文字の英数字とハイフン）。Claude Projects のクラウドでは、PR の URL か番号も渡せる（URL なら repo は要らない）"},
+        "approved": {"type": "boolean", "description": "利用者がマージを承認したあとに true"},
+        "despite_checks": {"type": "boolean", "description": "通っていないチェックがあると利用者に伝え、それでもマージするという返事があったときだけ true（Claude Projects のクラウドだけ）"}}, ["name"]),
     "end": spec("スレッドを片づける" + CLOUD, {"name": NAME}, ["name"]),
     "accept": spec("利用者の指摘を受け入れの一覧に足す（note）か、その番号の指摘を確かめ済みにして（done）、一覧の全部を返す", {
         "name": NAME, "note": {**TEXT, "description": "足す指摘"}, "done": {"type": "integer", "minimum": 0, "description": "確かめ済みにする指摘の番号"}}, ["name"]),
@@ -70,7 +72,7 @@ def command(name, a, on_codex=False):
     if name == "wait":
         return ["wait", a["name"], str(int(a.get("seconds") or WAIT_SECONDS))], env
     if name == "merge":
-        return ["merge", a["name"], *(["--approved"] if a.get("approved") else [])], env
+        return ["merge", a["name"], *(["--approved"] if a.get("approved") else []), *(["--despite-checks"] if a.get("despite_checks") else [])], env
     if name == "accept":
         if ("note" in a) == ("done" in a):
             return "note か done の、どちらか 1 つを渡す", env
@@ -115,6 +117,8 @@ def choose(name, arguments, base):
         if asked.is_dir() and is_repository(asked):
             return [str(asked)]
         return f"リポジトリ「{arguments['repo']}」が見つからない" + (f"。あるのは {names}" if below else "")
+    if name == "merge" and str(arguments.get("name", "")).startswith("https://"):
+        return [str(base)]  # PR の URL が、リポジトリも決める
     if len(below) > 1 and (name not in EVERY or "text" in arguments):
         return f"リポジトリがいくつもあるので、どれかを repo で渡す（{names}）"
     return [str(p) for p in below] or [str(base)]

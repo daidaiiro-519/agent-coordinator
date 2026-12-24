@@ -129,6 +129,34 @@ class Projects(unittest.TestCase):
         with mock.patch.object(hook, "run_git", lambda _cwd, *args: "" if args[0] == "ls-remote" else None):
             self.assertIsNone(hook.decide(PROJECTS, raw))
 
+    def test_text_that_mentions_a_push_is_not_a_push(self):
+        for command in ["cat > a.md <<'EOF'\ngit push origin main\nEOF", "git commit -m 'x\ngit push origin main\ny'", 'echo "a && git push origin main"',
+                        "git status # don't\nls", "# git push origin main\nls"]:
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command))
+
+    def test_a_push_around_text_is_still_seen(self):
+        for command in ["cat > a.md <<'EOF'\nx\nEOF\ngit push origin main", "cat <<EOF > a && git push origin main\nx\nEOF", "bash <<'EOF'\ngit push origin main\nEOF",
+                        "bash -c 'cd /r && git push origin main'", "ls # don't\ngit push origin main", "sleep 1 & git push origin main", "git commit -m 'x' && git push origin main",
+                        "echo it's\ngit push origin main", "git push origin main 2>&1 | tail -3"]:
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command))
+
+    def test_branch_changes_inside_the_command_count(self):
+        self.assertFalse(self.denied("git checkout -b claude/x && git commit -m y && git push -u origin HEAD", branch="main"))
+        self.assertFalse(self.denied("git switch -c claude/x\ngit push", branch="main"))
+        self.assertTrue(self.denied("git switch main && git push", branch="feature"))
+        self.assertTrue(self.denied("git checkout a.txt && git push", branch="main"))
+
+    def test_pushes_that_do_not_change_a_shared_main_are_allowed(self):
+        for command in ["git push --dry-run origin main", "git push --tags", "git push origin --tags", "git push origin v1.0", "git push origin --delete claude/x",
+                        "git push --force-with-lease --force-if-includes origin claude/x", "git push /tmp/origin.git main"]:
+            with self.subTest(command=command):
+                self.assertFalse(self.denied(command, branch="main"))
+        for command in ["git push --follow-tags", "git push --tags origin main", "git push --force-if-includes --force origin claude/x"]:
+            with self.subTest(command=command):
+                self.assertTrue(self.denied(command, branch="main"))
+
     def test_known_roles_keep_their_own_rules(self):
         self.assertIn("thread.py merge", call("git commit -m x", env=PROJECTS)["hookSpecificOutput"]["permissionDecisionReason"])
         self.assertIsNotNone(call("git push --force-with-lease origin feature", agent_type=THREAD, env=PROJECTS))

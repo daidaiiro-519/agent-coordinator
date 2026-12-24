@@ -32,6 +32,7 @@ class Cloud(unittest.TestCase):
                       pull(4, "feature"), pull(5, "claude/fork", repo="x/r")]
         self.checks = [{"name": "test", "status": "completed", "conclusion": "success"}]
         self.refused = ()
+        self.settings = {"allow_squash_merge": True}
         self.calls = []
 
     def gh(self, cmd, **kw):
@@ -56,11 +57,13 @@ class Cloud(unittest.TestCase):
             return done(self.pulls)
         if "-X" in cmd:
             return done("")
+        if path == "repos/o/r":
+            return done(self.settings)
         return done(next(p for p in self.pulls if path.endswith(f"/pulls/{p['number']}")))
 
     def main(self, *args):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(subprocess, "run", self.gh), redirect_stdout(out), redirect_stderr(err):
+        with mock.patch.object(subprocess, "run", self.gh), mock.patch.object(thread.time, "sleep"), redirect_stdout(out), redirect_stderr(err):
             try:
                 thread.run(list(args))
                 code = 0
@@ -95,24 +98,61 @@ class Cloud(unittest.TestCase):
         self.assertEqual(delete[2], "repos/o/r/git/refs/heads/claude/new")
         self.assertFalse([c for c in self.calls if c[:2] == ["gh", "pr"] or c[:2] == ["git", "pull"]])
 
-    def test_merge_stops_for_the_same_reasons_as_on_a_computer(self):
-        cases = [("分かったこと", {"body": "人の承認が要るか：要らない"}, None), ("CONFLICTING", {"mergeable": False}, None), ("mergeable", {"mergeable": None}, None),
+    def test_approved_merge_does_not_need_the_headings(self):
+        for body in ("ふつうの説明", "", None):
+            with self.subTest(body):
+                self.calls = []
+                self.pulls[0] = {**pull(3, "claude/new"), "body": body}
+                self.checks = []
+                code, out, err = self.main("merge", "new", "--approved")
+                self.assertEqual((code, err), (0, ""))
+                self.assertEqual(self.writes()[0][2], "repos/o/r/pulls/3/merge")
+
+    def test_a_number_or_a_url_reaches_any_pull_request(self):
+        self.pulls[3]["head"]["repo"]["full_name"] = "o/r"
+        for target in ("4", "#4", "https://github.com/o/r/pull/4", "https://github.com/o/r/pull/4/files"):
+            with self.subTest(target):
+                self.calls = []
+                self.assertEqual(self.main("merge", target)[0], 1)
+                self.assertEqual(self.writes(), [])
+                self.assertEqual(self.main("merge", target, "--approved")[0], 0)
+                self.assertEqual([w[2] for w in self.writes()], ["repos/o/r/pulls/4/merge"])  # スレッドのブランチでない物は、消さない
+
+    def test_a_fork_with_a_thread_like_branch_name_keeps_our_branch(self):
+        self.assertEqual(self.main("merge", "5", "--approved")[0], 0)
+        self.assertEqual([w[2] for w in self.writes()], ["repos/o/r/pulls/5/merge"])
+
+    def test_a_repository_without_squash_uses_what_it_allows(self):
+        self.settings = {"allow_squash_merge": False, "allow_merge_commit": True}
+        self.assertEqual(self.main("merge", "new", "--approved")[0], 0)
+        self.assertIn("merge_method=merge", self.writes()[0])
+
+    def test_merge_stops_on_conflicts_and_unmet_checks_even_when_approved(self):
+        cases = [("CONFLICTING", {"mergeable": False}, None), ("mergeable", {"mergeable": None}, None), ("もう開いていません", {"merged_at": "x", "state": "closed"}, None),
                  ("test", {}, [{"name": "test", "status": "in_progress", "conclusion": None}])]
         for word, change, checks in cases:
             with self.subTest(word):
                 self.pulls[0] = {**pull(3, "claude/new"), **change}
                 self.checks = [{"name": "test", "status": "completed", "conclusion": "success"}] if checks is None else checks
-                code, _, err = self.main("merge", "new", "--approved")
+                code, _, err = self.main("merge", "3", "--approved")
                 self.assertEqual(code, 1)
                 self.assertIn(word, err)
                 self.assertEqual(self.writes(), [])
 
+    def test_unmet_checks_pass_only_when_the_user_knew_and_approved(self):
+        self.checks = [{"name": "test", "status": "completed", "conclusion": "failure"}]
+        code, _, err = self.main("merge", "new", "--despite-checks")
+        self.assertEqual((code, self.writes()), (1, []))
+        self.assertIn("test", err)
+        self.assertEqual(self.main("merge", "new", "--approved", "--despite-checks")[0], 0)
+
     def test_merge_is_always_the_users_decision(self):
-        for body in (BODY, BODY.replace("要らない", "要る")):
+        for body in (BODY, BODY.replace("要らない", "要る"), "ふつうの説明"):
             self.pulls[0] = {**pull(3, "claude/new"), "body": body}
             code, _, err = self.main("merge", "new")
             self.assertEqual(code, 1)
             self.assertIn("利用者に", err)
+            self.assertEqual("差分を見て伝える" in err, body == "ふつうの説明")
             self.assertEqual(self.writes(), [])
 
     def test_key_points_are_in_the_project_instructions(self):

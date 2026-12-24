@@ -20,6 +20,8 @@ thread.py end <名前>
 thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧に足し、一覧の全部を出す
 thread.py accept <名前> --done <番号>    その番号の指摘を確かめ済みにし、一覧の全部を出す
 thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
+    Claude Projects のクラウドでは、<名前> の代わりに PR の番号か URL も渡せる。いつも利用者の承認（--approved）が要り、承認があれば、説明文の見出しが無い PR もマージする。
+    通っていないチェックがある PR は、利用者がそれを知ったうえで承認したときだけ、--despite-checks も付ける（クラウドだけ）。
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
 thread.py cost    このリポジトリのスレッドごとの実績（置き場所 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
@@ -302,6 +304,75 @@ def needs_approval(body):
     return None if not m else m.group(1) == "要る"
 
 
+def unmet(checks):
+    """通っていないチェックの名前。まだ終わっていない物も入る。"""
+    return [str(c.get("name") or c.get("context")) for c in checks or [] if (c.get("conclusion") or c.get("state")) not in ("SUCCESS", "NEUTRAL", "SKIPPED")]
+
+
+def pull_url(target):
+    """クラウドの merge の相手（スレッドの名前 ・ PR の番号 ・ PR の URL）の、PR の URL。"""
+    link = re.fullmatch(r"https://github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)(?:[/?#].*)?", target)
+    if link:
+        return f"https://github.com/{link.group(1)}/pull/{link.group(2)}"
+    if re.fullmatch(r"#?\d+", target):
+        try:
+            return pulls.api(f"repos/{{owner}}/{{repo}}/pulls/{target.lstrip('#')}", cwd=repo())["html_url"]
+        except ValueError as error:
+            fail(str(error))
+    info = pr_info(target)
+    if not info or info["state"] != "OPEN":
+        fail(f"スレッド「{target}」に、開いている PR がありません。PR の番号か URL でも渡せます。")
+    return info["url"]
+
+
+def merge_cloud(target, approved=False, despite_checks=False):
+    """Claude Projects のクラウドでのマージ。マージするかは、いつも利用者が決める（skill coordinator-projects）。
+
+    説明文の見出しは、承認が要るかを読むためと、結果を渡させるための物。ここでは承認がいつも要るので、見出しが無くても止めず、足りない物を、承認を頼む前に知らせる。"""
+    url = pull_url(target)
+    try:
+        v = pulls.view(url)
+        for _ in range(5):  # GitHub は、PR を読まれてから、マージできるかを計算する
+            if v["state"] != "OPEN" or v["mergeable"] != "UNKNOWN":
+                break
+            time.sleep(2)
+            v = pulls.view(url)
+    except ValueError as error:
+        fail(str(error))
+    if v["state"] != "OPEN":
+        fail(f"{url} は、もう開いていません（{v['state']}）。")
+    bad = unmet(v["statusCheckRollup"])
+    if not approved:
+        notes = [f"通っていないか、まだ終わっていないチェック：{', '.join(bad)}"] if bad else [] if v["statusCheckRollup"] else ["自動レビューもチェックも無い"]
+        if v["mergeable"] == "CONFLICTING":
+            notes.append("main との食い違いがあるので、先に直す")
+        if not re.search(r"分かったこと|利用者に見える変化", v.get("body") or ""):
+            notes.append("説明文に、確かめた結果（分かったこと）も、利用者に見える変化も書かれていないので、差分を見て伝える")
+        fail("\n".join([f"Claude Projects では、マージは利用者が決めます。{url} を添えて、利用者にマージを頼んでください。返事が来たら --approved を付けて再実行します。マージしません。",
+                        *(["利用者に頼むときに、あわせて伝えること："] if notes else []), *(f"- {n}" for n in notes)]))
+    if v["mergeable"] == "CONFLICTING":
+        fail("食い違い（CONFLICTING）があります。作業ブランチで直してから、再実行してください。マージしません。")
+    if v["mergeable"] != "MERGEABLE":
+        fail("mergeable がまだ決まっていません。少し待って再実行してください。マージしません。")
+    if bad and not despite_checks:
+        fail(f"チェックが通っていません：{', '.join(bad)}。終わっていない物は、終わるのを待ってください。通っていない物は直すか、利用者に伝え、それでもマージするという返事があれば --despite-checks も付けて再実行します。マージしません。")
+    merged, output = pulls.merge(url, v["head"])
+    if output:
+        print(output)
+    if not merged:
+        fail("マージに失敗しました。直さずに、理由を利用者に伝えてください。")
+    print(f"merged: {url}")
+    root = common_root()
+    if root:
+        log(root, "thread_merge", target, f"{url} approved=True" + (" despite_checks=True" if bad else ""))
+
+
+def common_root():
+    """作業フォルダのリポジトリの根。リポジトリの外なら None（PR の URL は、どこからでもマージできる）。"""
+    r = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return pathlib.Path(r.stdout.strip()) if not r.returncode and r.stdout.strip() else None
+
+
 def merge(name, approved=False):
     root = repo()
     info = pr_info(name)
@@ -320,28 +391,24 @@ def merge(name, approved=False):
     if need and not approved:
         set_pending(root, name, True)
         fail("人の承認が要る PR です。承認の証拠の URL を返事の先頭 1 行にして、利用者に承認を頼んでください。承認が返ったら --approved を付けて再実行します。マージしません。")
-    if pulls.cloud() and not approved:  # Claude Projects では、マージするかは、いつも利用者が決める（skill coordinator-projects）
-        fail(f"Claude Projects では、マージは利用者が決めます。{url} を添えて、利用者にマージを頼んでください。返事が来たら --approved を付けて再実行します。マージしません。")
     if not (v.get("statusCheckRollup") or []) and not approved:
         fail(f"自動レビューもチェックも無い PR です。{url} を添えて、利用者にマージを頼んでください。返事が来たら --approved を付けて再実行します。マージしません。")
     if v.get("mergeable") == "CONFLICTING":
         fail("食い違い（CONFLICTING）があります。スレッドに解消を頼み、チェックが通り直すのを待ってください。マージしません。")
     if v.get("mergeable") != "MERGEABLE":
         fail("mergeable がまだ決まっていません。少し待って再実行してください。マージしません。")
-    bad = [c.get("name") or c.get("context") for c in v.get("statusCheckRollup") or []
-           if (c.get("conclusion") or c.get("state")) not in ("SUCCESS", "NEUTRAL", "SKIPPED")]
+    bad = unmet(v.get("statusCheckRollup"))
     if bad:
-        fail(f"チェックが通っていません：{', '.join(map(str, bad))}。マージしません。")
+        fail(f"チェックが通っていません：{', '.join(bad)}。マージしません。")
     merged, output = pulls.merge(url, v.get("head"))
     if output:
         print(output)
     if not merged:
         fail("マージに失敗しました。直さずに、理由を利用者に伝えてください。")
-    if not pulls.cloud():  # クラウドのコンテナは、自分の作業ブランチに居る。main の作業コピーは無い
-        r = subprocess.run(["git", "pull", "--ff-only"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        print((r.stdout + r.stderr).strip())
-        if r.returncode:
-            fail("git pull --ff-only に失敗しました。直さずに、理由を利用者に伝えてください。")
+    r = subprocess.run(["git", "pull", "--ff-only"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    print((r.stdout + r.stderr).strip())
+    if r.returncode:
+        fail("git pull --ff-only に失敗しました。直さずに、理由を利用者に伝えてください。")
     set_pending(root, name, False)
     print(f"merged: {url}")
     log(root, "thread_merge", name, f"{url} approved={bool(approved)}")
@@ -424,6 +491,8 @@ def main(a):
         accept(a[1], None, int(a[3]))
     elif a[:1] == ["accept"] and len(a) == 3 and a[2] != "--done":
         accept(a[1], a[2])
+    elif a[:1] == ["merge"] and len(a) >= 2 and pulls.cloud() and set(a[2:]) <= {"--approved", "--despite-checks"}:
+        merge_cloud(a[1], "--approved" in a[2:], "--despite-checks" in a[2:])
     elif a[:1] == ["merge"] and len(a) in (2, 3) and a[2:] in ([], ["--approved"]):
         merge(a[1], bool(a[2:]))
     elif a[:1] == ["events"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
