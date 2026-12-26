@@ -53,5 +53,5 @@
   "MCP のツールが使えないときは、同じ名前のコマンドを、この Skill のフォルダの 2 つ上にある `scripts/thread.py` で実行する（引数は `thread.py help`）",
   "要点は、ツール `keypoints` で読む。書き換えるときは、要点の全文を `text` に渡す"
  ],
- "version": "0.48.0"
+ "version": "0.48.1"
 }
