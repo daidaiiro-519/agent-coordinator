@@ -8,7 +8,7 @@
 """
 import json, os, pathlib, queue, subprocess, sys, tempfile, threading, time
 
-from . import PLUGIN, common_dir
+from . import PLUGIN, common_dir, stop
 
 sys.path.insert(0, str(PLUGIN / "hooks"))
 import role  # noqa: E402
@@ -137,13 +137,6 @@ def started_id(path, process, seconds=90):
     return None
 
 
-def stop(process):
-    try:
-        os.killpg(process.pid, 15)
-    except OSError:
-        pass
-
-
 def start(root, name, agent, model, body):
     """スレッドを立てる。agent は使わない（Codex には、Agent の定義が無い）。"""
     model_flags = [] if model in ("", "-", "default") else ["-m", model]
@@ -159,7 +152,7 @@ def start(root, name, agent, model, body):
     found = started_id(path, process)
     if not found:
         tail = pathlib.Path(path).read_text(encoding="utf-8", errors="replace")[-600:]
-        stop(process)
+        stop(process.pid)
         os.unlink(path)
         return None, f"スレッド「{name}」を立てられませんでした。codex exec が、スレッドの id を返しませんでした。\n{tail}"
     os.unlink(path)  # 出力は、もう読まない（状態と返事は、Codex から読む）

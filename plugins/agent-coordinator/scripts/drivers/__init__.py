@@ -12,7 +12,7 @@ thread.py は、どのドライバーも同じ形で呼ぶ。ドライバーが�
 - end(root, row)：None か理由。
 行の pr（url ・ state）は、実行環境が PR を知っているときだけ持つ。無ければ、thread.py がブランチから探す。
 """
-import pathlib, subprocess
+import os, pathlib, subprocess
 
 PLUGIN = pathlib.Path(__file__).resolve().parents[2]
 
@@ -23,6 +23,49 @@ def common_dir(root):
     return pathlib.Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else pathlib.Path(root) / ".git"
 
 
-from . import claude, codex, codex_cloud, projects  # noqa: E402（上の PLUGIN と common_dir を、ドライバーが使う）
+def alive(pid):
+    """プロセスが動いているか。Windows の os.kill(pid, 0) は、確認ではなく Ctrl+C の送信になるので、使わない。"""
+    if not pid:
+        return False
+    if os.name == "nt":
+        return alive_on_windows(pid)
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    try:  # 終わって、まだ回収されていないプロセスは、動いていない
+        return pathlib.Path(f"/proc/{pid}/stat").read_text().split(") ")[-1][:1] != "Z"
+    except OSError:
+        return True
+
+
+def alive_on_windows(pid):
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes, kernel.OpenProcess.restype = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD), wintypes.HANDLE
+    kernel.WaitForSingleObject.argtypes, kernel.WaitForSingleObject.restype = (wintypes.HANDLE, wintypes.DWORD), wintypes.DWORD
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+    if not handle:
+        return ctypes.get_last_error() == 5  # 権限が無いだけなら、プロセスはある
+    try:
+        return kernel.WaitForSingleObject(handle, 0) == 0x102  # WAIT_TIMEOUT：まだ終わっていない
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def stop(pid):
+    """start_new_session で起動したプロセスを、子のプロセスごと止める。"""
+    if os.name == "nt":  # os.killpg が無い
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+        return
+    try:
+        os.killpg(pid, 15)
+    except OSError:
+        pass
+
+
+from . import claude, codex, codex_cloud, projects  # noqa: E402（上の物を、ドライバーが使う）
 
 DRIVERS = {module.NAME: module for module in (claude, codex, codex_cloud, projects)}

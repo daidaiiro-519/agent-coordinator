@@ -5,6 +5,7 @@ from unittest import mock
 PLUGIN = pathlib.Path(__file__).resolve().parent.parent / "plugins" / "agent-coordinator"
 sys.path.insert(0, str(PLUGIN / "scripts"))
 import thread
+import drivers
 from drivers import DRIVERS, codex, codex_cloud
 
 sys.path.insert(0, str(PLUGIN / "hooks"))
@@ -81,6 +82,8 @@ elif args[:1] == ["archive"]:
 
 class WithFakeCodex(unittest.TestCase):
     def setUp(self):
+        if os.name == "nt":  # Windows は PATH から codex.exe だけを探すので、偽の codex ではなく、本物が動いてしまう
+            self.skipTest("Windows では、本物の Codex を起動しないために実行しない")
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         base = pathlib.Path(self.tmp.name).resolve()
@@ -437,8 +440,29 @@ class Dispatch(unittest.TestCase):
         self.assertEqual([c for c in self.calls if c[0] == "end"], [("end", "clean")])
 
 
-if __name__ == "__main__":
-    unittest.main()
+
+class Processes(unittest.TestCase):
+    """プロセスの確認と停止。確認しただけのプロセスは、止まらない（どの OS でも）。"""
+
+    def sleeping(self):
+        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        return process
+
+    def test_checking_does_not_stop_the_process(self):
+        process = self.sleeping()
+        for _ in range(3):
+            self.assertTrue(drivers.alive(process.pid))
+            time.sleep(0.1)
+        self.assertIsNone(process.poll())
+
+    def test_a_stopped_process_is_not_alive(self):
+        process = self.sleeping()
+        drivers.stop(process.pid)
+        process.wait(10)
+        self.assertFalse(drivers.alive(process.pid))
+        self.assertFalse(drivers.alive(None))
 
 
 class CodexUsage(unittest.TestCase):
@@ -457,3 +481,7 @@ class CodexUsage(unittest.TestCase):
             self.assertIsNone(_codex.usage({}))
             path.write_text("{}\n", encoding="utf-8")
             self.assertIsNone(_codex.usage({"path": str(path)}))
+
+
+if __name__ == "__main__":
+    unittest.main()

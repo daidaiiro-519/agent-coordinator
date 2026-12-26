@@ -136,7 +136,7 @@ class Folder(unittest.TestCase):
         run = Run()
         with mock.patch.object(mcp.role, "remember", return_value=False):
             mcp.call("list", {}, {"x-codex-turn-metadata": {"workspaces": {"/repo/codex": {}}}, "threadId": "t-1"}, run)
-        self.assertEqual(run.calls[0][1]["cwd"], "/repo/codex")
+        self.assertEqual(pathlib.Path(run.calls[0][1]["cwd"]), pathlib.Path("/repo/codex"))
 
 
 class Repositories(unittest.TestCase):
