@@ -96,7 +96,7 @@ class Cloud(unittest.TestCase):
         self.assertFalse([c for c in self.calls if c[:2] == ["gh", "pr"] or c[:2] == ["git", "pull"]])
 
     def test_merge_stops_for_the_same_reasons_as_on_a_computer(self):
-        cases = [("分かったこと", {"body": "人の承認が要るか：要らない"}, None), ("CONFLICTING", {"mergeable": False}, None), ("mergeable", {"mergeable": None}, None),
+        cases = [("CONFLICTING", {"mergeable": False}, None), ("mergeable", {"mergeable": None}, None),
                  ("test", {}, [{"name": "test", "status": "in_progress", "conclusion": None}])]
         for word, change, checks in cases:
             with self.subTest(word):
@@ -107,8 +107,18 @@ class Cloud(unittest.TestCase):
                 self.assertIn(word, err)
                 self.assertEqual(self.writes(), [])
 
+    def test_an_approved_merge_does_not_need_the_headings(self):
+        for body in ("## 変更\n見出しの無い説明文", "人の承認が要るか：要らない", None):
+            with self.subTest(body):
+                self.calls.clear()
+                self.pulls[0] = {**pull(3, "claude/new"), "body": body}
+                code, out, err = self.main("merge", "new", "--approved")
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn("merged:", out)
+                self.assertEqual(self.writes()[0][2], "repos/o/r/pulls/3/merge")
+
     def test_merge_is_always_the_users_decision(self):
-        for body in (BODY, BODY.replace("要らない", "要る")):
+        for body in (BODY, BODY.replace("要らない", "要る"), "見出しの無い説明文"):
             self.pulls[0] = {**pull(3, "claude/new"), "body": body}
             code, _, err = self.main("merge", "new")
             self.assertEqual(code, 1)

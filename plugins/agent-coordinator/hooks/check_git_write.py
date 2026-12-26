@@ -28,7 +28,7 @@ COORDINATOR_MESSAGE = (
 THREAD_MESSAGE = (
     "スレッドは、main へのマージと push、強制の push をしません。"
     "作業ブランチに push して PR を開き、コーディネーターに返信してください。"
-    "main に入れるのはコーディネーターです。"
+    "main に入れるのはコーディネーターです（Claude Projects では、ユーザーがマージを承認したあと、スレッドが道具 merge でマージします）。"
 )
 
 SPLIT = re.compile(r"&&|\|\||;|\||\n")
