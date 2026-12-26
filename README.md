@@ -123,6 +123,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `merge` | ローカルと同じ確認（承認 ・ 食い違い ・ チェック）をして、マージする。マージするかはいつも利用者が決めるので、承認のあとに `approved` を付けたときだけ。承認があれば、説明文に「人の承認が要るか」などの見出しが無い PR もマージする |
 | `accept` ・ `events` ・ `cost` | 動く。実行ログは、プロジェクトのライブラリ（`/mnt/project-files/agent-coordinator-logs/`）に、スレッドごとに 1 つの SQLite で保存する。読むときは全部のスレッドを合わせるので、終わったスレッドの分も読める。ライブラリに書けないときは、コンテナの中に保存する。クラウドには会話の記録のファイルが無いので、`cost` のトークンは出ない |
 | `failures` | 全部のスレッドの、失敗した操作を、エラーの内容ごとに、件数 ・ スレッド ・ 日時を付けて返す |
+| `said` | 全部のスレッドの、利用者が書いた発言の本文（カードでの選択を含む）を、番号 ・ スレッド ・ 日時を付けて返す。番号を渡すと、その発言の後の操作を返す。0.49.0 より前の発言は、保存していない |
 | `totals` | 全部のスレッドの、件数 ・ 失敗 ・ 時間 ・ トークンと、バージョンごとの件数を集計する。クラウドのスレッドのトークンは、Claude がセッションログの取得のツール（`list_events`）を呼んだときに、hook が合計だけを保存する。プロジェクトから PC で動かしたスレッドのログは、`export` で回収した分を含む |
 | `export` | PC のツールをクラウドの会話から呼ぶ。PC の中のログから、そのプロジェクトのスレッドの分だけを返し、クラウドの hook がライブラリに保存する。PC が止まっていても、ログは PC に残るので、再開後に回収できる |
 | `keypoints` | 使えない。要点はプロジェクトの指示にあると返す |
@@ -169,7 +170,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドのルール。エスカレーション条件、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト。判断表の「作業の始めと終わり」）、結果の書き方（共通の言葉の「結果」の項目）、成果物の言葉 |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。起動時に skill `coordinator-rules` と `coordinator-local` を呼ぶ（定義は `agents/coordinator/agent.json`、`coordinator.md` は描いた物） |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。起動時に skill `thread-rules` を呼ぶ（定義は `agents/thread/agent.json`、`thread.md` は描いた物） |
-| `plugins/agent-coordinator/hooks/record_event.py` ・ `scripts/events.py` | 回し方の記録。ツール・Skill・Agent・プロンプト・停止・要約などを、プラグインの保存場所（`~/.claude/plugins/data/…/events.db`、SQLite、追記のみ。リポジトリは repo 列で区別）に 1 行ずつ足す。Stop では、トークンの累積と文脈の大きさも足す。ツールの出力とプロンプトの全文は保存しない（要約は 200 文字）。`thread.py events` で見る。分析はしない |
+| `plugins/agent-coordinator/hooks/record_event.py` ・ `scripts/events.py` | 回し方の記録。ツール・Skill・Agent・プロンプト・停止・要約などを、プラグインの保存場所（`~/.claude/plugins/data/…/events.db`、SQLite、追記のみ。リポジトリは repo 列で区別）に 1 行ずつ足す。Stop では、トークンの累積と文脈の大きさも足す。ツールの出力とプロンプトの全文は保存しない（要約は 200 文字）。Claude Projects で利用者が書いた発言は、本文を 1,000 文字まで保存する。`thread.py events` で見る。分析はしない |
 | `scripts/events.py` の `context_text` と `hooks/restore_rules.py` | コーディネーターの起動時と compact のあとに、記録から、未完のスレッド（開始か再開のあと merge か end が無い。最大 10 件）と、最近のスレッドの操作 20 行（要約は 80 文字）を会話に入れる。ツールの行は入れない。受け入れの一覧も記録（accept と accept_done の行）に置く。保存先は環境変数 `AGENT_COORDINATOR_DATA` で変えられる |
 | `plugins/agent-coordinator/hooks/check_write.py` | スレッドが memory（`~/.claude/projects/<プロジェクト>/memory/`）に Write・Edit・MultiEdit・NotebookEdit で書くのを止める。要点を書き換えるのはコーディネーターだけ。コーディネーターが、memory と `/tmp` のほかに書くのも止める。memory の場所を設定で変えた場合と、Bash で書く場合は止められない |
 | `tests/measure_context.py` | 過去の会話の記録から、キャッシュと文脈の実測を出す（読むだけ）。同じスレッドで続けるかの判断（今は、キャッシュが切れているかだけで決める）の費用を、見直すときに使う |

@@ -23,6 +23,8 @@ thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェッ�
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
 thread.py cost    このリポジトリのスレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
 thread.py failures [件数]    全部のリポジトリの記録の、失敗した操作を、エラーの内容ごとに新しい順で出す（既定 20）
+thread.py said [件数]    Claude Projects で利用者が書いた発言の本文を、番号 ・ スレッド ・ 日時を付けて新しい順で出す（既定 20）
+thread.py said --after <番号> [件数]    その発言の後、次の発言までの操作を、古い順で出す（既定 30）
 thread.py totals    全部のリポジトリの記録の、スレッドごとの件数と時間とトークン、バージョンごとの件数を出す（Claude Projects のクラウドでは、ライブラリに保存した全部のスレッド）
 thread.py export <プロジェクトの id> [<番号>]    PC で、そのプロジェクトのスレッドの記録を、ライブラリに保存するための文にして出す（番号より後の分）
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
@@ -148,6 +150,26 @@ def show_failures(limit):
         print(f"エラー：{g['error'] or '（保存していない）'}")
     if unread:
         print(f"読めなかったログ：{'、'.join(unread)}")
+
+
+def show_said(limit):
+    found, unread = events.said(events.db_path())
+    print(f"利用者の発言 {len(found)} 件" + (f"（新しい順に {limit} 件）" if len(found) > limit else "（新しい順）" if found else "。Claude Projects で、0.49.0 以降に届いた発言だけを保存している"))
+    for s in found[:limit]:
+        when = datetime.datetime.fromtimestamp(s["ts"]).astimezone().strftime("%m-%d %H:%M:%S %Z")
+        print(f"\n{when}\tスレッド {s['name']}\t番号 {s['key']}\n{s['text']}")
+    if unread:
+        print(f"読めなかったログ：{'、'.join(unread)}")
+
+
+def show_said_after(key, limit):
+    talk, tools = events.said_after(events.db_path(), key)
+    if not talk:
+        fail(f"番号 {key} の発言が無い。said で番号を確認する")
+    print(f"発言：{talk['summary']}\n次の発言までの操作 {len(tools)} 件" + (f"（古い順に {limit} 件）" if len(tools) > limit else "（古い順）" if tools else ""))
+    for r in tools[:limit]:
+        when = datetime.datetime.fromtimestamp(r["ts"]).astimezone().strftime("%m-%d %H:%M:%S %Z")
+        print(f"{when}\t{r['tool'] or '-'}\t{'失敗' if r['success'] == 0 else '成功'}\t{r['summary'] or ''}")
 
 
 def show_events(limit):
@@ -481,6 +503,10 @@ def main(a):
         show_cost()
     elif a[:1] == ["failures"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
         show_failures(int(a[1]) if len(a) == 2 else 20)
+    elif a[:1] == ["said"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
+        show_said(int(a[1]) if len(a) == 2 else 20)
+    elif a[:2] == ["said", "--after"] and len(a) in (3, 4) and (len(a) == 3 or a[3].isdigit()):
+        show_said_after(a[2], int(a[3]) if len(a) == 4 else 30)
     elif a == ["totals"]:
         show_totals()
     elif a[:1] == ["export"] and len(a) in (2, 3) and (len(a) == 2 or a[2].isdigit()):
