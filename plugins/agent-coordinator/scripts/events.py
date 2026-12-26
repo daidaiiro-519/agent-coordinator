@@ -6,21 +6,26 @@ Claude Projects のクラウドでは、スレッドごとにマシンが分か�
 リポジトリごとの区別は `repo` 列（worktree は本体のリポジトリの絶対パス）で行う。hook には CLAUDE_PLUGIN_DATA が渡るが、Bash には渡らないので、無いときは同じパスを組み立てる。
 記録の失敗は、本来の作業を止めない（呼び出し側が無視する）。
 """
+import base64
 import datetime
+import hashlib
 import json
 import os
 import pathlib
 import sqlite3
 import subprocess
 import re
+import socket
 import sys
 import time
+import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import pulls  # noqa: E402
 
 SUMMARY_MAX = 200
 ACCEPT_MAX = 1000  # 受け入れの指摘は、一覧の本文なので、長めに残す
+ERROR_MAX = 1000  # 失敗したときのエラーの内容。前と後ろを残す（原因は、後ろに出ることが多い）
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -41,14 +46,18 @@ CREATE TABLE IF NOT EXISTS events (
   cache_read_tokens INTEGER,
   cache_write_tokens INTEGER,
   output_tokens INTEGER,
-  context_tokens INTEGER
+  context_tokens INTEGER,
+  version TEXT,
+  error TEXT
 );
 CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
 """
 
 COLUMNS = ("repo", "session", "role", "agent_id", "thread", "kind", "tool", "summary", "success", "duration_ms", "model",
-           "input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens", "context_tokens")
+           "input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens", "context_tokens", "version", "error")
+ADDED = ("version", "error")  # 0.47.0 で足した列。前のバージョンのファイルには無い
+TOKENS = ("input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens")
 
 
 PLUGIN_DATA_ID = "agent-coordinator-agent-coordinator"
@@ -102,12 +111,34 @@ def connect(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path, timeout=5)
     con.executescript(SCHEMA)
+    have = {c[1] for c in con.execute("PRAGMA table_info(events)")}
+    for column in ADDED:
+        if column not in have:
+            try:
+                con.execute(f"ALTER TABLE events ADD COLUMN {column} TEXT")
+            except sqlite3.OperationalError as problem:
+                if "duplicate column" not in str(problem):  # 同時に動く別のプロセスが、先に足した
+                    raise
     return con
+
+
+def version():
+    """動いている agent-coordinator のバージョン。読めなければ None。"""
+    try:
+        return json.loads((pathlib.Path(__file__).resolve().parents[1] / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def clip(text, n=SUMMARY_MAX):
     text = " ".join(str(text or "").split())
     return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def clip_error(text):
+    text = str(text or "").strip()
+    head = ERROR_MAX * 3 // 10
+    return text if len(text) <= ERROR_MAX else f"{text[:head]}\n…\n{text[-(ERROR_MAX - head - 3):]}"
 
 
 def record(path, **fields):
@@ -116,6 +147,9 @@ def record(path, **fields):
         raise ValueError(f"未知の列: {sorted(unknown)}")
     if "summary" in fields:
         fields["summary"] = clip(fields["summary"], ACCEPT_MAX if fields.get("kind") == "accept" else SUMMARY_MAX)
+    if fields.get("error"):
+        fields["error"] = clip_error(fields["error"])
+    fields.setdefault("version", version())
     cols = ["ts"] + list(fields)
     con = connect(path)
     try:
@@ -142,7 +176,7 @@ def sources(path):
     shared = library()
     if not shared or path.parent != shared:
         return [(None, path)] if path.exists() else []
-    found = [(p.stem, p) for p in sorted(shared.glob("*.db"))]
+    found = [(p.stem.split("--")[0], p) for p in sorted(shared.glob("*.db"))]
     return found + ([(cloud_session(), local_path())] if local_path().exists() else [])
 
 
@@ -170,6 +204,8 @@ def read(path, where="", args=(), limit=None, unread=None):
                 elif unread is not None:
                     unread.append(source)
     if len(files) > 1:
+        seen = set()  # PC のログは、別々のクラウドの会話が、同じ行を回収することがある
+        rows = [r for r in rows if not str(r["source"]).startswith("pc-") or not ((k := (r["source"], r["id"])) in seen or seen.add(k))]
         rows.sort(key=lambda r: r["ts"])  # 同じ時刻の行は、ファイルの中の順のまま
     return rows[-limit:] if limit else rows
 
@@ -178,33 +214,184 @@ def recent(path, limit=30, repo=None):
     return read(path, "WHERE repo = ?" if repo else "", [repo] if repo else [], limit)
 
 
+# プロジェクトから PC で動かしたスレッドのログは、PC の events.db に残る（PC からは、ライブラリに書けない）。
+# クラウドの Claude が PC のツール export を呼び、結果をクラウドの hook（hooks/collect_export.py）がライブラリに保存する。
+PACK = "agent-coordinator-export:"
+PACK_MAX = 30000  # 1 回の結果の文字数の目安。50,000 文字を超える MCP の結果は、Claude Code がファイルに移す
+OVERLAP = 100  # 同時に動くセッションの行を落とさないように、前回の最後より少し前から送る（保存済みの行は、保存の側で飛ばす）
+
+
+def project_sessions(rows, project):
+    """プロジェクトのスレッドとして動いたセッションの id。プロジェクトの会話から届く知らせ（wake）が、最初の依頼にある。"""
+    mark = f'<project id="{project}"'
+    return {r["session"] for r in rows if r["session"] and r["kind"] == "prompt" and str(r["summary"]).startswith("<wake ") and mark in r["summary"]}
+
+
+def export(path, project, after=0):
+    """PC のログのうち、project のスレッドの行だけを、送れる文にする。戻り値: (文, 送った行の数, 残りの行の数, 次の after)"""
+    path = pathlib.Path(path)
+    rows = read(path) if path.exists() else []
+    wanted = project_sessions(rows, project)
+    rows = [r for r in rows if r["session"] in wanted and r["id"] > after - OVERLAP]
+    pc = hashlib.sha256(f"{socket.gethostname()} {path}".encode()).hexdigest()[:8]
+    size = len(rows)
+    while True:
+        part = rows[:size]
+        body = {"pc": pc, "columns": ["id", "ts", *COLUMNS], "rows": [[r["id"], r["ts"], *(r.get(c) for c in COLUMNS)] for r in part]}
+        text = PACK + base64.b64encode(zlib.compress(json.dumps(body, ensure_ascii=False).encode())).decode()
+        if len(text) <= PACK_MAX or size <= OVERLAP + 1:
+            return text, len(part), len(rows) - len(part), part[-1]["id"] if part else after
+        size = max(size // 2, OVERLAP + 1)
+
+
+def collect(text):
+    """export の文の行を、ライブラリに、PC のセッションごとのファイルで保存する。
+
+    1 つのファイルに書くマシンは 1 つにする（共有のフォルダでは、別のマシンとのロックに頼れない）。そこで、回収した会話ごとにファイルを分け、重なりは読むときに除く。戻り値: (受け取った行の数, 新しく保存した行の数)"""
+    shared = library()
+    if not shared:
+        raise OSError("ライブラリが無い")
+    body = json.loads(zlib.decompress(base64.b64decode(text[len(PACK):], validate=True)))
+    columns, session = body["columns"], body["columns"].index("session")
+    if not re.fullmatch(r"[0-9a-f]{8}", body["pc"]) or not set(columns) <= {"id", "ts", *COLUMNS}:
+        raise ValueError("形式が違う")
+    files, new = {}, 0
+    for r in body["rows"]:
+        files.setdefault(re.sub(r"[^A-Za-z0-9_-]", "", str(r[session])), []).append(r)
+    for name, rows in files.items():
+        con = connect(shared / f"pc-{body['pc']}-{name}--{cloud_session()}.db")
+        try:
+            with con:
+                before = con.total_changes
+                con.executemany(f"INSERT OR IGNORE INTO events ({','.join(columns)}) VALUES ({','.join('?' * len(columns))})", rows)
+                new += con.total_changes - before
+        finally:
+            con.close()
+    return len(body["rows"]), new
+
+
+def collected(rows):
+    """回収済みの PC のログ。{PC の id: 最後の行の id}"""
+    last = {}
+    for r in rows:
+        if str(r["source"]).startswith("pc-"):
+            pc = r["source"].split("-")[1]
+            last[pc] = max(last.get(pc, 0), r["id"])
+    return last
+
+
 def from_other_thread(text):
     """プロジェクトの会話（コーディネーター）だけに届く知らせか。書かれているスレッドの id は、受け取った会話の物ではない。"""
     return str(text).lstrip().startswith(tuple(f'<wake reason="{r}"' for r in ("thread-activity", "thread-message", "project-activity")))
 
 
-def totals(path):
-    """スレッドごとの、記録の件数と時間。リポジトリは分けない。
-
-    戻り値: {"threads": [{name, count, failed, start, end, tool_ms}], "unread": [読めなかったスレッドの id]}
-    クラウドでは 1 つのファイルが 1 つのスレッド。name は、プロジェクトのスレッドの id（cmsg_…）で、分からなければ（プロジェクトの会話など）セッションの id。"""
-    unread = []
-    rows = read(path, unread=unread)
+def thread_names(rows):
+    """セッションかファイルの id から、スレッドの名前（プロジェクトのスレッドの id か、ローカルのスレッドの名前）への対応。"""
     names, coordinators = {}, {r["source"] for r in rows if from_other_thread(r["summary"])}
     for r in rows:
-        if r["source"] and str(r["thread"]).startswith("cmsg_") and r["source"] not in coordinators:
+        if str(r["source"]).startswith("pc-") and (found := re.search(r'<thread ts="(cmsg_\w+)"', str(r["summary"]))) and r["kind"] == "prompt":
+            names.setdefault(r["source"], found.group(1) + "（PC）")
+        elif r["source"] and str(r["thread"]).startswith("cmsg_") and r["source"] not in coordinators:
             names.setdefault(r["source"], r["thread"])
         elif not r["source"] and r["session"] and r["thread"]:
             names.setdefault(r["session"], r["thread"])
-    out = {}
+    return names
+
+
+def name_of(r, names):
+    return names.get(r["source"], r["source"]) if r["source"] else r["thread"] or names.get(r["session"]) or r["session"] or "-"
+
+
+def totals(path):
+    """スレッドごとの、記録の件数と時間。リポジトリは分けない。
+
+    tokens は、入力 ・ キャッシュの読み ・ キャッシュの書き ・ 出力の合計（保存していなければ None）。versions は、バージョンごとの件数と失敗。
+    戻り値: {"threads": [{name, count, failed, start, end, tool_ms, tokens}], "versions": [{version, count, failed}], "unread": [読めなかったスレッドの id], "pcs": {PC の id: 最後に回収した行の id}}
+    クラウドでは 1 つのファイルが 1 つのスレッド。name は、プロジェクトのスレッドの id（cmsg_…）で、分からなければ（プロジェクトの会話など）セッションの id。"""
+    unread = []
+    rows = read(path, unread=unread)
+    names = thread_names(rows)
+    out, versions, spent = {}, {}, tokens(rows)
     for r in rows:
-        name = names.get(r["source"], r["source"]) if r["source"] else r["thread"] or names.get(r["session"]) or r["session"] or "-"
-        t = out.setdefault(name, dict(name=name, count=0, failed=0, start=r["ts"], end=r["ts"], tool_ms=0))
+        if r["kind"] == "usage":  # 別のスレッドのトークンの保存。このスレッドの操作ではない
+            continue
+        v = versions.setdefault(r.get("version"), dict(version=r.get("version"), count=0, failed=0))
+        v["count"] += 1
+        v["failed"] += r["success"] == 0
+        name = name_of(r, names)
+        t = out.setdefault(name, dict(name=name, count=0, failed=0, start=r["ts"], end=r["ts"], tool_ms=0, tokens=None))
         t["count"] += 1
         t["failed"] += r["success"] == 0
         t["end"] = r["ts"]
         t["tool_ms"] += r["duration_ms"] or 0
-    return {"threads": sorted(out.values(), key=lambda t: t["start"]), "unread": sorted(set(unread))}
+    for key, (ts, used) in spent.items():
+        name = names.get(key, key)
+        t = out.setdefault(name, dict(name=name, count=0, failed=0, start=ts, end=ts, tool_ms=0, tokens=None))  # 実行ログを残す前に終わったスレッド
+        t["tokens"] = [a + b for a, b in zip(t["tokens"] or [0] * 4, used)]
+    return {"threads": sorted(out.values(), key=lambda t: t["start"]), "versions": sorted(versions.values(), key=lambda v: [int(n) for n in re.findall(r"\d+", v["version"] or "")]), "unread": sorted(set(unread)), "pcs": collected(rows)}
+
+
+def tokens(rows):
+    """スレッドかセッションごとの、トークンの合計。{id: (時刻, [入力, キャッシュの読み, キャッシュの書き, 出力])}
+
+    クラウドのスレッドは、セッションログから保存した行（kind = usage、累積）のうち、モデルごとの最後の行を足す。
+    PC のスレッドは、停止の行（累積）のうち、セッションとサブエージェントごとの最後の行を足す。"""
+    last = {}
+    for r in rows:
+        if r["input_tokens"] is None:
+            continue
+        if r["kind"] == "usage":
+            key, part, at = r["session"], ("usage", r["model"]), str(r["summary"])
+        elif r["kind"] in ("stop", "subagent_stop"):
+            key, part, at = r["source"] or r["session"], (r["kind"], r["agent_id"] if r["kind"] == "subagent_stop" else r["session"]), r["ts"]
+        else:
+            continue
+        kept = last.setdefault(key, {})
+        if part not in kept or at >= kept[part][0]:
+            kept[part] = (at, r)
+    out = {}
+    for key, parts in last.items():
+        if not key:
+            continue
+        only = [p for p in parts if p[0] == "usage"] or list(parts)  # usage は、サブエージェントの分も含む
+        used = [parts[p][1] for p in only]
+        out[key] = (max(r["ts"] for r in used), [sum(r[c] or 0 for r in used) for c in TOKENS])
+    return out
+
+
+def usage_rows(session, response):
+    """セッションログを取得したツール（list_events）の結果から、トークンの累積を、モデルごとの 1 行にする。会話の内容は残さない。
+
+    結果は {"ccr": {"data": [{"created_at", "result": {… "modelUsage": {モデル: …}}}]}} の JSON で、前後に説明の文が付く。summary は、累積の時刻（新しい行を選ぶため）。"""
+    session = re.sub(r"^session_", "cse_", str(session or ""))
+    text = response if isinstance(response, str) else "\n".join(c.get("text") or "" for c in response if isinstance(c, dict)) if isinstance(response, list) else json.dumps(response)
+    if not re.fullmatch(r"cse_[A-Za-z0-9]+", session) or '"modelUsage"' not in text or (start := text.find('{"ccr"')) < 0:
+        return []
+    found = {}
+    for e in json.JSONDecoder().raw_decode(text[start:])[0]["ccr"]["data"]:
+        body = e.get("result") or {}
+        for model, u in ((body.get("internal_anthropic_catchall") or body).get("modelUsage") or {}).items():
+            if model not in found or e["created_at"] >= found[model]["summary"]:
+                found[model] = dict(kind="usage", session=session, model=model, summary=e["created_at"], input_tokens=u.get("inputTokens"),
+                                    cache_read_tokens=u.get("cacheReadInputTokens"), cache_write_tokens=u.get("cacheCreationInputTokens"), output_tokens=u.get("outputTokens"))
+    return list(found.values())
+
+
+def failures(path):
+    """失敗した操作を、ツールとエラーの内容ごとにまとめる。リポジトリは分けない。新しい順。
+
+    戻り値: ([{tool, error, count, last（最後の行）, threads}], 読めなかったスレッドの id)。error が None の行は、エラーの内容を残す前のバージョンの分。"""
+    rows = read(path, unread=(unread := []))
+    names, out = thread_names(rows), {}
+    for r in rows:
+        if r["success"] != 0:
+            continue
+        g = out.setdefault((r["tool"], r.get("error")), dict(tool=r["tool"], error=r.get("error"), count=0, threads=[]))
+        g["count"] += 1
+        g["last"] = r
+        if (name := name_of(r, names)) not in g["threads"]:
+            g["threads"].append(name)
+    return sorted(out.values(), key=lambda g: -g["last"]["ts"]), unread
 
 
 def usage_totals(transcript):

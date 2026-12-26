@@ -240,8 +240,27 @@
           }
         },
         {
+          "name": "failures",
+          "description": "全部のリポジトリの実行ログから、失敗した操作を、エラーの内容ごとに、件数 ・ スレッド ・ 日時を付けて返す",
+          "inputSchema": {
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "種類の数。既定は 20"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
+            "required": [],
+            "type": "object"
+          }
+        },
+        {
           "name": "totals",
-          "description": "全部のリポジトリの実行ログを集計し、スレッドごとの件数 ・ 失敗 ・ 時間を返す。Claude Projects のクラウドでは、終わったスレッドも含む。PC で動いたスレッドは含まない",
+          "description": "全部のリポジトリの実行ログを集計し、スレッドごとの件数 ・ 失敗 ・ 時間 ・ トークンと、バージョンごとの件数 ・ 失敗を返す。Claude Projects のクラウドでは、終わったスレッドと、ツール export で回収した PC のスレッドも含む",
           "inputSchema": {
             "properties": {
               "repo": {
@@ -250,6 +269,31 @@
               }
             },
             "required": [],
+            "type": "object"
+          }
+        },
+        {
+          "name": "export",
+          "description": "PC で使う。プロジェクトから PC で動かしたスレッドの実行ログだけを返す。クラウドの会話から呼ぶと、hook が結果をライブラリに保存する",
+          "inputSchema": {
+            "properties": {
+              "project": {
+                "type": "string",
+                "description": "プロジェクトの id（chan_…）"
+              },
+              "after": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "前回までに回収した番号。既定は 0"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
+            "required": [
+              "project"
+            ],
             "type": "object"
           }
         },

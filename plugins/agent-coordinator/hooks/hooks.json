@@ -83,6 +83,15 @@
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/record_event.py\""
           }
         ]
+      },
+      {
+        "matcher": "mcp__.*agent-coordinator.*__export",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/collect_export.py\""
+          }
+        ]
       }
     ],
     "PostToolUseFailure": [
