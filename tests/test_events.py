@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import sqlite3
 import subprocess
 import sys
@@ -347,6 +348,78 @@ class Library(unittest.TestCase):
             events.record_here(kind="prompt", thread="cmsg_A", summary=told.replace("thread-activity", "thread-message"))  # 0.45.1 が保存した行
             events.record_here(kind="prompt", thread="cmsg_A", summary=told.replace("thread-activity", "mention"))
             self.assertEqual([(t["name"], t["count"]) for t in events.totals(events.db_path())["threads"]], [("cmsg_A", 1), ("cse_c", 4)])
+
+    def pc(self, *rows):
+        """PC の events.db に行を足す。rows は (セッション, 件数, プロジェクト)。プロジェクトが None なら、プロジェクトを使わない作業。"""
+        env = {k: v for k, v in self.machine("pc").items() if not k.startswith("CLAUDE_CODE_")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            for session, count, project in rows:
+                prompt = f'<wake reason="mention"> <project id="{project}" type="project"> <thread ts="cmsg_{session}">' if project else "このフォルダを整理して"
+                events.record_here(session=session, kind="prompt", summary=prompt)
+                for n in range(count - 1):
+                    events.record_here(session=session, kind="tool", tool="Bash", summary=f"{session} {n}", success=1, duration_ms=1000)
+        return env
+
+    def fetch(self, pc, cloud, after=0):
+        """PC の export の結果を、クラウドの hook に渡す。戻り値: (PC の出力, 会話に渡る文)"""
+        out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "export", "chan_1", str(after)], cwd=self.root, env=pc, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        r = subprocess.run([sys.executable, str(PLUGIN / "hooks/collect_export.py")], env=cloud, capture_output=True, text=True, encoding="utf-8",
+                           input=json.dumps({"hook_event_name": "PostToolUse", "tool_name": "mcp__remote-devices__plugin_agent-coordinator_agent-coordinator__export", "tool_response": [{"type": "text", "text": out.stdout}]}))
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return out.stdout, json.loads(r.stdout)["hookSpecificOutput"]["updatedToolOutput"][0]["text"] if r.stdout else out.stdout
+
+    def totals_of(self, env):
+        with mock.patch.dict(os.environ, env, clear=True):
+            return [(t["name"], t["count"]) for t in events.totals(events.db_path())["threads"]]
+
+    def test_pc_thread_is_counted_after_collecting_and_never_twice(self):
+        cloud = self.machine("cse_a")
+        self.tool(cloud, 1)
+        pc = self.pc(("s1", 50, "chan_1"))
+        raw, told = self.fetch(pc, cloud)
+        self.assertIn(events.PACK, raw)
+        self.assertNotIn(events.PACK, told)  # ログの中身は、会話に渡さない
+        self.assertIn("受け取った 50 件のうち、新しい分は 50 件", told)
+        self.assertEqual(self.totals_of(cloud), [("cse_a", 1), ("cmsg_s1（PC）", 50)])
+        self.assertIn("新しい分は 0 件", self.fetch(pc, cloud)[1])
+        self.pc(("s1", 3, "chan_1"))
+        self.assertIn("新しい分は 3 件", self.fetch(pc, cloud, after=50)[1])
+        self.assertEqual(dict(self.totals_of(cloud))["cmsg_s1（PC）"], 53)
+        self.fetch(pc, self.machine("cse_b"))  # 別のクラウドの会話が、同じログを回収する
+        self.assertEqual(dict(self.totals_of(cloud))["cmsg_s1（PC）"], 53)
+
+    def test_only_rows_of_the_project_leave_the_pc(self):
+        cloud = self.machine("cse_a")
+        pc = self.pc(("mine", 5, None), ("s1", 4, "chan_1"), ("other", 6, "chan_2"), ("mine", 5, None))
+        self.assertIn("受け取った 4 件", self.fetch(pc, cloud)[1])
+        self.assertEqual([p.name.split("-", 2)[2] for p in (self.library / events.LOGS).glob("pc-*.db")], ["s1--cse_a.db"])
+        out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "export", "chan_9"], cwd=self.root, env=pc, capture_output=True, text=True, encoding="utf-8")
+        self.assertNotIn(events.PACK, out.stdout)
+
+    def test_a_long_log_is_collected_in_parts(self):
+        cloud, after, calls = self.machine("cse_a"), 0, 0
+        pc = self.pc(("s1", 2, "chan_1"))
+        with mock.patch.dict(os.environ, pc, clear=True):
+            con = events.connect(events.db_path())
+            with con:
+                con.executemany("INSERT INTO events (ts, session, kind, summary) VALUES (1, 's1', 'tool', ?)", [(os.urandom(90).hex(),) for _ in range(1500)])
+            con.close()
+        while True:
+            raw, _ = self.fetch(pc, cloud, after)
+            calls += 1
+            self.assertLess(len(raw), 50000)
+            left = re.search(r"after に (\d+)", raw)
+            if not left:
+                break
+            self.assertGreater(int(left.group(1)), after)
+            after = int(left.group(1))
+        self.assertGreater(calls, 1)
+        self.assertEqual(self.totals_of(cloud), [("cmsg_s1（PC）", 1502)])
+
+    def test_a_broken_pack_is_reported(self):
+        r = subprocess.run([sys.executable, str(PLUGIN / "hooks/collect_export.py")], env=self.machine("cse_a"), capture_output=True, text=True, encoding="utf-8", input=json.dumps({"tool_response": events.PACK + "AAAA"}))
+        self.assertIn("保存できなかった", json.loads(r.stdout)["hookSpecificOutput"]["updatedToolOutput"])
 
     def test_two_threads_writing_at_once_lose_no_rows(self):
         code = "import sys; sys.path.insert(0, %r); import events\nfor k in range(50): events.record_here(kind='tool', summary=str(k))" % str(PLUGIN / "scripts")

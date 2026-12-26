@@ -23,6 +23,7 @@ thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェッ�
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
 thread.py cost    このリポジトリのスレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
 thread.py totals    全部のリポジトリの記録の、スレッドごとの件数と時間を出す（Claude Projects のクラウドでは、ライブラリに保存した全部のスレッド）
+thread.py export <プロジェクトの id> [<番号>]    PC で、そのプロジェクトのスレッドの記録を、ライブラリに保存するための文にして出す（番号より後の分）
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
 thread.py keypoints [<ファイル>]    プロジェクトの要点を出す。<ファイル> を渡すと、要点をその中身に置き換える（memory の無いコーディングエージェントの保存先。Claude Code は memory を使う）
 """
@@ -116,6 +117,20 @@ def show_totals():
     print(f"合計 {len(done)} スレッド、{sum(t['count'] for t in done)} 件、失敗 {sum(t['failed'] for t in done)} 件、ツールの実行時間 {sum(t['tool_ms'] for t in done) / 60000:.1f} 分")
     if rep["unread"]:
         print(f"読めなかったログ（合計に含まない）：{'、'.join(rep['unread'])}")
+    if events.library():
+        last = list(rep["pcs"].values())
+        print(f"PC で動いたスレッド：{'回収済みの分だけを含む' if last else 'まだ回収していない'}。新しい分は、PC のツール export に after {last[0] if len(last) == 1 else 0} を渡して回収する")
+
+
+def export(project, after=0):
+    if pulls.cloud():
+        fail("export は、PC のツールで行う（クラウドのログは、もうライブラリにある）")
+    text, sent, left, last = events.export(events.db_path(), project, after)
+    if not sent:
+        print("このプロジェクトのスレッドのログは、PC に無い")
+        return
+    print(f"PC のログ {sent} 件。残り {left} 件" + (f"（続けて、after に {last} を渡して export を呼ぶ）" if left else ""))
+    print(text)
 
 
 def show_events(limit):
@@ -449,6 +464,8 @@ def main(a):
         show_cost()
     elif a == ["totals"]:
         show_totals()
+    elif a[:1] == ["export"] and len(a) in (2, 3) and (len(a) == 2 or a[2].isdigit()):
+        export(a[1], *(int(x) for x in a[2:]))
     elif a == ["sweep"]:
         sweep()
     elif a[:1] == ["keypoints"] and len(a) in (1, 2):

@@ -6,15 +6,19 @@ Claude Projects のクラウドでは、スレッドごとにマシンが分か�
 リポジトリごとの区別は `repo` 列（worktree は本体のリポジトリの絶対パス）で行う。hook には CLAUDE_PLUGIN_DATA が渡るが、Bash には渡らないので、無いときは同じパスを組み立てる。
 記録の失敗は、本来の作業を止めない（呼び出し側が無視する）。
 """
+import base64
 import datetime
+import hashlib
 import json
 import os
 import pathlib
 import sqlite3
 import subprocess
 import re
+import socket
 import sys
 import time
+import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import pulls  # noqa: E402
@@ -142,7 +146,7 @@ def sources(path):
     shared = library()
     if not shared or path.parent != shared:
         return [(None, path)] if path.exists() else []
-    found = [(p.stem, p) for p in sorted(shared.glob("*.db"))]
+    found = [(p.stem.split("--")[0], p) for p in sorted(shared.glob("*.db"))]
     return found + ([(cloud_session(), local_path())] if local_path().exists() else [])
 
 
@@ -170,12 +174,80 @@ def read(path, where="", args=(), limit=None, unread=None):
                 elif unread is not None:
                     unread.append(source)
     if len(files) > 1:
+        seen = set()  # PC のログは、別々のクラウドの会話が、同じ行を回収することがある
+        rows = [r for r in rows if not str(r["source"]).startswith("pc-") or not ((k := (r["source"], r["id"])) in seen or seen.add(k))]
         rows.sort(key=lambda r: r["ts"])  # 同じ時刻の行は、ファイルの中の順のまま
     return rows[-limit:] if limit else rows
 
 
 def recent(path, limit=30, repo=None):
     return read(path, "WHERE repo = ?" if repo else "", [repo] if repo else [], limit)
+
+
+# プロジェクトから PC で動かしたスレッドのログは、PC の events.db に残る（PC からは、ライブラリに書けない）。
+# クラウドの Claude が PC のツール export を呼び、結果をクラウドの hook（hooks/collect_export.py）がライブラリに保存する。
+PACK = "agent-coordinator-export:"
+PACK_MAX = 30000  # 1 回の結果の文字数の目安。50,000 文字を超える MCP の結果は、Claude Code がファイルに移す
+OVERLAP = 100  # 同時に動くセッションの行を落とさないように、前回の最後より少し前から送る（保存済みの行は、保存の側で飛ばす）
+
+
+def project_sessions(rows, project):
+    """プロジェクトのスレッドとして動いたセッションの id。プロジェクトの会話から届く知らせ（wake）が、最初の依頼にある。"""
+    mark = f'<project id="{project}"'
+    return {r["session"] for r in rows if r["session"] and r["kind"] == "prompt" and str(r["summary"]).startswith("<wake ") and mark in r["summary"]}
+
+
+def export(path, project, after=0):
+    """PC のログのうち、project のスレッドの行だけを、送れる文にする。戻り値: (文, 送った行の数, 残りの行の数, 次の after)"""
+    path = pathlib.Path(path)
+    rows = read(path) if path.exists() else []
+    wanted = project_sessions(rows, project)
+    rows = [r for r in rows if r["session"] in wanted and r["id"] > after - OVERLAP]
+    pc = hashlib.sha256(f"{socket.gethostname()} {path}".encode()).hexdigest()[:8]
+    size = len(rows)
+    while True:
+        part = rows[:size]
+        body = {"pc": pc, "columns": ["id", "ts", *COLUMNS], "rows": [[r["id"], r["ts"], *(r[c] for c in COLUMNS)] for r in part]}
+        text = PACK + base64.b64encode(zlib.compress(json.dumps(body, ensure_ascii=False).encode())).decode()
+        if len(text) <= PACK_MAX or size <= OVERLAP + 1:
+            return text, len(part), len(rows) - len(part), part[-1]["id"] if part else after
+        size = max(size // 2, OVERLAP + 1)
+
+
+def collect(text):
+    """export の文の行を、ライブラリに、PC のセッションごとのファイルで保存する。
+
+    1 つのファイルに書くマシンは 1 つにする（共有のフォルダでは、別のマシンとのロックに頼れない）。そこで、回収した会話ごとにファイルを分け、重なりは読むときに除く。戻り値: (受け取った行の数, 新しく保存した行の数)"""
+    shared = library()
+    if not shared:
+        raise OSError("ライブラリが無い")
+    body = json.loads(zlib.decompress(base64.b64decode(text[len(PACK):], validate=True)))
+    columns, session = body["columns"], body["columns"].index("session")
+    if not re.fullmatch(r"[0-9a-f]{8}", body["pc"]) or not set(columns) <= {"id", "ts", *COLUMNS}:
+        raise ValueError("形式が違う")
+    files, new = {}, 0
+    for r in body["rows"]:
+        files.setdefault(re.sub(r"[^A-Za-z0-9_-]", "", str(r[session])), []).append(r)
+    for name, rows in files.items():
+        con = connect(shared / f"pc-{body['pc']}-{name}--{cloud_session()}.db")
+        try:
+            with con:
+                before = con.total_changes
+                con.executemany(f"INSERT OR IGNORE INTO events ({','.join(columns)}) VALUES ({','.join('?' * len(columns))})", rows)
+                new += con.total_changes - before
+        finally:
+            con.close()
+    return len(body["rows"]), new
+
+
+def collected(rows):
+    """回収済みの PC のログ。{PC の id: 最後の行の id}"""
+    last = {}
+    for r in rows:
+        if str(r["source"]).startswith("pc-"):
+            pc = r["source"].split("-")[1]
+            last[pc] = max(last.get(pc, 0), r["id"])
+    return last
 
 
 def from_other_thread(text):
@@ -186,13 +258,15 @@ def from_other_thread(text):
 def totals(path):
     """スレッドごとの、記録の件数と時間。リポジトリは分けない。
 
-    戻り値: {"threads": [{name, count, failed, start, end, tool_ms}], "unread": [読めなかったスレッドの id]}
+    戻り値: {"threads": [{name, count, failed, start, end, tool_ms}], "unread": [読めなかったスレッドの id], "pcs": {PC の id: 最後に回収した行の id}}
     クラウドでは 1 つのファイルが 1 つのスレッド。name は、プロジェクトのスレッドの id（cmsg_…）で、分からなければ（プロジェクトの会話など）セッションの id。"""
     unread = []
     rows = read(path, unread=unread)
     names, coordinators = {}, {r["source"] for r in rows if from_other_thread(r["summary"])}
     for r in rows:
-        if r["source"] and str(r["thread"]).startswith("cmsg_") and r["source"] not in coordinators:
+        if str(r["source"]).startswith("pc-") and (found := re.search(r'<thread ts="(cmsg_\w+)"', str(r["summary"]))) and r["kind"] == "prompt":
+            names.setdefault(r["source"], found.group(1) + "（PC）")
+        elif r["source"] and str(r["thread"]).startswith("cmsg_") and r["source"] not in coordinators:
             names.setdefault(r["source"], r["thread"])
         elif not r["source"] and r["session"] and r["thread"]:
             names.setdefault(r["session"], r["thread"])
@@ -204,7 +278,7 @@ def totals(path):
         t["failed"] += r["success"] == 0
         t["end"] = r["ts"]
         t["tool_ms"] += r["duration_ms"] or 0
-    return {"threads": sorted(out.values(), key=lambda t: t["start"]), "unread": sorted(set(unread))}
+    return {"threads": sorted(out.values(), key=lambda t: t["start"]), "unread": sorted(set(unread)), "pcs": collected(rows)}
 
 
 def usage_totals(transcript):
