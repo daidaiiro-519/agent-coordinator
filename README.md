@@ -167,8 +167,6 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい memory の MEMORY.md に書く手順、スレッドのコマンド（`thread.py`）で立てる・再開する・一覧にする・片づける手順、止まった知らせを受けてプルリクエストか報告のファイルを読む手順、自動レビューが通ったプルリクエストをマージする手順、背景に移った後に知らせを張り直す手順 |
 | `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、プロジェクトの指示に書く手順、スレッドの結果をプルリクエストで受け取る手順 |
 | `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドのルール。エスカレーション条件、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト。判断表の「作業の始めと終わり」）、結果の書き方（共通の言葉の「結果」の項目）、成果物の言葉 |
-| `plugins/agent-coordinator/skills/approval-screen/` | 承認画面を作る Builder。JSON（`schemas/output/approval-screen.schema.json` で検証）を、固定の節の順・色と文字（`assets/tokens.json`）・部品で、1 枚の HTML にする（Skill 自身の口 `scripts/cli.py` の `check` と `render`。Builder が無くても動く）。図は節ごとに自由（主張・SVG・代替の文が必須）。`example/pr53.json` が実例。まだ、どの手順からも呼ばれない（使い方の接続は別の PR） |
-| `tests/test_approval_screen.py` | 必須が欠けたら断ること、図の主張が空なら断ること、節が順に出ること、PR #53 のサンプルと同じ構成になることのテスト |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。起動時に skill `coordinator-rules` と `coordinator-local` を呼ぶ（定義は `agents/coordinator/agent.json`、`coordinator.md` は描いた物） |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。起動時に skill `thread-rules` を呼ぶ（定義は `agents/thread/agent.json`、`thread.md` は描いた物） |
 | `plugins/agent-coordinator/hooks/record_event.py` ・ `scripts/events.py` | 回し方の記録。ツール・Skill・Agent・プロンプト・停止・要約などを、プラグインの保存場所（`~/.claude/plugins/data/…/events.db`、SQLite、追記のみ。リポジトリは repo 列で区別）に 1 行ずつ足す。Stop では、トークンの累積と文脈の大きさも足す。ツールの出力とプロンプトの全文は保存しない（要約は 200 文字）。`thread.py events` で見る。分析はしない |
@@ -178,7 +176,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `scripts/events.py` の `cost_report` と `thread.py cost` | スレッドごとの実績（トークン、費用の目安、マージした数、受け入れの指摘）と、初回の文脈の書き込みの割合（最初の応答が書いたキャッシュを、会話の記録から読む。停止の記録は、1 回のターンで終わるスレッドでは 1 件しか無く、初回と全体を分けられない）、前の応答から 1 時間（キャッシュの期限）を超えてあいた後に、文脈を読み直した回数と書き込み（これも会話の記録の時刻から読む。人の待ちも含むので、スレッドごとに見る）、終わった直後に別のスレッドを新しく始めた組を出す。事実だけで、調整はしない。スレッドの記録の行には、`thread.py start` が渡す環境変数 `AGENT_COORDINATOR_THREAD` で名前が付く |
 | `plugins/agent-coordinator/hooks/hooks.json` | `SessionStart`、`UserPromptSubmit`、`PreToolUse`（Artifact・Write 系・Bash・SendMessage）、`Stop` などにフックを結びつける |
 | `plugins/agent-coordinator/hooks/check_git_write.py` | Bash の git・gh の書き込みを役割ごとに止めるフック。コーディネーターは commit・push・ブランチの作成、スレッドは強制の push・既定のブランチへの push・`gh pr merge` |
-| `plugins/agent-coordinator/hooks/check_reply_shape.py` | Stop のフック。コーディネーターの、承認を頼む返事の先頭 1 行が承認画面の場所でなければ、言い直させる（終了コード 2） |
+| `plugins/agent-coordinator/hooks/check_reply_shape.py` | Stop のフック。人の承認が要る PR があるとき、コーディネーターの返事の先頭 1 行に PR の URL が無ければ、言い直させる（終了コード 2） |
 | `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |
 | `plugins/agent-coordinator/hooks/sweep_on_start.py` | SessionStart のフック。コーディネーターが始まるとき、PR がマージ済みか閉じたスレッドを片づける（`thread.py sweep`。キャッシュが生きているスレッドは残る）。失敗しても開始を止めない |
 | `plugins/agent-coordinator/hooks/check_artifact_read.py` | コーディネーターが Artifact の本文を読むのを止めるフック |
@@ -192,7 +190,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `tests/test_sweep_on_start.py` | `sweep_on_start.py` の単体テスト |
 | `tests/test_check_artifact_read.py` | `check_artifact_read.py` の単体テスト |
 | `tests/test_check_agent_call.py` | `check_agent_call.py` の単体テスト |
-| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill がルールの4つと `approval-screen` であること、ルールの4つの見出しの版が `plugin.json` の版と同じであること、agent 定義の「起動時にすること」が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあること、背景に移った後の手順が coordinator-local の拡張にあることのテスト |
+| `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill がルールの5つだけであること、ルールの5つの見出しの版が `plugin.json` の版と同じであること、agent 定義の「起動時にすること」が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあること、背景に移った後の手順が coordinator-local の拡張にあることのテスト |
 | `docs/handover-v0.40.0/` ・ `handover/agent-coordinator-handover.zip` | 作り直すための文書（原則、要件、設計、ファイルごとの仕様、受け入れ基準）。ソースコードは含まない。zip は、`docs/handover-v0.40.0/` と同じ文書を 1 つにまとめた物 |
 | `.github/workflows/claude-review.yml` | PR を開いたときと push したときに、Anthropic 公式のプラグイン `code-review` で差分をレビューし、確かな指摘だけをコメントする。Claude がすでにコメントした PR は飛ばす。リポジトリに Claude の GitHub App と、secret `CLAUDE_CODE_OAUTH_TOKEN`（`claude setup-token` で作る）が要る |
 

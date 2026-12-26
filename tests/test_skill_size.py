@@ -23,8 +23,8 @@ class SkillSizeTest(unittest.TestCase):
         for path in skills:
             self.assertLessEqual(len(path.read_bytes()), MAX_BYTES, path)
 
-    def test_rule_skills_and_approval_screen_exist(self):
-        self.assertEqual({p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md")}, set(SKILLS) | {"approval-screen"})
+    def test_only_the_rule_skills_exist(self):
+        self.assertEqual({p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md")}, set(SKILLS))
 
     def test_heading_version_equals_plugin_version(self):
         version = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]

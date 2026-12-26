@@ -368,7 +368,7 @@ def merge(name, approved=False):
         fail("PR の説明文に「分かったこと」か「利用者に見える変化」がありません。スレッドに書き足すよう頼んでください。マージしません。")
     if need and not approved:
         set_pending(root, name, True)
-        fail("人の承認が要る PR です。承認の証拠の URL を返事の先頭 1 行にして、利用者に承認を頼んでください。承認が返ったら --approved を付けて再実行します。マージしません。")
+        fail(f"人の承認が要る PR です。返事の先頭の 1 行に {url} を書き、続けて変更の要点と検証結果を書いて、利用者に承認を頼んでください。承認が返ったら --approved を付けて再実行します。マージしません。")
     if pulls.cloud() and not approved:  # Claude Projects では、マージするかは、いつも利用者が決める（skill coordinator-projects）
         fail(f"Claude Projects では、マージは利用者が決めます。{url} を添えて、利用者にマージを頼んでください。返事が来たら --approved を付けて再実行します。マージしません。")
     if not (v.get("statusCheckRollup") or []) and not approved:
