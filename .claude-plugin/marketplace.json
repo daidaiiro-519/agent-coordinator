@@ -8,7 +8,7 @@
     {
       "name": "agent-coordinator",
       "source": "./plugins/agent-coordinator",
-      "description": "コーディネーターは窓口に徹し、作業の依頼を目的ごとにスレッドへ渡す。ローカルの Claude Code と Claude Projects で同じ決まりを使う"
+      "description": "コーディネーターは窓口に徹し、作業の依頼を目的ごとにスレッドへ渡す。ローカルの Claude Code と Claude Projects で同じルールを使う"
     }
   ]
 }

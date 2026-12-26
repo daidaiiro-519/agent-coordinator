@@ -246,7 +246,7 @@ class CloudCodex(WithFakeCodex):
         self.fail("スレッドが止まらない")
 
     def test_a_cloud_thread_starts_with_the_cloud_flag_the_model_and_the_rules_themselves(self):
-        """クラウドの側には、利用者のプラグインが無いことがあるので、決まりの本文を依頼文に入れて渡す。"""
+        """クラウドの側には、利用者のプラグインが無いことがあるので、ルールの本文を依頼文に入れて渡す。"""
         self.assertEqual(codex_cloud.start(self.root, "web", "-", "gpt-x", "依頼"), ("c-1", None))
         row = self.settle("web")
         self.assertEqual((row["state"], row["sessionId"], row["tool"], row["tree"]), ("done", "c-1", "codex-cloud", None))
@@ -257,7 +257,7 @@ class CloudCodex(WithFakeCodex):
         rules = (PLUGIN / "skills" / "thread-rules" / "SKILL.md").read_text(encoding="utf-8").split("---\n", 2)[-1].strip()
         self.assertIn(rules, text)
         self.assertTrue(text.endswith("依頼"))
-        self.assertNotIn("name:", text.split("<スレッドの決まり>")[1][:40])
+        self.assertNotIn("name:", text.split("<スレッドのルール>")[1][:40])
         self.assertIn("web", json.loads((self.root / ".git" / "agent-coordinator" / "codex" / "threads.json").read_text()))
 
     def test_resume_continues_the_same_thread_by_id_and_report_is_the_last_reply(self):
@@ -323,7 +323,7 @@ class ThreadCommandOnCodex(WithFakeCodex):
         out = self.run_main("list")[1]
         self.assertIn("csv\tdone\tt-1", out)
         self.assertIn("web\tdone\tc-1", out)
-        self.assertEqual(self.run_main("end", "web")[0], 0)  # 置き場所の環境変数は codex のまま。行の tool で、クラウドのドライバーが片づける
+        self.assertEqual(self.run_main("end", "web")[0], 0)  # 実行環境の環境変数は codex のまま。行の tool で、クラウドのドライバーが片づける
         self.assertEqual(self.called("archive")[-1]["args"], ["archive", "c-1"])
         self.assertEqual([r["name"] for r in thread.sessions(self.root, "codex")], ["csv"])
 
@@ -352,7 +352,7 @@ class ThreadCommandOnCodex(WithFakeCodex):
 
 
 class Dispatch(unittest.TestCase):
-    """thread.py は、置き場所を知らない。行の tool のドライバーを、同じ形で呼ぶ。"""
+    """thread.py は、実行環境を知らない。行の tool のドライバーを、同じ形で呼ぶ。"""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -419,7 +419,7 @@ class Dispatch(unittest.TestCase):
         self.assertEqual(self.run_main("list")[0], 0)
         self.assertEqual(self.run_main("list", tool="absent")[0], "OSError: 入っていない")
         self.run_main("start", "csv", "-", "default", "依頼")
-        self.assertEqual(self.run_main("list", tool="absent")[0], 0)  # ほかの置き場所にスレッドがあれば、それを見せる
+        self.assertEqual(self.run_main("list", tool="absent")[0], 0)  # ほかの実行環境にスレッドがあれば、それを見せる
 
     def test_sweep_uses_the_tree_and_the_activity_of_the_row(self):
         trees = {}

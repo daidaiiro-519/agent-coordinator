@@ -2,7 +2,7 @@
 """コーディネーターのスレッドを立てる・再開する・一覧にする・片づける。
 
 スレッドを動かすコーディングエージェントごとの違い（立て方 ・ 一覧 ・ 続き ・ 片づけ）は、drivers/ のドライバーが持つ。このファイルは、どのドライバーも同じ形で呼ぶ。
-スレッドの置き場所：環境変数 AGENT_COORDINATOR_TOOL（claude ・ codex ・ codex-cloud）で決める。無ければ、Codex の中で呼ばれたら codex、Claude Projects のクラウドの中なら projects、それ以外は claude。
+スレッドの実行環境：環境変数 AGENT_COORDINATOR_TOOL（claude ・ codex ・ codex-cloud）で決める。無ければ、Codex の中で呼ばれたら codex、Claude Projects のクラウドの中なら projects、それ以外は claude。
 - claude：Claude Code の背景のセッション。.claude/worktrees/<名前>（ブランチ worktree-<名前>）で動く。
 - codex：手元の Codex。Codex が管理する worktree（ブランチ thread-<名前>）で動く。<Agent> は使わない（- を渡す）。<モデル> は Codex のモデルの名前か default。
 - codex-cloud：Codex のクラウド。<Agent> と <モデル> は codex と同じ。
@@ -18,12 +18,12 @@ thread.py wait <名前> [<秒>]    スレッドの状態が working でなくな
     立てた直後に Monitor（timeout_ms は 1800000）で張る。Monitor が時間で切れて、出力が無かったときは、張り直す。スレッドに次の作業を頼んだ後も、張り直す。
 thread.py end <名前>
 thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧に足し、一覧の全部を出す
-thread.py accept <名前> --done <番号>    その番号の指摘を確かめ済みにし、一覧の全部を出す
+thread.py accept <名前> --done <番号>    その番号の指摘を確認済みにし、一覧の全部を出す
 thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
-thread.py cost    このリポジトリのスレッドごとの実績（置き場所 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
+thread.py cost    このリポジトリのスレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
-thread.py keypoints [<ファイル>]    プロジェクトの要点を出す。<ファイル> を渡すと、要点をその中身に置き換える（memory の無いコーディングエージェントの置き場所。Claude Code は memory を使う）
+thread.py keypoints [<ファイル>]    プロジェクトの要点を出す。<ファイル> を渡すと、要点をその中身に置き換える（memory の無いコーディングエージェントの保存先。Claude Code は memory を使う）
 """
 import datetime, json, os, pathlib, re, subprocess, sys, time
 
@@ -38,7 +38,7 @@ PLUGIN = pathlib.Path(__file__).resolve().parent.parent
 
 
 def tool():
-    """スレッドの置き場所（ドライバーの名前）。環境変数 AGENT_COORDINATOR_TOOL で決める。無ければ、Codex の中で呼ばれたら codex、Claude Projects のクラウドの中なら projects、それ以外は claude。"""
+    """スレッドの実行環境（ドライバーの名前）。環境変数 AGENT_COORDINATOR_TOOL で決める。無ければ、Codex の中で呼ばれたら codex、Claude Projects のクラウドの中なら projects、それ以外は claude。"""
     chosen = os.environ.get("AGENT_COORDINATOR_TOOL", "")
     if chosen in DRIVERS:
         return chosen
@@ -80,7 +80,7 @@ def show_cost():
     if not rep["threads"]:
         print("記録がありません（スレッドの停止の記録が、まだ無い）。")
         return
-    print("スレッド\t置き場所\tモデル\tセッション\tマージ\t受け入れの指摘\t入力\t読み\t書き\t出力\t費用の目安(k)\t初回の書き(k)\t期限切れの書き直し(回)\t期限切れの書き(k)")
+    print("スレッド\t実行環境\tモデル\tセッション\tマージ\t受け入れの指摘\t入力\t読み\t書き\t出力\t費用の目安(k)\t初回の書き(k)\t期限切れの書き直し(回)\t期限切れの書き(k)")
     for t in rep["threads"]:
         head = f"{t['name']}\t{t['tool']}\t{t['model'] or '-'}\t{t['sessions'] if t['tokens_known'] else '-'}\t{t['prs']}\t{t['accepts']}"
         if not t["tokens_known"]:
@@ -111,9 +111,9 @@ def show_events(limit):
 
 
 def sessions(root, only=None):
-    """このリポジトリのスレッドの行（どの置き場所の物も）。only があれば、その置き場所だけを見る。
+    """このリポジトリのスレッドの行（どの実行環境の物も）。only があれば、その実行環境だけを見る。
 
-    使っていない置き場所は、道具が入っていないことがあるので、読めなくても止めない。使っている置き場所が読めず、ほかにも行が無いときだけ、失敗にする。
+    使っていない実行環境は、ツールが入っていないことがあるので、読めなくても止めない。使っている実行環境が読めず、ほかにも行が無いときだけ、失敗にする。
     """
     rows, failed = [], None
     for name, driver in DRIVERS.items():
@@ -161,7 +161,7 @@ def resume(name, body):
 
 
 def record_usage(root, name, row):
-    """スレッドが使ったトークンの累積を、実績の記録に足す（置き場所が、自分で記録しないときだけ）。同じスレッドを何度記録しても、実績は最後の累積を使う。"""
+    """スレッドが使ったトークンの累積を、実績の記録に足す（実行環境が、自分で記録しないときだけ）。同じスレッドを何度記録しても、実績は最後の累積を使う。"""
     try:
         used = DRIVERS[row["tool"]].usage(row)
     except Exception:
@@ -173,7 +173,7 @@ def record_usage(root, name, row):
 def wait(name, limit=None, interval=5):
     """state が working でなくなったら「<名前> <state>」を出して終わる。一時的な失敗では終わらず、次の回で見直す。limit（秒）を過ぎても working なら、そう出して終わる。"""
     root = repo()
-    where = None  # スレッドが見つかった後は、その置き場所だけを見る
+    where = None  # スレッドが見つかった後は、その実行環境だけを見る
     until = None if limit is None else time.time() + limit
     while True:
         if until is not None and time.time() >= until:
@@ -242,7 +242,7 @@ def follow(name):
 
 
 def accept(name, text, done=None):
-    """受け入れの一覧に、利用者の指摘を足す（done があれば、その番号の指摘を確かめ済みにする）。一覧は、記録（events.db）から求める。"""
+    """受け入れの一覧に、利用者の指摘を足す（done があれば、その番号の指摘を確認済みにする）。一覧は、記録（events.db）から求める。"""
     root = repo()
     if not find(root, name):
         fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
@@ -252,7 +252,7 @@ def accept(name, text, done=None):
         if done not in item:
             fail(f"番号 {done} の指摘がありません。一覧を確かめてください。")
         if item[done]:
-            fail(f"番号 {done} は、もう確かめ済みです。")
+            fail(f"番号 {done} は、もう確認済みです。")
         log(root, "accept_done", name, str(done))
     else:
         log(root, "accept", name, text)
@@ -278,7 +278,7 @@ def pr_info(name, row=None):
 
 
 def pending_dir(root):
-    """承認待ちの印の置き場所（git の共通のフォルダの中。リポジトリには入らない）。"""
+    """承認待ちの印の保存先（git の共通のフォルダの中。リポジトリには入らない）。"""
     r = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return (pathlib.Path(root) / r.stdout.strip() / "agent-coordinator" / "approval-pending") if r.returncode == 0 and r.stdout.strip() else None
 
@@ -376,7 +376,7 @@ def sweep():
 
 
 def keypoints(source=None):
-    """プロジェクトの要点を出す。source（ファイル）があれば、要点をその中身に置き換える。置き場所は、git の共通のフォルダ（リポジトリには入らない）。"""
+    """プロジェクトの要点を出す。source（ファイル）があれば、要点をその中身に置き換える。保存先は、git の共通のフォルダ（リポジトリには入らない）。"""
     if pulls.cloud():
         fail("Claude Projects の要点は、プロジェクトの指示の「## プロジェクトの要点」の節にあります。ここでは読み書きしません（コーディネーターが get_project_settings で読み、update_project_settings で書く）。")
     path = common_dir(repo()) / "agent-coordinator" / "key-points.md"
@@ -442,13 +442,13 @@ def main(a):
 
 
 def run(a):
-    """main を動かし、置き場所が読めない ・ 道具が入っていないときは、長いエラーの出力でなく、次にすることの文で終える。"""
+    """main を動かし、実行環境が読めない ・ ツールが入っていないときは、長いエラーの出力でなく、次にすることの文で終える。"""
     try:
         main(a)
     except FileNotFoundError as error:
         if error.filename not in DRIVERS and error.filename != "codex":
             raise
-        fail(f"{error.filename} のコマンドが見つからない。{error.filename} が入っていないなら、ほかの置き場所でスレッドを立ててください（環境変数 AGENT_COORDINATOR_TOOL。付けなければ、今のコーディングエージェントで立てる）。")
+        fail(f"{error.filename} のコマンドが見つからない。{error.filename} が入っていないなら、ほかの実行環境でスレッドを立ててください（環境変数 AGENT_COORDINATOR_TOOL。付けなければ、今のコーディングエージェントで立てる）。")
     except ValueError as error:
         fail(str(error))
 

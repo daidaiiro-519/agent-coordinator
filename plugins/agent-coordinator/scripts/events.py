@@ -1,9 +1,9 @@
 """イベントの記録（SQLite、追記のみ）。hooks/record_event.py と scripts/thread.py が使う。
 
 記録は、回し方の改善（トークン量、性能）のために残す。分析はここではしない。
-置き場所は、プラグインの保存場所（公式の `${CLAUDE_PLUGIN_DATA}` = `~/.claude/plugins/data/<プラグインの id>/`）の `events.db` 1 つ。
+保存先は、プラグインの保存場所（公式の `${CLAUDE_PLUGIN_DATA}` = `~/.claude/plugins/data/<プラグインの id>/`）の `events.db` 1 つ。
 リポジトリごとの区別は `repo` 列（worktree は本体のリポジトリの絶対パス）で行う。hook には CLAUDE_PLUGIN_DATA が渡るが、Bash には渡らないので、無いときは同じパスを組み立てる。
-記録の失敗は、本来の作業を止めない（呼び出し側が握りつぶす）。
+記録の失敗は、本来の作業を止めない（呼び出し側が無視する）。
 """
 import datetime
 import json
@@ -55,7 +55,7 @@ def repo_root(cwd):
 
 
 def db_path():
-    """環境変数 AGENT_COORDINATOR_DATA があれば、そのフォルダの events.db（置き場所を変えたいとき）。
+    """環境変数 AGENT_COORDINATOR_DATA があれば、そのフォルダの events.db（保存先を変えたいとき）。
     なければ、hook は CLAUDE_PLUGIN_DATA（プラグインの入れ方で id が変わる）を使う。Bash の thread.py には渡らないので、
     保存場所の下の events.db のうち、最後に書かれたものを使う。無ければ既定の id の場所。"""
     if os.environ.get("AGENT_COORDINATOR_DATA"):
@@ -152,7 +152,7 @@ def _thread_rows(path, repo):
 
 
 def acceptance(path, repo, thread):
-    """スレッドの受け入れの一覧 [(番号, 指摘, 確かめ済みか)]。番号は、accept の行の順（1 から）。thread の最後の start より前の行は数えない。"""
+    """スレッドの受け入れの一覧 [(番号, 指摘, 確認済みか)]。番号は、accept の行の順（1 から）。thread の最後の start より前の行は数えない。"""
     rows = [r for r in _thread_rows(path, repo) if r["thread"] == thread]
     start = max((i for i, r in enumerate(rows) if r["kind"] == "thread_start"), default=-1)
     rows = rows[start + 1:]
@@ -208,7 +208,7 @@ def _cost(i, r, w, o):
 
 
 def projects_dir():
-    """Claude Code の会話の記録の置き場所。"""
+    """Claude Code の会話の記録の保存先。"""
     root = os.environ.get("CLAUDE_CONFIG_DIR")
     return pathlib.Path(root) / "projects" if root else pathlib.Path.home() / ".claude" / "projects"
 
@@ -272,7 +272,7 @@ def expired_rewrites(session, projects=None, ttl=3600):
 
 
 def _thread_row(name, tools):
-    """実績の 1 行。tool は、スレッドの置き場所（記録に無い古いスレッドは claude）。tokens_known は、トークンを記録しているか。"""
+    """実績の 1 行。tool は、スレッドの実行環境（記録に無い古いスレッドは claude）。tokens_known は、トークンを記録しているか。"""
     return dict(name=name, tool=tools.get(name, "claude"), tokens_known=True, model=None, sessions=0, prs=0, accepts=0, tokens=[0, 0, 0, 0], cost=0.0, first_write=None, first_base=0.0, unknown=0, expired=0, expired_write=0.0)
 
 
@@ -336,7 +336,7 @@ def cost_report(path, repo, reuse_window=3600, projects=None):
                 th["first_write"] = (th["first_write"] or 0.0) + written * COST_WEIGHT["write"]
                 th["first_base"] += _cost(*vals)
     for name, where in tools.items():
-        # トークンの記録が無いスレッド（Codex のクラウドなど）も、置き場所 ・ マージ ・ 受け入れの指摘を数える行を足す
+        # トークンの記録が無いスレッド（Codex のクラウドなど）も、実行環境 ・ マージ ・ 受け入れの指摘を数える行を足す
         if where != "claude" and name not in threads:
             threads[name] = dict(_thread_row(name, tools), tokens_known=False)
     for r in rows:

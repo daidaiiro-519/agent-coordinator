@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """SessionStart と UserPromptSubmit のフック。
 
-呼び済みの決まりの skill と、セッションの役割の決まりの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
+呼び済みのルールの skill と、セッションの役割のルールの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
 役割は、ローカルでは入力の agent_type（agent-coordinator:coordinator・agent-coordinator:thread）と、環境変数 AGENT_COORDINATOR_ROLE=thread で見分ける。
-Claude Projects の会話では、SessionStart で決まりの skill を呼ぶよう伝える。
+Claude Projects の会話では、SessionStart でルールの skill を呼ぶよう伝える。
 ローカルのコーディネーターの SessionStart で source が fork（背景に移した）か resume（開き直した）のときは、本文の有無に関わらず、スレッドの止まった知らせを張り直すよう伝える。
-さらに UserPromptSubmit でも、会話にまだ決まりの skill の呼び出しが無いとき（transcript が無いか読めないときを含む）、同じ内容を伝える。
+さらに UserPromptSubmit でも、会話にまだルールの skill の呼び出しが無いとき（transcript が無いか読めないときを含む）、同じ内容を伝える。
 """
 import json
 import os as _os, sys as _sys
@@ -20,7 +20,7 @@ START_MESSAGE = (
     "プロジェクトの会話（コーディネーター）なら Skill「agent-coordinator:coordinator-rules」と"
     "Skill「agent-coordinator:coordinator-projects」を、"
     "スレッドなら Skill「agent-coordinator:thread-rules」を、"
-    "この会話でまだ呼んでいなければ、返事や作業を始める前に呼んで、その決まりと手順に従ってください。"
+    "この会話でまだ呼んでいなければ、返事や作業を始める前に呼んで、そのルールと手順に従ってください。"
 )
 
 COMPACT_MESSAGE = (
@@ -28,32 +28,32 @@ COMPACT_MESSAGE = (
     "プロジェクトの会話（コーディネーター）なら Skill「agent-coordinator:coordinator-rules」と"
     "Skill「agent-coordinator:coordinator-projects」を、"
     "スレッドなら Skill「agent-coordinator:thread-rules」を、"
-    "決まりの本文が会話に無ければ呼び直して、その決まりと手順に従ってください。"
+    "ルールの本文が会話に無ければ呼び直して、そのルールと手順に従ってください。"
 )
 
 LEAD_ROLE = {
     "coordinator": (
         "このセッションは、agent-coordinator のコーディネーター（agent-coordinator:coordinator）として起動しています。"
-        "ここまでの会話で自分で作業していても、これからは次の決まりと手順に従い、作業の依頼はスレッドに渡してください。"
+        "ここまでの会話で自分で作業していても、これからは次のルールと手順に従い、作業の依頼はスレッドに渡してください。"
     ),
     "coordinator-codex": (
         "このセッションは、agent-coordinator のコーディネーターとして動いています。"
-        "これからは次の決まりと手順に従い、作業の依頼はスレッドに渡してください。"
+        "これからは次のルールと手順に従い、作業の依頼はスレッドに渡してください。"
     ),
     "thread": (
         "このセッションは、agent-coordinator のスレッドとして起動しています。"
-        "ここまでの会話のやり方より先に、次の決まりに従ってください。"
+        "ここまでの会話のやり方より先に、次のルールに従ってください。"
     ),
 }
 
 MOVED_MESSAGE = (
     "この会話は背景に移ったか開き直したので、名前とプロセスが変わり、前に張った見張りは届きません。"
-    "スレッドの道具 list でスレッドを見て、working のスレッドに、メッセージ「返信先の更新：このメッセージの from を返信先にしてください」を送って、見張り（thread.py wait を Monitor で張る）を張り直してください。ほかのスレッドは、PR か報告を確かめてください。"
+    "スレッドのツール list でスレッドを見て、working のスレッドに、メッセージ「返信先の更新：このメッセージの from を返信先にしてください」を送って、見張り（thread.py wait を Monitor で張る）を張り直してください。ほかのスレッドは、PR か報告を確かめてください。"
 )
 
 LEAD = (
-    "次の決まりの skill を、この会話で前に呼んでいます。"
-    "会話の要約か決まりの更新で、今の本文が会話にありません。"
+    "次のルールの skill を、この会話で前に呼んでいます。"
+    "会話の要約かルールの更新で、今の本文が会話にありません。"
     "今の本文を入れるので、前の本文の代わりにこれに従ってください。"
 )
 
@@ -95,7 +95,7 @@ def read_lines(transcript_path):
 
 
 def invoked_skill(entry):
-    """assistant の Skill 呼び出しから、決まりの skill の名前を集める。"""
+    """assistant の Skill 呼び出しから、ルールの skill の名前を集める。"""
     names = set()
     if not isinstance(entry, dict):
         return names
@@ -203,7 +203,7 @@ def refresh_text(entries, plugin_root, state=None, role=None, compact=False):
             text += head + body
             inserted[name] = {"marker": marker, "boundary": boundary}
         else:
-            text += f"\n\nSkill「{PLUGIN_NAME}:{name}」を呼んで、その決まりに従ってください。"
+            text += f"\n\nSkill「{PLUGIN_NAME}:{name}」を呼んで、そのルールに従ってください。"
     return text, inserted
 
 

@@ -17,9 +17,9 @@ compatibility: "出力を確かめて描く scripts は jsonschema（4.24 以上
 | 1 JSON を書き始める | 形は `schemas/output/approval-screen.schema.json`、実例は `example/pr53.json`。値は、確かめた物だけを書く。確かめていない物は、`unchecked` に書く。文の中の `` `名前` `` は、等幅で出る。HTML は書かない（escape される） |
 | 2 見出しと、利用者に見える変化を書く | 上に推奨を置く。理由に、承認の表のどの条件に当たるか（または当たらないか）を書く。利用者に見える変化は、利用者が気づく違いを、要求の言葉で書く。前後を図で見せるとよい |
 | 3 振る舞いの変化と、構造の変化を書く | 場面ごとの確かさは、書いた根拠の強さで選ぶ。変わらない物も書くと、触れていない範囲が分かる |
-| 4 危うさと、確かめた物・確かめていない物を書く | 危うさが無ければ、`items` も `ok_checked` も空でよい。確かめていない物が無ければ、`unchecked` を空にする |
+| 4 リスクと、確かめた物・確かめていない物を書く | リスクが無ければ、`items` も `ok_checked` も空でよい。確かめていない物が無ければ、`unchecked` を空にする |
 | 5 証拠を書く | PR・自動レビュー・試験の結果を、開ける URL つきで書く |
-| 6 確かめて描く | `uv run ${CLAUDE_SKILL_DIR}/scripts/cli.py render approval-screen 入力.json --out 出力.html` を実行する（MCP の `render` でもよい）。形に合わなければ、描かずに違反が返る。節の順は固定で、見出し、利用者に見える変化、振る舞いの変化、構造の変化、危うさ、確かめた物と確かめていない物、証拠の順に出る |
+| 6 確かめて描く | `uv run ${CLAUDE_SKILL_DIR}/scripts/cli.py render approval-screen 入力.json --out 出力.html` を実行する（MCP の `render` でもよい）。形に合わなければ、描かずに違反が返る。節の順は固定で、見出し、利用者に見える変化、振る舞いの変化、構造の変化、リスク、確かめた物と確かめていない物、証拠の順に出る |
 | 7 開く | 出力の HTML を、Artifact で開く |
 
 ## 分岐
@@ -40,7 +40,7 @@ compatibility: "出力を確かめて描く scripts は jsonschema（4.24 以上
 - 図の色は、`var(--ok)` などのトークンで書き、ダークテーマに合わせる。
 - 色・文字・部品は、`assets/tokens.json` の固定の物を使う。
 - 出力の HTML は、節が固定の順に並んでいる。
-- `python3 -m unittest tests.test_approval_screen` が通る（断る物、節の順、図の枠、PR #53 の見本との節立ての一致を見る）。
+- `python3 -m unittest tests.test_approval_screen` が通る（断る物、節の順、図の枠、PR #53 のサンプルとの構成の一致を見る）。
 
 ## 必要時に読むファイル
 

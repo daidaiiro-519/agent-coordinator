@@ -107,16 +107,16 @@ def rows(root):
         state, text = read(turns)
         cwd, created = t.get("cwd"), t.get("createdAt") or 0
         out.append({"name": t["name"], "id": t["id"], "sessionId": t["id"], "state": state, "tool": NAME,
-                    "startedAt": created * 1000 if created < 10 ** 11 else created,  # Codex は秒。ほかの置き場所の行（ミリ秒）と並べられるようにそろえる
+                    "startedAt": created * 1000 if created < 10 ** 11 else created,  # Codex は秒。ほかの実行環境の行（ミリ秒）と並べられるようにそろえる
                     "tree": cwd if cwd and pathlib.Path(cwd) != pathlib.Path(root) else None, "lastMessage": text, "turns": len(turns),
                     "path": t.get("path"), "model": t.get("model")})
     return out
 
 
 def first_line(name):
-    """依頼文の先頭。決まりの Skill のファイルの場所も渡す（プラグインが Codex に入っていなくても読める）。"""
+    """依頼文の先頭。ルールの Skill のファイルの場所も渡す（プラグインが Codex に入っていなくても読める）。"""
     rules = PLUGIN / "skills" / "thread-rules" / "SKILL.md"
-    return (f"作業を始める前に、プラグイン agent-coordinator の Skill「thread-rules」を読んで、その決まりに従う。Skill が見つからないときは、{rules} を読む。"
+    return (f"作業を始める前に、プラグイン agent-coordinator の Skill「thread-rules」を読んで、そのルールに従う。Skill が見つからないときは、{rules} を読む。"
             f"この作業フォルダ（worktree）は、ブランチの無い状態（detached HEAD）で始まるので、最初に `git switch -c thread-{name}` で、ブランチ thread-{name} を作る。")
 
 

@@ -22,7 +22,7 @@
               },
               "model": {
                 "type": "string",
-                "description": "モデルの名前。渡さなければ、置き場所の既定のモデル"
+                "description": "モデルの名前。渡さなければ、実行環境の既定のモデル"
               },
               "agent": {
                 "type": "string",
@@ -35,7 +35,7 @@
                   "codex",
                   "codex-cloud"
                 ],
-                "description": "スレッドの置き場所。渡さなければ、今のコーディングエージェント"
+                "description": "スレッドの実行環境。渡さなければ、今のコーディングエージェント"
               },
               "repo": {
                 "type": "string",
@@ -179,7 +179,7 @@
         },
         {
           "name": "accept",
-          "description": "利用者の指摘を受け入れの一覧に足す（note）か、その番号の指摘を確かめ済みにして（done）、一覧の全部を返す",
+          "description": "利用者の指摘を受け入れの一覧に足す（note）か、その番号の指摘を確認済みにして（done）、一覧の全部を返す",
           "inputSchema": {
             "properties": {
               "name": {
@@ -193,7 +193,7 @@
               "done": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "確かめ済みにする指摘の番号"
+                "description": "確認済みにする指摘の番号"
               },
               "repo": {
                 "type": "string",
@@ -227,7 +227,7 @@
         },
         {
           "name": "cost",
-          "description": "スレッドごとの実績（置き場所 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）を返す",
+          "description": "スレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）を返す",
           "inputSchema": {
             "properties": {
               "repo": {

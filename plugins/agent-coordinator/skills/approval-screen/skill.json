@@ -19,8 +19,8 @@
       "action": "場面ごとの確かさは、書いた根拠の強さで選ぶ。変わらない物も書くと、触れていない範囲が分かる"
     },
     {
-      "name": "危うさと、確かめた物・確かめていない物を書く",
-      "action": "危うさが無ければ、`items` も `ok_checked` も空でよい。確かめていない物が無ければ、`unchecked` を空にする"
+      "name": "リスクと、確かめた物・確かめていない物を書く",
+      "action": "リスクが無ければ、`items` も `ok_checked` も空でよい。確かめていない物が無ければ、`unchecked` を空にする"
     },
     {
       "name": "証拠を書く",
@@ -28,7 +28,7 @@
     },
     {
       "name": "確かめて描く",
-      "action": "`uv run ${CLAUDE_SKILL_DIR}/scripts/cli.py render approval-screen 入力.json --out 出力.html` を実行する（MCP の `render` でもよい）。形に合わなければ、描かずに違反が返る。節の順は固定で、見出し、利用者に見える変化、振る舞いの変化、構造の変化、危うさ、確かめた物と確かめていない物、証拠の順に出る"
+      "action": "`uv run ${CLAUDE_SKILL_DIR}/scripts/cli.py render approval-screen 入力.json --out 出力.html` を実行する（MCP の `render` でもよい）。形に合わなければ、描かずに違反が返る。節の順は固定で、見出し、利用者に見える変化、振る舞いの変化、構造の変化、リスク、確かめた物と確かめていない物、証拠の順に出る"
     },
     {
       "name": "開く",
@@ -78,7 +78,7 @@
     "図の色は、`var(--ok)` などのトークンで書き、ダークテーマに合わせる。",
     "色・文字・部品は、`assets/tokens.json` の固定の物を使う。",
     "出力の HTML は、節が固定の順に並んでいる。",
-    "`python3 -m unittest tests.test_approval_screen` が通る（断る物、節の順、図の枠、PR #53 の見本との節立ての一致を見る）。"
+    "`python3 -m unittest tests.test_approval_screen` が通る（断る物、節の順、図の枠、PR #53 のサンプルとの構成の一致を見る）。"
   ],
   "details": [
     {

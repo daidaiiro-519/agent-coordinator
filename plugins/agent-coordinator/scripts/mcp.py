@@ -3,14 +3,14 @@
 # requires-python = ">=3.11"
 # dependencies = ["mcp>=2.4,<3"]
 # ///
-"""スレッドの操作（thread.py のコマンド）を、MCP の道具として出すサーバー（stdio）。
+"""スレッドの操作（thread.py のコマンド）を、MCP のツールとして出すサーバー（stdio）。
 
-道具とコマンドは、同じ名前で 1 対 1。道具は、thread.py を、会話の作業フォルダ（folder）で実行して、その出力を返す（失敗は isError）。
+ツールとコマンドは、同じ名前で 1 対 1。ツールは、thread.py を、会話の作業フォルダ（folder）で実行して、その出力を返す（失敗は isError）。
 Codex は、シェルのコマンドをサンドボックスの中で実行するので、スレッドを扱う thread.py が動かない。MCP のサーバーは、サンドボックスの外で動く。
-Claude Code の見張り（止まったら知らせが来る）は、thread.py wait を Monitor で動かす。道具の wait は、時間の上限があるコーディングエージェント（Codex）のための物。
-Codex は、道具の呼び出しに会話の id（_meta の threadId）を付ける。それを CODEX_THREAD_ID として thread.py に渡し（置き場所が決まる）、その会話をコーディネーターとして記録する（Bash の hook が、thread.py のコマンドを見て行うことと同じ）。
-やり取り（JSON-RPC、プロトコルの版、stdio の文字コード）は、公式の MCP Python SDK（mcp パッケージ）の低レベルの Server に任せ、手で書いた道具の説明と inputSchema をそのまま出す。
-起動は uv run（上の依存を uv が入れる）。SDK は build_server と serve の中でだけ読むので、道具の部分の試験は SDK 無しでも動く。
+Claude Code の見張り（止まったら知らせが来る）は、thread.py wait を Monitor で動かす。ツールの wait は、時間の上限があるコーディングエージェント（Codex）のための物。
+Codex は、ツールの呼び出しに会話の id（_meta の threadId）を付ける。それを CODEX_THREAD_ID として thread.py に渡し（実行環境が決まる）、その会話をコーディネーターとして記録する（Bash の hook が、thread.py のコマンドを見て行うことと同じ）。
+やり取り（JSON-RPC、プロトコルの版、stdio の文字コード）は、公式の MCP Python SDK（mcp パッケージ）の低レベルの Server に任せ、手で書いたツールの説明と inputSchema をそのまま出す。
+起動は uv run（上の依存を uv が入れる）。SDK は build_server と serve の中でだけ読むので、ツールの部分の試験は SDK 無しでも動く。
 """
 import json, os, pathlib, subprocess, sys, tempfile
 
@@ -18,12 +18,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "hooks")
 import role
 
 THREAD = pathlib.Path(__file__).resolve().parent / "thread.py"
-WAIT_SECONDS = 240  # wait の道具が、1 回の呼び出しで待つ長さの既定。Codex は、道具の呼び出しを 300 秒で打ち切る（0.179.0 の実測）ので、それより短くする
+WAIT_SECONDS = 240  # wait のツールが、1 回の呼び出しで待つ長さの既定。Codex は、ツールの呼び出しを 300 秒で打ち切る（0.179.0 の実測）ので、それより短くする
 
 NAME = {"type": "string", "description": "スレッドの名前（小文字の英数字とハイフン）"}
 TEXT = {"type": "string"}
 REPO = {"type": "string", "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"}
-EVERY = ("list", "events", "cost", "keypoints")  # 読むだけの道具。repo を渡さず、リポジトリがいくつもあれば、全部について返す
+EVERY = ("list", "events", "cost", "keypoints")  # 読むだけのツール。repo を渡さず、リポジトリがいくつもあれば、全部について返す
 CLOUD = "。Claude Projects のクラウドでは使えない（プロジェクトのスレッドのツールで行う）"
 
 
@@ -34,9 +34,9 @@ def spec(description, properties=None, required=()):
 TOOLS = {
     "start": spec("スレッドを立てる" + CLOUD, {
         "name": NAME, "request": {**TEXT, "description": "依頼文"},
-        "model": {**TEXT, "description": "モデルの名前。渡さなければ、置き場所の既定のモデル"},
+        "model": {**TEXT, "description": "モデルの名前。渡さなければ、実行環境の既定のモデル"},
         "agent": {**TEXT, "description": "Claude Code のスレッドの Agent の名前（既定は agent-coordinator:thread）。Codex のスレッドには渡さない"},
-        "place": {"type": "string", "enum": ["claude", "codex", "codex-cloud"], "description": "スレッドの置き場所。渡さなければ、今のコーディングエージェント"}},
+        "place": {"type": "string", "enum": ["claude", "codex", "codex-cloud"], "description": "スレッドの実行環境。渡さなければ、今のコーディングエージェント"}},
         ["name", "request"]),
     "resume": spec("止まっているスレッドに、続きを頼む" + CLOUD, {"name": NAME, "request": {**TEXT, "description": "続きの依頼"}}, ["name", "request"]),
     "follow": spec("続きの頼み方を 1 行で返す（先頭の語：start ・ wait ・ send ・ resume ・ new）", {"name": NAME}, ["name"]),
@@ -46,17 +46,17 @@ TOOLS = {
     "merge": spec("承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする。Claude Projects のクラウドでは、いつも利用者の承認が要る", {
         "name": NAME, "approved": {"type": "boolean", "description": "利用者がマージを承認したあとに true"}}, ["name"]),
     "end": spec("スレッドを片づける" + CLOUD, {"name": NAME}, ["name"]),
-    "accept": spec("利用者の指摘を受け入れの一覧に足す（note）か、その番号の指摘を確かめ済みにして（done）、一覧の全部を返す", {
-        "name": NAME, "note": {**TEXT, "description": "足す指摘"}, "done": {"type": "integer", "minimum": 0, "description": "確かめ済みにする指摘の番号"}}, ["name"]),
+    "accept": spec("利用者の指摘を受け入れの一覧に足す（note）か、その番号の指摘を確認済みにして（done）、一覧の全部を返す", {
+        "name": NAME, "note": {**TEXT, "description": "足す指摘"}, "done": {"type": "integer", "minimum": 0, "description": "確認済みにする指摘の番号"}}, ["name"]),
     "events": spec("このリポジトリの記録の新しい順の件数を、古い順に返す", {"count": {"type": "integer", "minimum": 1, "description": "件数。既定は 30"}}),
-    "cost": spec("スレッドごとの実績（置き場所 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）を返す"),
+    "cost": spec("スレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）を返す"),
     "sweep": spec("PR が MERGED か CLOSED のスレッドを片づける"),
     "keypoints": spec("プロジェクトの要点を返す。text を渡すと、要点をその全文に置き換える。Claude Projects のクラウドでは使えない（要点は、プロジェクトの指示にある）", {"text": {**TEXT, "description": "新しい要点の全文"}}),
 }
 
 
 def command(name, a, on_codex=False):
-    """道具の引数から、thread.py の引数と、足す環境変数を作る。作れないときは、理由の文を返す。on_codex は、Codex の会話からの呼び出しか。"""
+    """ツールの引数から、thread.py の引数と、足す環境変数を作る。作れないときは、理由の文を返す。on_codex は、Codex の会話からの呼び出しか。"""
     env = {}
     if name == "start":
         if a.get("place"):
@@ -90,7 +90,7 @@ def session_env(meta):
 def folder(meta, env=None):
     """会話の作業フォルダ。プラグインのサーバーは、作業フォルダで起きるとは限らないので、コーディングエージェントが伝える場所を使う。
 
-    Codex は、道具の呼び出しの _meta（x-codex-turn-metadata の workspaces）で、Claude Code は、環境変数 CLAUDE_PROJECT_DIR で伝える。どちらも無ければ、サーバーの作業フォルダ。"""
+    Codex は、ツールの呼び出しの _meta（x-codex-turn-metadata の workspaces）で、Claude Code は、環境変数 CLAUDE_PROJECT_DIR で伝える。どちらも無ければ、サーバーの作業フォルダ。"""
     env = os.environ if env is None else env
     turn = meta.get("x-codex-turn-metadata") if isinstance(meta, dict) else None
     if isinstance(turn, dict):
@@ -104,7 +104,7 @@ def is_repository(path):
 
 
 def choose(name, arguments, base):
-    """道具を動かすリポジトリのフォルダ。決められないときは、理由の文を返す。
+    """ツールを動かすリポジトリのフォルダ。決められないときは、理由の文を返す。
 
     Claude Projects のクラウドでは、会話の作業フォルダはリポジトリではなく、その下にリポジトリが並ぶ。"""
     base = pathlib.Path(base)
@@ -185,7 +185,7 @@ def sdk_available():
 
 
 def build_server():
-    """道具の一覧から、SDK の低レベルの Server を組み立てる。"""
+    """ツールの一覧から、SDK の低レベルの Server を組み立てる。"""
     load_sdk()  # mcp の import より先に呼ぶ（このファイルでなく、SDK を読むため）
     from anyio import to_thread
     from mcp import MCPError
@@ -199,9 +199,9 @@ def build_server():
 
     async def call_tool(ctx, params):
         if params.name not in TOOLS:
-            raise MCPError(code=INVALID_PARAMS, message=f"道具 {params.name!r} は無い")
+            raise MCPError(code=INVALID_PARAMS, message=f"ツール {params.name!r} は無い")
         meta = dict(params.meta) if params.meta else None
-        # 待つ道具（wait）が、ほかの道具を止めないように、呼び出しごとに別のスレッドで動かす
+        # 待つツール（wait）が、ほかのツールを止めないように、呼び出しごとに別のスレッドで動かす
         result = await to_thread.run_sync(call, params.name, params.arguments or {}, meta)
         return CallToolResult.model_validate(result)
 
