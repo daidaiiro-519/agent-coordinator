@@ -179,8 +179,8 @@ def recent(path, limit=30, repo=None):
 
 
 def from_other_thread(text):
-    """プロジェクトの会話（コーディネーター）に届く、ほかのスレッドの動きの知らせか。書かれているスレッドの id は、受け取った会話の物ではない。"""
-    return str(text).lstrip().startswith('<wake reason="thread-activity"')
+    """プロジェクトの会話（コーディネーター）だけに届く知らせか。書かれているスレッドの id は、受け取った会話の物ではない。"""
+    return str(text).lstrip().startswith(tuple(f'<wake reason="{r}"' for r in ("thread-activity", "thread-message", "project-activity")))
 
 
 def totals(path):
@@ -190,9 +190,9 @@ def totals(path):
     クラウドでは 1 つのファイルが 1 つのスレッド。name は、プロジェクトのスレッドの id（cmsg_…）で、分からなければ（プロジェクトの会話など）セッションの id。"""
     unread = []
     rows = read(path, unread=unread)
-    names = {}
+    names, coordinators = {}, {r["source"] for r in rows if from_other_thread(r["summary"])}
     for r in rows:
-        if r["source"] and str(r["thread"]).startswith("cmsg_") and not from_other_thread(r["summary"]):  # 0.45.0 は、知らせのスレッドの id も保存した
+        if r["source"] and str(r["thread"]).startswith("cmsg_") and r["source"] not in coordinators:
             names.setdefault(r["source"], r["thread"])
         elif not r["source"] and r["session"] and r["thread"]:
             names.setdefault(r["session"], r["thread"])

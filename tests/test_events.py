@@ -344,7 +344,9 @@ class Library(unittest.TestCase):
         with mock.patch.dict(os.environ, c, clear=True):
             self.assertEqual([r["thread"] for r in events.recent(events.db_path(), 1)], [None])
             events.record_here(kind="prompt", thread="cmsg_A", summary=told)  # 0.45.0 が保存した行
-            self.assertEqual([(t["name"], t["count"]) for t in events.totals(events.db_path())["threads"]], [("cmsg_A", 1), ("cse_c", 2)])
+            events.record_here(kind="prompt", thread="cmsg_A", summary=told.replace("thread-activity", "thread-message"))  # 0.45.1 が保存した行
+            events.record_here(kind="prompt", thread="cmsg_A", summary=told.replace("thread-activity", "mention"))
+            self.assertEqual([(t["name"], t["count"]) for t in events.totals(events.db_path())["threads"]], [("cmsg_A", 1), ("cse_c", 4)])
 
     def test_two_threads_writing_at_once_lose_no_rows(self):
         code = "import sys; sys.path.insert(0, %r); import events\nfor k in range(50): events.record_here(kind='tool', summary=str(k))" % str(PLUGIN / "scripts")
