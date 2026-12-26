@@ -178,6 +178,11 @@ def recent(path, limit=30, repo=None):
     return read(path, "WHERE repo = ?" if repo else "", [repo] if repo else [], limit)
 
 
+def from_other_thread(text):
+    """プロジェクトの会話（コーディネーター）に届く、ほかのスレッドの動きの知らせか。書かれているスレッドの id は、受け取った会話の物ではない。"""
+    return str(text).lstrip().startswith('<wake reason="thread-activity"')
+
+
 def totals(path):
     """スレッドごとの、記録の件数と時間。リポジトリは分けない。
 
@@ -187,7 +192,7 @@ def totals(path):
     rows = read(path, unread=unread)
     names = {}
     for r in rows:
-        if r["source"] and str(r["thread"]).startswith("cmsg_"):
+        if r["source"] and str(r["thread"]).startswith("cmsg_") and not from_other_thread(r["summary"]):  # 0.45.0 は、知らせのスレッドの id も保存した
             names.setdefault(r["source"], r["thread"])
         elif not r["source"] and r["session"] and r["thread"]:
             names.setdefault(r["session"], r["thread"])
