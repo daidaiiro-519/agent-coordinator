@@ -43,16 +43,16 @@ class Events(unittest.TestCase):
     def test_db_path_env_then_newest_then_default(self):
         import os
         home = pathlib.Path(self.tmp.name) / "home"
-        old = {k: os.environ.pop(k, None) for k in ("CLAUDE_PLUGIN_DATA", "HOME")}
-        os.environ["HOME"] = str(home)
+        old = {k: os.environ.pop(k, None) for k in ("CLAUDE_PLUGIN_DATA", "HOME", "USERPROFILE")}
+        os.environ["HOME"] = os.environ["USERPROFILE"] = str(home)  # Windows は USERPROFILE を使う
         try:
-            self.assertTrue(str(events.db_path()).endswith("data/agent-coordinator-agent-coordinator/events.db"))
+            self.assertTrue(events.db_path().as_posix().endswith("data/agent-coordinator-agent-coordinator/events.db"))
             for n, age in (("agent-coordinator-inline", 0), ("agent-coordinator-synced", 100)):
                 d = home / ".claude/plugins/data" / n; d.mkdir(parents=True); f = d / "events.db"; f.write_text("")
                 os.utime(f, (1000 + age, 1000 + age))
-            self.assertTrue(str(events.db_path()).endswith("agent-coordinator-synced/events.db"))
+            self.assertTrue(events.db_path().as_posix().endswith("agent-coordinator-synced/events.db"))
             os.environ["CLAUDE_PLUGIN_DATA"] = "/x/y"
-            self.assertEqual(str(events.db_path()), "/x/y/events.db")
+            self.assertEqual(events.db_path().as_posix(), "/x/y/events.db")
         finally:
             for k, v in old.items():
                 os.environ.pop(k, None)
