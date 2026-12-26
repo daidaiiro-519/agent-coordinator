@@ -1,12 +1,12 @@
 {# 画面の固定の文言（値の名前でも説明でもない物）。値の名前は、スキーマの title から描く #}
 {% macro page_title(number) %}承認画面 PR {{ number }}{% endmacro %}
-{% macro page_description(value) %}PR #{{ value.pr.number }} {{ value.pr.title }}：{{ value.recommendation.verdict }}。承認を決めるための画面。推奨、利用者に見える変化、振る舞い、構造、危うさ、確かめ、証拠を上から順に並べる。{% endmacro %}
+{% macro page_description(value) %}PR #{{ value.pr.number }} {{ value.pr.title }}：{{ value.recommendation.verdict }}。承認を決めるための画面。推奨、利用者に見える変化、振る舞い、構造、リスク、確認、証拠を上から順に並べる。{% endmacro %}
 {% macro open_pr() %}PR を開く{% endmacro %}
 {% macro files_unit() %}ファイル{% endmacro %}
 {% macro recommend_label() %}推奨：{% endmacro %}
 {% macro certainty_legend() %}確かさの段階：{% endmacro %}
 {% macro certainty_steps() %}5 = 動く実物で再現、4 = 実際のコードを実行、3 = 失敗が届かないと示した、2 = 行を指した、1 = 言っただけ{% endmacro %}
-{% macro no_risks() %}見つかっている危うさは、ない。{% endmacro %}
+{% macro no_risks() %}見つかっているリスクは、ない。{% endmacro %}
 {% macro ok_checked_label() %}確かめて、問題なかった物：{% endmacro %}
 {% macro nothing() %}なし{% endmacro %}
 {% macro footer() %}この画面の決め方：上から、「承認するか決めるのに要る物」を並べる。決めるのは、あなた。返事は、コーディネーターへの返信で返す。{% endmacro %}

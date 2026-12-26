@@ -26,7 +26,7 @@ _DATA = tempfile.TemporaryDirectory()
 
 
 def setUpModule():
-    """全部の試験で、記録の置き場所を、空の一時のものにする。本物の events.db を読むと、記録の節が付いて、結果が変わる。"""
+    """全部の試験で、記録の保存先を、空の一時のものにする。本物の events.db を読むと、記録の節が付いて、結果が変わる。"""
     os.environ["AGENT_COORDINATOR_DATA"] = _DATA.name
 
 
@@ -127,7 +127,7 @@ class InjectRules(unittest.TestCase):
         self.assertEqual(run({}, event("resume", transcript_path=path)), (0, ""))
 
     def test_old_version_is_inserted(self):
-        path = transcript(self, [invoke(), BOUNDARY, text_line("# スレッドの決まり（版 0.4.0）")])
+        path = transcript(self, [invoke(), BOUNDARY, text_line("# スレッドのルール（版 0.4.0）")])
         code, out = run({}, event("resume", transcript_path=path))
         self.assertIn(THREAD_BODY, json.loads(out)["hookSpecificOutput"]["additionalContext"])
 
@@ -200,7 +200,7 @@ class InjectRules(unittest.TestCase):
         path = transcript(self, [invoke(), BOUNDARY])
         old = pathlib.Path(env["TMPDIR"]) / "agent-coordinator" / "s1.json"
         old.parent.mkdir()
-        old.write_text(json.dumps({"thread-rules": {"marker": "# スレッドの決まり（版 0.4.0）", "boundary": 1}}))
+        old.write_text(json.dumps({"thread-rules": {"marker": "# スレッドのルール（版 0.4.0）", "boundary": 1}}))
         code, out = run(env, event("resume", transcript_path=path, session_id="s1"))
         self.assertIn(THREAD_BODY, json.loads(out)["hookSpecificOutput"]["additionalContext"])
 
@@ -325,7 +325,7 @@ class InjectRules(unittest.TestCase):
         raw = event("startup", agent_type="agent-coordinator:coordinator", transcript_path=path)
         context = json.loads(run({}, raw)[1])["hookSpecificOutput"]["additionalContext"]
         self.assertLessEqual(len(context), hook.MAX_CHARS)
-        self.assertNotIn("を呼んで、その決まりに従ってください", context)
+        self.assertNotIn("を呼んで、そのルールに従ってください", context)
 
     def test_coordinator_moved_with_current_bodies_gets_moved_message_only(self):
         markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]

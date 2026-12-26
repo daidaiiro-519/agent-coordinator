@@ -1,7 +1,7 @@
 """Windows でも日本語が化けないことの検査。
 
 Windows では、パイプにつないだ Python の標準入出力の既定が cp932 になる。Claude Code と Codex は UTF-8 で読み書きするので、
-MCP の道具の説明や hook の理由が化け、日本語の引数を受け取ると読めずに落ちる。PYTHONIOENCODING=cp932 で、その状態を Linux で真似て確かめる。
+MCP のツールの説明や hook の理由が化け、日本語の引数を受け取ると読めずに落ちる。PYTHONIOENCODING=cp932 で、その状態を Linux で真似て確かめる。
 """
 import importlib.util
 import json

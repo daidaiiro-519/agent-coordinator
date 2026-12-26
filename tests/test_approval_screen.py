@@ -10,7 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SKILL = ROOT / "plugins/agent-coordinator/skills/approval-screen"
 SAMPLE = ROOT / "tests/fixtures/approval-sample-v2.html"
 
-SECTIONS = ["利用者に見える変化", "振る舞いの変化", "構造の変化", "危うさ", "確かめた物と、確かめていない物", "証拠"]
+SECTIONS = ["利用者に見える変化", "振る舞いの変化", "構造の変化", "リスク", "確かめた物と、確かめていない物", "証拠"]
 
 
 def cli(*args):

@@ -23,7 +23,7 @@ PLUGIN_NAME = "agent-coordinator"
 COORDINATOR_MESSAGE = (
     "コーディネーターは、コミット・push・ブランチの作成をしません"
     "（リポジトリへの書き込みは作業なので、スレッドに渡します）。"
-    "マージは、スレッドの道具 merge（thread.py merge）で行ってください。"
+    "マージは、スレッドのツール merge（thread.py merge）で行ってください。"
 )
 THREAD_MESSAGE = (
     "スレッドは、main へのマージと push、強制の push をしません。"

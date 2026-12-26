@@ -3,11 +3,11 @@ name: "coordinator-projects"
 description: "コーディネーターの Claude Projects での手順。hook かプロジェクト指示に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。"
 ---
 
-# コーディネーターの Claude Projects の手順（版 0.41.0）
+# コーディネーターの Claude Projects の手順（版 0.42.0）
 
 ## 目的
 
-Claude Projects で、coordinator-rules の役割と判断を行うための手順。coordinator-rules の、要点を読んで・書いて・直す判断（判断表の「要点」の行）を、次の置き場所で行う。
+Claude Projects で、coordinator-rules の役割と判断を行うための手順。coordinator-rules の、要点を読んで・書いて・直す判断（判断表の「要点」の行）を、次の保存先で行う。
 
 ## 手順
 
@@ -28,7 +28,7 @@ Claude Projects で、coordinator-rules の役割と判断を行うための手�
 
 ## ガードレール
 
-- 要点の置き場所は、プロジェクトの指示の「## プロジェクトの要点」の節。memory には置かない（コーディネーターの memory の読み出しは MEMORY.md しか返さないため）。
+- 要点の保存先は、プロジェクトの指示の「## プロジェクトの要点」の節。memory には置かない（コーディネーターの memory の読み出しは MEMORY.md しか返さないため）。
 - 要点の読み方は、振り分けるたびに get_project_settings でプロジェクトの指示を読む（プロジェクトの指示は compact の後に会話から消えるため）。
 - 要点の書き方は、update_project_settings で、節の中だけを書き換える。
 - まとめてもらう依頼文は、プロジェクトのゴール（設定の「何に取り組みますか？」）に書く。

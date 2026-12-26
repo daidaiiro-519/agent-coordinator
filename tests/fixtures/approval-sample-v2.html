@@ -1,9 +1,9 @@
-<title>承認画面の見本 PR 53</title>
-<meta name="claude:search" content="agent-coordinator の PR #53（compact の直後に規則が付け直されない不具合の直し）を題材にした、人が PR を承認するための画面の見本。推奨、利用者に見える変化の前後、振る舞いの変化と確かさの段階、構造の変化、危うさ、確かめた物と確かめていない物、証拠のリンクを、上から順に並べる。レビューの受信箱や承認の画面に近い。">
+<title>承認画面のサンプル PR 53</title>
+<meta name="claude:search" content="agent-coordinator の PR #53（compact の直後に規則が付け直されない不具合の直し）を題材にした、人が PR を承認するための画面のサンプル。推奨、利用者に見える変化の前後、振る舞いの変化と確かさの段階、構造の変化、リスク、確かめた物と確かめていない物、証拠のリンクを、上から順に並べる。レビューの受信箱や承認の画面に近い。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: 見出し（PR と推奨）→ 利用者に見える変化（前後の図）→ 振る舞い → 構造 → 危うさ → 確かめ → 証拠。上ほど、決めるのに要る物 */
+/* Layout: 見出し（PR と推奨）→ 利用者に見える変化（前後の図）→ 振る舞い → 構造 → リスク → 確認 → 証拠。上ほど、決めるのに要る物 */
 :root{
   --bg:#f5f6f4; --surface:#ffffff; --ink:#1d2421; --muted:#5b6660; --line:#d9ddd8;
   --accent:#1f5f55; --accent-soft:#e3efec;
@@ -60,9 +60,9 @@ footer{color:var(--muted);font-size:.8rem}
 <main>
 
 <header class="card">
-  <span class="sample">見本</span>
+  <span class="sample">サンプル</span>
   <h1>PR #53 compact の直後に、規則が付け直されない不具合を直す（0.31.0）</h1>
-  <p class="muted small">この PR は、人の承認が要らない PR でした。承認画面の中身を決めるための、実物の見本として使っています。本来は、受信箱には出ません。</p>
+  <p class="muted small">この PR は、人の承認が要らない PR でした。承認画面の中身を決めるための、実物のサンプルとして使っています。本来は、受信箱には出ません。</p>
   <div class="meta">
     <span>状態：マージ済み（12-13 12:27）</span>
     <span>7 ファイル　<span class="mono">+104 −18</span></span>
@@ -70,7 +70,7 @@ footer{color:var(--muted);font-size:.8rem}
     <a href="https://github.com/daidaiiro-519/agent-coordinator/pull/53">PR を開く</a>
   </div>
   <div class="reco">
-    <b>推奨：マージしてよい（見本なので、すでにマージ済み）</b>
+    <b>推奨：マージしてよい（サンプルなので、すでにマージ済み）</b>
     <ul>
       <li>承認の表には当たらない：要求の層に触れない、取り消せない操作なし、利用者にしかできない操作なし。</li>
       <li>実機で、2 つの経路、compact 3 回まで確かめた。確かめていない物は、下に 3 つある。</li>
@@ -164,8 +164,8 @@ footer{color:var(--muted);font-size:.8rem}
   </div>
 </section>
 
-<section aria-label="危うさ">
-  <h2>危うさ</h2>
+<section aria-label="リスク">
+  <h2>リスク</h2>
   <figure class="fig">
     <svg viewBox="0 0 700 150" role="img" aria-label="モデルが Skill を呼んだときは、Claude Code の付け直しと hook の差し込みの両方が走り、規則が 2 回入る。普通の経路は hook だけで 1 回">
       <defs><marker id="d" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--muted)"/></marker></defs>
@@ -178,7 +178,7 @@ footer{color:var(--muted);font-size:.8rem}
     </svg>
   </figure>
   <div class="tw"><table>
-    <thead><tr><th>何が起きうるか</th><th>確率</th><th>起きたときの費用</th><th>確かめ</th></tr></thead>
+    <thead><tr><th>何が起きうるか</th><th>確率</th><th>起きたときの費用</th><th>確認</th></tr></thead>
     <tbody>
       <tr><td>hook を付けたまま、モデルが同じプロセスで Skill を自分で呼ぶと、規則が 2 回入る</td><td><span class="pill p-mu">低い</span> コーディネーターの普通の経路では起きない</td><td>約 3,100 トークン（compact の後に 1 回）</td><td><span class="pill p-ok">実機で再現</span></td></tr>
       <tr><td>会話の状態（<span class="mono">/tmp</span> の下）が消えると、回数が 0 に戻る</td><td><span class="pill p-mu">低い</span></td><td>規則の付け直しが、1 回余計に走るだけの見込み</td><td><span class="pill p-warn">未確認</span></td></tr>
@@ -187,7 +187,7 @@ footer{color:var(--muted);font-size:.8rem}
   <p class="muted small" style="margin-top:10px"><b>確かめて、問題なかった物：</b>境目の位置のずれ（62 と 63。この PR で直した）／3 回続けた compact／規則の長さ（compact の後の上限 10,000 文字に収まる。#51）</p>
 </section>
 
-<section aria-label="確かめ">
+<section aria-label="確認">
   <h2>確かめた物と、確かめていない物</h2>
   <div class="two">
     <div class="box"><h3><span class="pill p-ok">確かめた</span></h3><ul>
@@ -198,7 +198,7 @@ footer{color:var(--muted);font-size:.8rem}
     <div class="box"><h3><span class="pill p-warn">確かめていない</span></h3><ul>
       <li>対話（ターミナル）での自動の compact</li>
       <li>claude.ai の Projects そのもの</li>
-      <li>状態の置き場所が消えた場合</li>
+      <li>状態の保存先が消えた場合</li>
     </ul></div>
   </div>
 </section>

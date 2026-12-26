@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""各プラグインの .mcp.json の道具の一覧（toolListing）を、MCP サーバーが実際に返す一覧（tools/list）にそろえる。
+"""各プラグインの .mcp.json のツールの一覧（toolListing）を、MCP サーバーが実際に返す一覧（tools/list）にそろえる。
 
-Claude Projects のクラウドのスレッドは、toolListing の無いプラグインの MCP サーバーを起動しても、道具を Claude に出さない（2026-12-24 に確かめた）。
+Claude Projects のクラウドのスレッドは、toolListing の無いプラグインの MCP サーバーを起動しても、ツールを Claude に出さない（2026-12-24 に確かめた）。
 toolListing は公式の文書に無い欄なので、出なくなったら、まずここを疑う。Codex が読む mcp.json は変えない。
 
 使い方（uv が要る）：
@@ -26,7 +26,7 @@ MESSAGES = [
 
 
 def listing(plugin, server):
-    """サーバーを起動し、道具の一覧を返す。返らなければ RuntimeError。"""
+    """サーバーを起動し、ツールの一覧を返す。返らなければ RuntimeError。"""
     argv = [part.replace("${CLAUDE_PLUGIN_ROOT}", str(plugin)) for part in [server["command"], *server.get("args", [])]]
     process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
     timer = threading.Timer(TIMEOUT, process.kill)

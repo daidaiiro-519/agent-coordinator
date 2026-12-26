@@ -4,12 +4,12 @@
 - --worktree <名前>：スレッドは起動したときから .claude/worktrees/<名前>（ブランチ worktree-<名前>）で動き、元の作業コピーへの書き込みと git の操作を拒まれる。
 - --settings の permissions：TaskCreate を使えなくする（スレッドの作業の一覧は、スレッドの中だけの物で、共有しない）。
 - --settings の env：スレッドは常駐プロセスから環境変数を受け継ぐので env -u では外せない。CLAUDE_CODE_TASK_LIST_ID を空にして、スレッドの to-do を共有の一覧に入れない。AGENT_COORDINATOR_ROLE=thread で、どの Agent のスレッドにもフックが thread-rules の本文を入れる。
-再開するとき：フラグを付けずに sessionId で --resume する（フラグを付けると、設定を持たない写しが元の作業コピーで始まる）。名前では再開しない（名前の --resume は必ず写しを作る）。
+再開するとき：フラグを付けずに sessionId で --resume する（フラグを付けると、設定を持たないコピーが元の作業コピーで始まる）。名前では再開しない（名前の --resume は必ずコピーを作る）。
 """
 import datetime, json, pathlib, re, subprocess, time
 
 NAME = "claude"
-FIRST_LINE = "作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。"
+FIRST_LINE = "作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで、そのルールに従う。"
 
 
 def settings(name):
@@ -18,7 +18,7 @@ def settings(name):
 
 
 def rows(root):
-    """このリポジトリの背景のセッション。claude が無いか失敗したときは、例外を出す（thread.py が、使っている置き場所かで扱いを決める）。"""
+    """このリポジトリの背景のセッション。claude が無いか失敗したときは、例外を出す（thread.py が、使っている実行環境かで扱いを決める）。"""
     out = subprocess.run(["claude", "agents", "--json", "--all"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
     found = []
     for r in json.loads(out):
@@ -55,7 +55,7 @@ def agent_tools(root, agent):
 
 
 def missing_tools(root, agent):
-    """スレッドに要る道具（Skill と SendMessage）のうち、その Agent が使えない物。定義が見つからなければ空。"""
+    """スレッドに要るツール（Skill と SendMessage）のうち、その Agent が使えない物。定義が見つからなければ空。"""
     found = agent_tools(root, agent)
     if not found:
         return []
@@ -67,7 +67,7 @@ def missing_tools(root, agent):
 def start(root, name, agent, model, body):
     lack = missing_tools(root, agent)
     if lack:
-        return None, (f"Agent「{agent}」は、{' と '.join(lack)} を使えないので、スレッドにできません（決まりの skill を呼べず、返信も送れない）。"
+        return None, (f"Agent「{agent}」は、{' と '.join(lack)} を使えないので、スレッドにできません（ルールの skill を呼べず、返信も送れない）。"
                       f"agent-coordinator:thread で start し、依頼文に「{agent} をサブエージェントとして使う」と書いてください。")
     cmd = ["claude", "--bg", "--agent", agent, "-n", name, "--worktree", name, *([] if model == "default" else ["--model", model]),
            "--settings", settings(name), FIRST_LINE + "\n\n" + body]
@@ -92,7 +92,7 @@ def resume(root, row, body):
     if m:
         for cmd in (["claude", "stop", m.group(1)], ["claude", "rm", m.group(1)]):
             subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        return f"スレッド「{name}」は動いていたので、写し {m.group(1)} ができました。写しを止めて消しました。SendMessage でスレッドの名前あてに頼み、thread.py wait を Monitor で張ってください。"
+        return f"スレッド「{name}」は動いていたので、コピー {m.group(1)} ができました。コピーを止めて消しました。SendMessage でスレッドの名前あてに頼み、thread.py wait を Monitor で張ってください。"
     return None
 
 

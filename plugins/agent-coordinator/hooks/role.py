@@ -100,7 +100,7 @@ THREAD = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "thread.py"
 
 
 def start_sweep(cwd, session=None, popen=subprocess.Popen, env=None):
-    """Codex のコーディネーターが決まったとき（そのセッションが、初めて thread.py か、スレッドの MCP の道具を呼ぶとき）に、終わったスレッドの片づけ（thread.py sweep）を、待たずに始める。
+    """Codex のコーディネーターが決まったとき（そのセッションが、初めて thread.py か、スレッドの MCP のツールを呼ぶとき）に、終わったスレッドの片づけ（thread.py sweep）を、待たずに始める。
     Claude Code は、SessionStart の hook（sweep_on_start.py）が行う。Codex は、始まった時点ではコーディネーターか分からないので、ここで行う。
     同じセッションが、thread.py を同時に 2 本呼んでも、片づけは 1 回だけ始める（セッションごとの印のファイルを、先に作れた方だけが始める）。失敗しても、コマンドを止めない。"""
     try:

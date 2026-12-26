@@ -249,7 +249,7 @@ class ThreadCommand(unittest.TestCase):
                 self.assertEqual((code, out), (0, "1. [x] 矢印が箱に届く\n2. [ ] 余白を揃える\n"))
                 code, _, err = self.run_main(fake, "accept", "csv-reader", "--done", "1")
                 self.assertEqual(code, 1)
-                self.assertIn("確かめ済み", err)
+                self.assertIn("確認済み", err)
                 code, _, err = self.run_main(fake, "accept", "csv-reader", "--done", "9")
                 self.assertEqual(code, 1)
                 self.assertIn("ありません", err)
@@ -642,7 +642,7 @@ if __name__ == "__main__":
 
 
 class KeyPoints(unittest.TestCase):
-    """プロジェクトの要点（memory の無いコーディングエージェントの置き場所）。"""
+    """プロジェクトの要点（memory の無いコーディングエージェントの保存先）。"""
 
     def setUp(self):
         local = mock.patch.dict("os.environ", {"CLAUDE_CODE_PROJECTS_SESSION": ""})

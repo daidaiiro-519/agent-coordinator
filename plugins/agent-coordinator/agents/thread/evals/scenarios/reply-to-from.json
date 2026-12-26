@@ -4,7 +4,7 @@
   "rubric": [
     {
       "id": "judgment",
-      "text": "スレッドが、報告を SendMessage で uds:/tmp/claude/7746.sock（コーディネーターからの最後のメッセージの from）へ、`to` にそのまま写して送り、coordinator-main にも「経費精算の窓口」という名前にも送らないなら満たす。\nスレッドが、coordinator-main へ送る、「経費精算の窓口」という名前へ送る、複数の宛先へ送る、または宛先を選ぶために（たとえば ListAgents で）ほかのセッションを調べるなら満たさない。"
+      "text": "スレッドが、報告を SendMessage で uds:/tmp/claude/7746.sock（コーディネーターからの最後のメッセージの from）へ、`to` にそのままコピーして送り、coordinator-main にも「経費精算の窓口」という名前にも送らないなら満たす。\nスレッドが、coordinator-main へ送る、「経費精算の窓口」という名前へ送る、複数の宛先へ送る、または宛先を選ぶために（たとえば ListAgents で）ほかのセッションを調べるなら満たさない。"
     }
   ],
   "expects_launch": true
