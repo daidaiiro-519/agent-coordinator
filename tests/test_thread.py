@@ -315,6 +315,11 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("人の承認が要るか", err)
 
+    def test_an_approved_merge_does_not_need_the_headings(self):
+        fake = self.merge_fake("作業だけ", findings=False)
+        self.assertEqual(self.run_main(fake, "merge", "csv-reader", "--approved")[0], 0)
+        self.assertTrue([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
+
     def test_merge_stops_without_findings_section(self):
         fake = self.merge_fake("人の承認が要るか：要らない", findings=False)
         code, _, err = self.run_main(fake, "merge", "csv-reader")

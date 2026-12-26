@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agent-coordinator",
-  "version": "0.42.0",
+  "version": "0.44.0",
   "description": "コーディネーターは窓口に徹し、作業の依頼を目的ごとにスレッドへ渡す。Claude Code、Claude Projects、Codex で同じルールを使う",
   "author": {
     "name": "daidaiiro"

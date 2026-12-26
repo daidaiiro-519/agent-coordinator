@@ -312,10 +312,11 @@ def merge(name, approved=False):
         v = pulls.view(url)
     except ValueError as error:
         fail(str(error))
+    # 利用者がマージを承認していれば、説明文の見出しは求めない（見出しは、承認が要るかをコーディネーターが判断するための物）
     need = needs_approval(v.get("body"))
-    if need is None:
+    if need is None and not approved and not pulls.cloud():
         fail("PR の説明文に「人の承認が要るか」がありません。スレッドに書き足すよう頼んでください。マージしません。")
-    if not re.search(r"分かったこと|利用者に見える変化", v.get("body") or ""):
+    if not approved and not pulls.cloud() and not re.search(r"分かったこと|利用者に見える変化", v.get("body") or ""):
         fail("PR の説明文に「分かったこと」か「利用者に見える変化」がありません。スレッドに書き足すよう頼んでください。マージしません。")
     if need and not approved:
         set_pending(root, name, True)
