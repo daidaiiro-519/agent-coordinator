@@ -54,6 +54,8 @@ class Commands(unittest.TestCase):
             ("cost", {}, ["cost"]),
             ("totals", {}, ["totals"]),
             ("failures", {"count": 5}, ["failures", "5"]),
+            ("said", {}, ["said"]),
+            ("said", {"after": "cse_a:1", "count": 5}, ["said", "--after", "cse_a:1", "5"]),
             ("sweep", {}, ["sweep"]),
             ("keypoints", {}, ["keypoints"]),
         ]

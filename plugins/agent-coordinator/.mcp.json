@@ -259,6 +259,29 @@
           }
         },
         {
+          "name": "said",
+          "description": "Claude Projects で利用者が書いた発言の本文を、番号 ・ スレッド ・ 日時を付けて、新しい順に返す。ほかのスレッドや GitHub からの連絡は含まない。after に発言の番号を渡すと、その発言の後の操作を、次の発言まで、古い順に返す",
+          "inputSchema": {
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "件数。既定は、発言が 20、操作が 30"
+              },
+              "after": {
+                "type": "string",
+                "description": "発言の番号"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
+            "required": [],
+            "type": "object"
+          }
+        },
+        {
           "name": "totals",
           "description": "全部のリポジトリの実行ログを集計し、スレッドごとの件数 ・ 失敗 ・ 時間 ・ トークンと、バージョンごとの件数 ・ 失敗を返す。Claude Projects のクラウドでは、終わったスレッドと、ツール export で回収した PC のスレッドも含む",
           "inputSchema": {

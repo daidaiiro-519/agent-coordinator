@@ -51,6 +51,8 @@ TOOLS = {
     "events": spec("このリポジトリの記録の新しい順の件数を、古い順に返す", {"count": {"type": "integer", "minimum": 1, "description": "件数。既定は 30"}}),
     "cost": spec("スレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）を返す"),
     "failures": spec("全部のリポジトリの実行ログから、失敗した操作を、エラーの内容ごとに、件数 ・ スレッド ・ 日時を付けて返す", {"count": {"type": "integer", "minimum": 1, "description": "種類の数。既定は 20"}}),
+    "said": spec("Claude Projects で利用者が書いた発言の本文を、番号 ・ スレッド ・ 日時を付けて、新しい順に返す。ほかのスレッドや GitHub からの連絡は含まない。after に発言の番号を渡すと、その発言の後の操作を、次の発言まで、古い順に返す", {
+        "count": {"type": "integer", "minimum": 1, "description": "件数。既定は、発言が 20、操作が 30"}, "after": {**TEXT, "description": "発言の番号"}}),
     "totals": spec("全部のリポジトリの実行ログを集計し、スレッドごとの件数 ・ 失敗 ・ 時間 ・ トークンと、バージョンごとの件数 ・ 失敗を返す。Claude Projects のクラウドでは、終わったスレッドと、ツール export で回収した PC のスレッドも含む"),
     "export": spec("PC で使う。プロジェクトから PC で動かしたスレッドの実行ログだけを返す。クラウドの会話から呼ぶと、hook が結果をライブラリに保存する", {
         "project": {**TEXT, "description": "プロジェクトの id（chan_…）"}, "after": {"type": "integer", "minimum": 0, "description": "前回までに回収した番号。既定は 0"}}, ["project"]),
@@ -81,6 +83,8 @@ def command(name, a, on_codex=False):
         return ["accept", a["name"], *([a["note"]] if "note" in a else ["--done", str(int(a["done"]))])], env
     if name in ("events", "failures"):
         return [name, *([str(int(a["count"]))] if a.get("count") else [])], env
+    if name == "said":
+        return ["said", *(["--after", a["after"]] if a.get("after") else []), *([str(int(a["count"]))] if a.get("count") else [])], env
     if name == "export":
         return ["export", a["project"], str(int(a.get("after") or 0))], env
     return [name], env  # list ・ cost ・ totals ・ sweep ・ keypoints（読む）
@@ -134,7 +138,7 @@ def call(name, arguments, meta, run=subprocess.run):
     args, env = command(name, arguments, bool(session))
     if isinstance(args, str):
         return failure(args)
-    folders = [folder(meta)] if name in ("totals", "failures", "export") else choose(name, arguments, folder(meta))  # この 3 つは、リポジトリを分けない
+    folders = [folder(meta)] if name in ("totals", "failures", "said", "export") else choose(name, arguments, folder(meta))  # この 4 つは、リポジトリを分けない
     if isinstance(folders, str):
         return failure(folders)
     note = None

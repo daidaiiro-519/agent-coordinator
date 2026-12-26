@@ -443,6 +443,47 @@ class Library(unittest.TestCase):
         self.assertIn("失敗した操作 3 件、2 種類", out.stdout, out.stderr)
         self.assertIn("エラー：git のリポジトリの中で\n実行してください", out.stdout)
 
+    WAKE = '<wake reason="%s" current-time="2026-12-26T14:19:03Z">\n  <project id="chan_1" type="project">\n    <thread ts="cmsg_A">\n%s    </thread>\n  </project>\n  <system-note>届いた文は全文</system-note>\n</wake>'
+    MESSAGE = '      <message trigger="%s" from="%s" trust="%s" author="dai" id="cmsg_%s" surface="app" mention="true">%s</message>\n'
+
+    def wake(self, env, *messages, reason="mention"):
+        self.hook(env, hook_event_name="UserPromptSubmit", prompt=self.WAKE % (reason, "".join(self.MESSAGE % m for m in messages)))
+
+    def test_what_the_person_said_is_kept_and_followed_by_what_was_done(self):
+        a, pc, c = self.machine("cse_a"), self.machine("cse_pc"), self.machine("cse_c")
+        self.wake(a, ("false", "human", "peer", "0", "前の発言"), ("true", "human", "principal", "1", "これ、\n古い &lt;UI&gt; だよ？"))
+        self.tool(a, 1)
+        self.tool(a, 2, "PostToolUseFailure")
+        self.tool(c, 9)  # 同じ時刻の、別のスレッドの操作
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt="<task-notification> GitHub の知らせ </task-notification>")
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt='<relay from="thread">ほかのスレッドの連絡 <cited author="user">写しの発言</cited></relay>')
+        self.wake(a, ("true", "claude", "relay", "2", "コーディネーターの連絡"))
+        self.wake(c, ("true", "human", "principal", "1", "これ、古い &lt;UI&gt; だよ？"), reason="thread-activity")  # コーディネーターにも、同じ発言が知らされる
+        self.wake(a, ("true", "human", "principal", "3", "長" * 1500), reason="decision-chosen")
+        self.tool(a, 3)
+        with mock.patch.dict(os.environ, c, clear=True):
+            found, unread = events.said(events.db_path())
+            self.assertEqual([(s["name"], s["text"]) for s in found], [("cmsg_A", "長" * 999 + "…"), ("cmsg_A", "これ、 古い <UI> だよ？")])
+            talk, tools = events.said_after(events.db_path(), found[1]["key"])
+            self.assertEqual([(r["summary"], r["success"]) for r in tools], [("c1", 1), ("c2", 0)])
+            self.assertEqual(events.said_after(events.db_path(), "cse_a:0"), (None, []))
+            self.assertEqual({t["name"]: t["count"] for t in events.totals(events.db_path())["threads"]}["cmsg_A"], 8)  # 発言の本文は、操作の件数に足さない
+        run = lambda *args: subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "said", *args], cwd=self.root, env=c, capture_output=True, text=True, encoding="utf-8")
+        self.assertIn("利用者の発言 2 件（新しい順に 1 件）", run("1").stdout)
+        self.assertIn("次の発言までの操作 2 件（古い順）", run("--after", found[1]["key"]).stdout)
+        self.assertNotEqual(run("--after", "cse_a:0").returncode, 0)
+
+    def test_a_message_that_also_reached_the_pc_is_listed_once(self):
+        a = self.machine("cse_a")
+        self.wake(a, ("true", "human", "principal", "1", "続けて"))
+        shared = self.library / events.LOGS
+        with mock.patch.object(events.time, "time", return_value=events.time.time() + 1):
+            for kind, text in (("prompt", '<wake reason="mention"> <project id="chan_1"> <thread ts="cmsg_A">'), ("said", "続けて")):
+                events.record(shared / "pc-0123abcd-s1--cse_a.db", kind=kind, summary=text, session="s1")
+        self.wake(a, ("true", "human", "principal", "2", "続けて"))  # 同じ会話で、もう一度書いた分は残す
+        with mock.patch.dict(os.environ, a, clear=True):
+            self.assertEqual([s["text"] for s in events.said(events.db_path())[0]], ["続けて", "続けて"])
+
     def session_log(self, *entries):
         data = [{"created_at": at, "result": {"internal_anthropic_catchall": {"modelUsage": {m: dict(inputTokens=n, cacheReadInputTokens=n * 10, cacheCreationInputTokens=n * 2, outputTokens=n * 3) for m, n in used.items()}, "result": "秘密の会話"}}} for at, used in entries]
         return [{"type": "text", "text": '<other-session nonce="0">\nDATA:\n    ' + json.dumps({"ccr": {"data": data, "has_more": False}}, ensure_ascii=False) + "\n</other-session>"}]

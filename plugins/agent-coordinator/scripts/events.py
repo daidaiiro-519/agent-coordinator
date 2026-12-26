@@ -9,6 +9,7 @@ Claude Projects のクラウドでは、スレッドごとにマシンが分か�
 import base64
 import datetime
 import hashlib
+import html
 import json
 import os
 import pathlib
@@ -25,6 +26,7 @@ import pulls  # noqa: E402
 
 SUMMARY_MAX = 200
 ACCEPT_MAX = 1000  # 受け入れの指摘は、一覧の本文なので、長めに残す
+SAID_MAX = 1000  # 利用者の発言の本文
 ERROR_MAX = 1000  # 失敗したときのエラーの内容。前と後ろを残す（原因は、後ろに出ることが多い）
 
 SCHEMA = """
@@ -146,7 +148,7 @@ def record(path, **fields):
     if unknown:
         raise ValueError(f"未知の列: {sorted(unknown)}")
     if "summary" in fields:
-        fields["summary"] = clip(fields["summary"], ACCEPT_MAX if fields.get("kind") == "accept" else SUMMARY_MAX)
+        fields["summary"] = clip(fields["summary"], {"accept": ACCEPT_MAX, "said": SAID_MAX}.get(fields.get("kind"), SUMMARY_MAX))
     if fields.get("error"):
         fields["error"] = clip_error(fields["error"])
     fields.setdefault("version", version())
@@ -285,6 +287,22 @@ def from_other_thread(text):
     return str(text).lstrip().startswith(tuple(f'<wake reason="{r}"' for r in ("thread-activity", "thread-message", "project-activity")))
 
 
+def said_in(text):
+    """会話に届いた知らせ（wake）から、利用者がこの会話に書いた発言の本文を取り出す。カードでの選択も含む。
+
+    知らせには、ほかのスレッドの Claude の連絡や、参考として付く前の発言もある。trigger="true" で、人（from="human"、trust="principal"）が書いたものだけを返す。
+    コーディネーターに届く、ほかのスレッドの発言の知らせは、そのスレッドの側で保存するので、返さない。"""
+    text = str(text or "")
+    if not text.lstrip().startswith("<wake ") or from_other_thread(text):
+        return []
+    found = []
+    for attributes, body in re.findall(r"<message\b([^>]*)>(.*?)</message>", text, re.S):
+        a = dict(re.findall(r'([\w-]+)="([^"]*)"', attributes))
+        if (a.get("trigger"), a.get("from"), a.get("trust")) == ("true", "human", "principal") and body.strip():
+            found.append(html.unescape(body).strip())
+    return found
+
+
 def thread_names(rows):
     """セッションかファイルの id から、スレッドの名前（プロジェクトのスレッドの id か、ローカルのスレッドの名前）への対応。"""
     names, coordinators = {}, {r["source"] for r in rows if from_other_thread(r["summary"])}
@@ -313,7 +331,7 @@ def totals(path):
     names = thread_names(rows)
     out, versions, spent = {}, {}, tokens(rows)
     for r in rows:
-        if r["kind"] == "usage":  # 別のスレッドのトークンの保存。このスレッドの操作ではない
+        if r["kind"] in ("usage", "said"):  # usage は別のスレッドのトークン、said は発言の本文（届いた知らせは prompt で数える）。操作ではない
             continue
         v = versions.setdefault(r.get("version"), dict(version=r.get("version"), count=0, failed=0))
         v["count"] += 1
@@ -392,6 +410,47 @@ def failures(path):
         if (name := name_of(r, names)) not in g["threads"]:
             g["threads"].append(name)
     return sorted(out.values(), key=lambda g: -g["last"]["ts"]), unread
+
+
+def said_key(r):
+    """発言の番号。said_after に渡す。"""
+    return f"{r['source'] or r['session']}:{int(r['ts'] * 1000)}"
+
+
+def said(path):
+    """利用者の発言。新しい順。戻り値: ([{key, ts, name（スレッド）, text}], 読めなかったスレッドの id)
+
+    PC で動かしたスレッドには、クラウドのスレッドと同じ発言が届くことがある。同じスレッドの、2 分以内の同じ文は、1 件にする。"""
+    rows = read(path, unread=(unread := []))
+    names, out, seen = thread_names(rows), [], {}
+    for r in rows:
+        if r["kind"] != "said":
+            continue
+        name = name_of(r, names)
+        same = (name.removesuffix("（PC）"), r["summary"])
+        if same in seen and seen[same][0] != r["source"] and r["ts"] - seen[same][1] < 120:
+            continue
+        seen[same] = (r["source"], r["ts"])
+        out.append(dict(key=said_key(r), ts=r["ts"], name=name, text=r["summary"]))
+    return out[::-1], unread
+
+
+def said_after(path, key):
+    """発言の後、同じ会話で次の発言が届くまでの操作。古い順。戻り値: (発言の行, 操作の行)。番号の発言が無ければ (None, [])"""
+    rows = read(path)
+    at = next((i for i, r in enumerate(rows) if r["kind"] == "said" and said_key(r) == key), None)
+    if at is None:
+        return None, []
+    talk, tools, moved = rows[at], [], False
+    for r in rows[at + 1:]:
+        if (r["source"] or r["session"]) != (talk["source"] or talk["session"]):
+            continue
+        if r["kind"] == "said" and moved:  # 1 つの知らせに入った、続きの発言では止めない
+            break
+        moved = moved or r["kind"] != "said"
+        if r["kind"] == "tool":
+            tools.append(r)
+    return talk, tools
 
 
 def usage_totals(transcript):
