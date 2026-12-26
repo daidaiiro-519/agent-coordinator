@@ -336,6 +336,16 @@ class Library(unittest.TestCase):
         out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "totals"], cwd=self.root, env=b, capture_output=True, text=True, encoding="utf-8")
         self.assertIn("合計 2 スレッド、4 件、失敗 1 件、ツールの実行時間 3.0 分", out.stdout, out.stderr)
 
+    def test_coordinator_told_about_a_thread_is_not_counted_as_that_thread(self):
+        a, c = self.machine("cse_a"), self.machine("cse_c")
+        told = '<wake reason="thread-activity" current-time="2026-12-26T08:11:14Z">\n  <project id="chan_1" type="project">\n    <thread ts="cmsg_A">'
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt=told.replace("thread-activity", "mention"))
+        self.hook(c, hook_event_name="UserPromptSubmit", prompt=told)
+        with mock.patch.dict(os.environ, c, clear=True):
+            self.assertEqual([r["thread"] for r in events.recent(events.db_path(), 1)], [None])
+            events.record_here(kind="prompt", thread="cmsg_A", summary=told)  # 0.45.0 が保存した行
+            self.assertEqual([(t["name"], t["count"]) for t in events.totals(events.db_path())["threads"]], [("cmsg_A", 1), ("cse_c", 2)])
+
     def test_two_threads_writing_at_once_lose_no_rows(self):
         code = "import sys; sys.path.insert(0, %r); import events\nfor k in range(50): events.record_here(kind='tool', summary=str(k))" % str(PLUGIN / "scripts")
         procs = [subprocess.Popen([sys.executable, "-c", code], env=self.machine(n)) for n in ("cse_a", "cse_b")]

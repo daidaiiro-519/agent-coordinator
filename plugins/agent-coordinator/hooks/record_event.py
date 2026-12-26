@@ -39,9 +39,9 @@ def summarize(data):
 
 
 def project_thread(data):
-    """Claude Projects のスレッドの id（cmsg_…）。会話に届く知らせ（wake）の先頭の thread から取る。無ければ None。"""
+    """Claude Projects のスレッドの id（cmsg_…）。会話に届く知らせ（wake）の先頭の thread から取る。無いとき、ほかのスレッドの動きの知らせのときは None。"""
     text = data.get("prompt")
-    if not events.pulls.cloud() or not isinstance(text, str) or not text.lstrip().startswith("<wake "):
+    if not events.pulls.cloud() or not isinstance(text, str) or not text.lstrip().startswith("<wake ") or events.from_other_thread(text):
         return None
     found = re.search(r'<thread ts="(cmsg_\w+)"', text[:2000])
     return found and found.group(1)
