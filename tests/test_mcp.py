@@ -53,6 +53,7 @@ class Commands(unittest.TestCase):
             ("events", {"count": 5}, ["events", "5"]),
             ("cost", {}, ["cost"]),
             ("totals", {}, ["totals"]),
+            ("failures", {"count": 5}, ["failures", "5"]),
             ("sweep", {}, ["sweep"]),
             ("keypoints", {}, ["keypoints"]),
         ]

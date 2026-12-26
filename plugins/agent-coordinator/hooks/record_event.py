@@ -2,7 +2,8 @@
 """イベントの記録のフック（PostToolUse・PostToolUseFailure・UserPromptSubmit・Stop・SubagentStop・PreCompact・Notification）。
 
 入力を、記録の保存先（手元はプラグインの保存場所の events.db、Claude Projects のクラウドはライブラリ）に 1 行にして足す。記録の失敗では、何も返さず、作業を止めない。
-ツールの出力や、プロンプトの全文は、保存しない（要約は 200 文字まで）。
+ツールの出力や、プロンプトの全文は、保存しない（要約は 200 文字まで）。失敗したときのエラーの内容だけ、1,000 文字まで残す。
+クラウドの Stop には transcript が無いので、トークンは、セッションログを取得するツール（list_events）の結果から残す。
 Stop と SubagentStop では、transcript の usage から、その時点までのトークンの合計と文脈の大きさを足す（合計は累積で、差を取って使う）。
 """
 import json
@@ -61,6 +62,8 @@ def row(data):
     )
     if KIND[event] == "tool":
         fields.update(tool=data.get("tool_name"), summary=summarize(data), success=int(event == "PostToolUse"), duration_ms=data.get("duration_ms"))
+        if event == "PostToolUseFailure":
+            fields["error"] = data.get("error")
     elif KIND[event] in ("prompt", "notification"):
         fields["summary"] = summarize(data)
     elif KIND[event] in ("stop", "subagent_stop") and data.get("transcript_path"):
@@ -73,7 +76,11 @@ def main():
         data = json.loads(sys.stdin.read())
         fields = row(data) if isinstance(data, dict) else None
         if fields:
-            events.record_here(repo=events.repo_root(data.get("cwd") or os.getcwd()), **fields)
+            repo = events.repo_root(data.get("cwd") or os.getcwd())
+            events.record_here(repo=repo, **fields)
+            if data["hook_event_name"] == "PostToolUse" and str(data.get("tool_name")).endswith("__list_events"):
+                for used in events.usage_rows((data.get("tool_input") or {}).get("session_id"), data.get("tool_response")):
+                    events.record_here(repo=repo, **used)
     except Exception:
         pass
     return 0

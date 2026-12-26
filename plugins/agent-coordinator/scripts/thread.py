@@ -22,7 +22,8 @@ thread.py accept <名前> --done <番号>    その番号の指摘を確認済�
 thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
 thread.py cost    このリポジトリのスレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
-thread.py totals    全部のリポジトリの記録の、スレッドごとの件数と時間を出す（Claude Projects のクラウドでは、ライブラリに保存した全部のスレッド）
+thread.py failures [件数]    全部のリポジトリの記録の、失敗した操作を、エラーの内容ごとに新しい順で出す（既定 20）
+thread.py totals    全部のリポジトリの記録の、スレッドごとの件数と時間とトークン、バージョンごとの件数を出す（Claude Projects のクラウドでは、ライブラリに保存した全部のスレッド）
 thread.py export <プロジェクトの id> [<番号>]    PC で、そのプロジェクトのスレッドの記録を、ライブラリに保存するための文にして出す（番号より後の分）
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
 thread.py keypoints [<ファイル>]    プロジェクトの要点を出す。<ファイル> を渡すと、要点をその中身に置き換える（memory の無いコーディングエージェントの保存先。Claude Code は memory を使う）
@@ -110,16 +111,18 @@ def show_totals():
         print("ログがありません。")
         return
     at = lambda ts: datetime.datetime.fromtimestamp(ts).astimezone().strftime("%m-%d %H:%M")
-    print(f"スレッド\t件数\t失敗\t最初（{datetime.datetime.now().astimezone().tzname()}）\t最後\tツールの実行時間(分)")
+    print(f"スレッド\t件数\t失敗\t最初（{datetime.datetime.now().astimezone().tzname()}）\t最後\tツールの実行時間(分)\tトークン（入力 / キャッシュの読み / 書き / 出力）")
     for t in rep["threads"]:
-        print(f"{t['name']}\t{t['count']}\t{t['failed']}\t{at(t['start'])}\t{at(t['end'])}\t{t['tool_ms'] / 60000:.1f}")
+        print(f"{t['name']}\t{t['count']}\t{t['failed']}\t{at(t['start'])}\t{at(t['end'])}\t{t['tool_ms'] / 60000:.1f}\t{sum(t['tokens']):,}（{' / '.join(f'{n:,}' for n in t['tokens'])}）" if t["tokens"] else f"{t['name']}\t{t['count']}\t{t['failed']}\t{at(t['start'])}\t{at(t['end'])}\t{t['tool_ms'] / 60000:.1f}\t未保存")
     done = rep["threads"]
     print(f"合計 {len(done)} スレッド、{sum(t['count'] for t in done)} 件、失敗 {sum(t['failed'] for t in done)} 件、ツールの実行時間 {sum(t['tool_ms'] for t in done) / 60000:.1f} 分")
+    print("バージョンごと（件数、失敗）：" + "、".join(f"{v['version'] or '0.46 以前'}：{v['count']}、{v['failed']}" for v in rep["versions"]))
     if rep["unread"]:
         print(f"読めなかったログ（合計に含まない）：{'、'.join(rep['unread'])}")
     if events.library():
         last = list(rep["pcs"].values())
         print(f"PC で動いたスレッド：{'回収済みの分だけを含む' if last else 'まだ回収していない'}。新しい分は、PC のツール export に after {last[0] if len(last) == 1 else 0} を渡して回収する")
+        print("クラウドのスレッドのトークンは、最後に取得した時点の累積。最新にするには、list_events に session_id（スレッドのセッションの id。cse_ は session_ に変える）、kinds [\"result\"]、limit 100 を渡す（hook が保存する）。結果が 0 件なら、before_id で前のページを取得する")
 
 
 def export(project, after=0):
@@ -131,6 +134,20 @@ def export(project, after=0):
         return
     print(f"PC のログ {sent} 件。残り {left} 件" + (f"（続けて、after に {last} を渡して export を呼ぶ）" if left else ""))
     print(text)
+
+
+def show_failures(limit):
+    groups, unread = events.failures(events.db_path())
+    print(f"失敗した操作 {sum(g['count'] for g in groups)} 件、{len(groups)} 種類" + (f"（新しい順に {limit} 種類）" if len(groups) > limit else ""))
+    for g in groups[:limit]:
+        r = g["last"]
+        when = datetime.datetime.fromtimestamp(r["ts"]).astimezone().strftime("%m-%d %H:%M:%S %Z")
+        print(f"\n{g['count']} 件\t{g['tool'] or '-'}\tスレッド {'、'.join(g['threads'])}\t最後 {when}\tバージョン {r.get('version') or '0.46 以前'}\tセッション {r['source'] or r['session'] or '-'}")
+        if r["summary"]:
+            print(f"操作：{r['summary']}")
+        print(f"エラー：{g['error'] or '（保存していない）'}")
+    if unread:
+        print(f"読めなかったログ：{'、'.join(unread)}")
 
 
 def show_events(limit):
@@ -462,6 +479,8 @@ def main(a):
         show_events(int(a[1]) if len(a) == 2 else 30)
     elif a == ["cost"]:
         show_cost()
+    elif a[:1] == ["failures"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
+        show_failures(int(a[1]) if len(a) == 2 else 20)
     elif a == ["totals"]:
         show_totals()
     elif a[:1] == ["export"] and len(a) in (2, 3) and (len(a) == 2 or a[2].isdigit()):

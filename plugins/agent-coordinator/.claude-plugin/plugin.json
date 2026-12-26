@@ -1,6 +1,6 @@
 {
   "name": "agent-coordinator",
-  "version": "0.46.0",
+  "version": "0.47.0",
   "description": "コーディネーターは窓口に徹し、作業の依頼を目的ごとにスレッドへ渡す。Claude Code、Claude Projects、Codex で同じルールを使う",
   "author": {
     "name": "daidaiiro"

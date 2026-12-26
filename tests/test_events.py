@@ -428,6 +428,53 @@ class Library(unittest.TestCase):
         with mock.patch.dict(os.environ, self.machine("cse_c"), clear=True):
             self.assertEqual([t["count"] for t in events.totals(events.db_path())["threads"]], [50, 50])
 
+    def test_what_failed_can_be_read_from_another_thread(self):
+        a, b = self.machine("cse_a"), self.machine("cse_b")
+        long = "Exit code 1\n" + "x" * 3000 + "\nKeyError: 'id'"
+        for error in ("git のリポジトリの中で\n実行してください", "git のリポジトリの中で\n実行してください", long):
+            self.hook(a, hook_event_name="PostToolUseFailure", tool_name="Bash", tool_input={"command": "x"}, error=error)
+        self.hook(a, hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "x"}, tool_response="秘密の出力")
+        self.assertNotIn("秘密の出力".encode(), next(self.library.glob("*/cse_a.db")).read_bytes())
+        with mock.patch.dict(os.environ, b, clear=True):
+            groups, unread = events.failures(events.db_path())
+        self.assertEqual([(g["count"], g["threads"]) for g in groups], [(1, ["cse_a"]), (2, ["cse_a"])])
+        self.assertTrue(groups[0]["error"].startswith("Exit code 1") and groups[0]["error"].endswith("KeyError: 'id'") and len(groups[0]["error"]) <= events.ERROR_MAX)
+        out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "failures"], cwd=self.root, env=b, capture_output=True, text=True, encoding="utf-8")
+        self.assertIn("失敗した操作 3 件、2 種類", out.stdout, out.stderr)
+        self.assertIn("エラー：git のリポジトリの中で\n実行してください", out.stdout)
+
+    def session_log(self, *entries):
+        data = [{"created_at": at, "result": {"internal_anthropic_catchall": {"modelUsage": {m: dict(inputTokens=n, cacheReadInputTokens=n * 10, cacheCreationInputTokens=n * 2, outputTokens=n * 3) for m, n in used.items()}, "result": "秘密の会話"}}} for at, used in entries]
+        return [{"type": "text", "text": '<other-session nonce="0">\nDATA:\n    ' + json.dumps({"ccr": {"data": data, "has_more": False}}, ensure_ascii=False) + "\n</other-session>"}]
+
+    def test_tokens_of_an_ended_thread_are_kept(self):
+        a, b, c = self.machine("cse_a"), self.machine("cse_b"), self.machine("cse_c")
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt='<wake reason="mention"> <project id="chan_1"> <thread ts="cmsg_A">')
+        ask = lambda env, target, response: self.hook(env, hook_event_name="PostToolUse", tool_name="mcp__claude-code-remote__list_events", tool_input={"session_id": target}, tool_response=response)
+        ask(b, "session_a", self.session_log(("2026-12-26T01:00:00Z", {"opus": 100}), ("2026-12-26T02:00:00Z", {"opus": 200, "haiku": 1})))
+        ask(c, "session_a", self.session_log(("2026-12-26T01:30:00Z", {"opus": 150})))  # 後から、前のページを読んでも、古い累積に戻らない
+        ask(b, "session_old", self.session_log(("2026-12-24T02:00:00Z", {"opus": 10})))  # 実行ログを残す前のスレッド
+        ask(b, "session_a", "ログはありません")
+        self.assertNotIn("秘密の会話".encode(), next(self.library.glob("*/cse_b.db")).read_bytes())
+        with mock.patch.dict(os.environ, b, clear=True):
+            rep = {t["name"]: (t["count"], t["tokens"]) for t in events.totals(events.db_path())["threads"]}
+        self.assertEqual(rep, {"cmsg_A": (1, [201, 2010, 402, 603]), "cse_b": (3, None), "cse_c": (1, None), "cse_old": (0, [10, 100, 20, 30])})
+
+    def test_rows_are_counted_per_version_and_old_files_are_kept(self):
+        a = self.machine("cse_a")
+        folder = self.library / events.LOGS
+        folder.mkdir()
+        con = sqlite3.connect(folder / "cse_a.db")
+        con.executescript(events.SCHEMA.replace(",\n  version TEXT,\n  error TEXT", ""))
+        con.execute("INSERT INTO events (ts, kind, tool, success) VALUES (1, 'tool', 'Bash', 0)")
+        con.commit()
+        con.close()
+        with mock.patch.dict(os.environ, a, clear=True):
+            self.assertEqual(events.failures(events.db_path())[0][0]["error"], None)  # 列を足す前に読む
+            self.tool(a, 1)
+            versions = events.totals(events.db_path())["versions"]
+        self.assertEqual(versions, [dict(version=None, count=1, failed=1), dict(version=events.version(), count=1, failed=0)])
+
     def test_unwritable_library_falls_back_to_the_machine(self):
         env = self.machine("cse_a")
         (self.library / events.LOGS).write_text("フォルダでない")
