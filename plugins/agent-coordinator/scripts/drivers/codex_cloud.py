@@ -5,9 +5,9 @@
 - 続き：`codex exec resume --cloud <id>`。Codex は id で会話を引き継ぐ。
 状態は、起動したプロセスが動いているか（working）と、出力の最後のターンの結果（done ・ failed）から決める。
 """
-import json, os, pathlib, subprocess, time
+import json, os, subprocess, time
 
-from . import PLUGIN, common_dir
+from . import PLUGIN, alive, common_dir, stop
 
 NAME = "codex-cloud"
 
@@ -49,19 +49,6 @@ def events_of(root, name):
         except ValueError:
             pass
     return [e for e in out if isinstance(e, dict)]
-
-
-def alive(pid):
-    if not pid:
-        return False
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return False
-    try:  # 終わって、まだ回収されていないプロセスは、動いていない
-        return pathlib.Path(f"/proc/{pid}/stat").read_text().split(") ")[-1][:1] != "Z"
-    except OSError:
-        return True
 
 
 def state(root, name, thread):
@@ -168,10 +155,7 @@ def end(root, row):
     threads = load(root)
     t = threads.get(name)
     if t and alive(t.get("pid")):
-        try:
-            os.killpg(t["pid"], 15)
-        except OSError:
-            pass
+        stop(t["pid"])
     subprocess.run(["codex", "archive", row["id"]], capture_output=True, text=True, encoding="utf-8", errors="replace")
     threads.pop(name, None)
     save(root, threads)

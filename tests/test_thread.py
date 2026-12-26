@@ -577,8 +577,8 @@ class ThreadCommand(unittest.TestCase):
         self.assertIn("記録がありません", out)
 
     def test_events_command_prints_this_repository_only(self):
-        thread.events.record(thread.events.db_path(), kind="tool", tool="Bash", summary="mine", repo="/work")
-        thread.events.record(thread.events.db_path(), kind="tool", tool="Bash", summary="other", repo="/else")
+        thread.events.record(thread.events.db_path(), kind="tool", tool="Bash", summary="mine", repo=str(pathlib.Path("/work").resolve()))
+        thread.events.record(thread.events.db_path(), kind="tool", tool="Bash", summary="other", repo=str(pathlib.Path("/else").resolve()))
         code, out, _ = self.run_main(Fake([]), "events")
         self.assertEqual(code, 0)
         self.assertIn("mine", out)
