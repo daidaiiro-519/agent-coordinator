@@ -22,6 +22,7 @@ thread.py accept <名前> --done <番号>    その番号の指摘を確認済�
 thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
 thread.py cost    このリポジトリのスレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
+thread.py totals    全部のリポジトリの記録の、スレッドごとの件数と時間を出す（Claude Projects のクラウドでは、ライブラリに保存した全部のスレッド）
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
 thread.py keypoints [<ファイル>]    プロジェクトの要点を出す。<ファイル> を渡すと、要点をその中身に置き換える（memory の無いコーディングエージェントの保存先。Claude Code は memory を使う）
 """
@@ -70,7 +71,7 @@ def repo():
 def log(root, kind, thread, summary, **extra):
     """スレッドの操作を記録する。記録の失敗は、操作を止めない。"""
     try:
-        events.record(events.db_path(), repo=events.repo_root(root), kind=kind, thread=thread, role="coordinator", summary=summary, **extra)
+        events.record_here(repo=events.repo_root(root), kind=kind, thread=thread, role="coordinator", summary=summary, **extra)
     except Exception:
         pass
 
@@ -100,6 +101,21 @@ def show_cost():
         print(f"会話の記録が読めず、初回の書き込みを数えなかったセッション：{rep['unknown']} 件")
     for name, prev, gap in rep["reused"]:
         print(f"終わった直後に新しく始めた：{name}（{prev} の終わりから {gap // 60} 分後）")
+
+
+def show_totals():
+    rep = events.totals(events.db_path())
+    if not rep["threads"] and not rep["unread"]:
+        print("ログがありません。")
+        return
+    at = lambda ts: datetime.datetime.fromtimestamp(ts).astimezone().strftime("%m-%d %H:%M")
+    print(f"スレッド\t件数\t失敗\t最初（{datetime.datetime.now().astimezone().tzname()}）\t最後\tツールの実行時間(分)")
+    for t in rep["threads"]:
+        print(f"{t['name']}\t{t['count']}\t{t['failed']}\t{at(t['start'])}\t{at(t['end'])}\t{t['tool_ms'] / 60000:.1f}")
+    done = rep["threads"]
+    print(f"合計 {len(done)} スレッド、{sum(t['count'] for t in done)} 件、失敗 {sum(t['failed'] for t in done)} 件、ツールの実行時間 {sum(t['tool_ms'] for t in done) / 60000:.1f} 分")
+    if rep["unread"]:
+        print(f"読めなかったログ（合計に含まない）：{'、'.join(rep['unread'])}")
 
 
 def show_events(limit):
@@ -431,6 +447,8 @@ def main(a):
         show_events(int(a[1]) if len(a) == 2 else 30)
     elif a == ["cost"]:
         show_cost()
+    elif a == ["totals"]:
+        show_totals()
     elif a == ["sweep"]:
         sweep()
     elif a[:1] == ["keypoints"] and len(a) in (1, 2):

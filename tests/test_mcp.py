@@ -7,6 +7,8 @@ import types
 import unittest
 from unittest import mock
 
+__import__("os").environ["AGENT_COORDINATOR_LIBRARY"] = ""  # 本物のライブラリに、試験の行を足さない
+
 SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "plugins" / "agent-coordinator" / "scripts"
 spec = importlib.util.spec_from_file_location("coordinator_mcp", SCRIPTS / "mcp.py")
 mcp = importlib.util.module_from_spec(spec)
@@ -50,6 +52,7 @@ class Commands(unittest.TestCase):
             ("events", {}, ["events"]),
             ("events", {"count": 5}, ["events", "5"]),
             ("cost", {}, ["cost"]),
+            ("totals", {}, ["totals"]),
             ("sweep", {}, ["sweep"]),
             ("keypoints", {}, ["keypoints"]),
         ]

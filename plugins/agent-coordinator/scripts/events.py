@@ -2,6 +2,7 @@
 
 記録は、回し方の改善（トークン量、性能）のために残す。分析はここではしない。
 保存先は、プラグインの保存場所（公式の `${CLAUDE_PLUGIN_DATA}` = `~/.claude/plugins/data/<プラグインの id>/`）の `events.db` 1 つ。
+Claude Projects のクラウドでは、スレッドごとにマシンが分かれ、マシンはスレッドと一緒に消える。そこで、プロジェクトのライブラリに、スレッドごとに 1 つのファイルで保存し、読むときに全部を合わせる。
 リポジトリごとの区別は `repo` 列（worktree は本体のリポジトリの絶対パス）で行う。hook には CLAUDE_PLUGIN_DATA が渡るが、Bash には渡らないので、無いときは同じパスを組み立てる。
 記録の失敗は、本来の作業を止めない（呼び出し側が無視する）。
 """
@@ -11,7 +12,12 @@ import os
 import pathlib
 import sqlite3
 import subprocess
+import re
+import sys
 import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import pulls  # noqa: E402
 
 SUMMARY_MAX = 200
 ACCEPT_MAX = 1000  # 受け入れの指摘は、一覧の本文なので、長めに残す
@@ -54,12 +60,36 @@ def repo_root(cwd):
     return str(pathlib.Path(r.stdout.strip()).parent) if r.returncode == 0 and r.stdout.strip() else str(pathlib.Path(cwd).resolve())
 
 
+LIBRARY = "/mnt/project-files"  # Claude Projects のクラウドのスレッドが共有する、プロジェクトのファイルの保存場所
+LOGS = "agent-coordinator-logs"
+
+
+def library():
+    """クラウドのスレッドの記録を置く、ライブラリのフォルダ。クラウドでないか、ライブラリが無ければ None。場所は環境変数 AGENT_COORDINATOR_LIBRARY で変えられる（空なら使わない）。"""
+    root = os.environ.get("AGENT_COORDINATOR_LIBRARY", LIBRARY)
+    return pathlib.Path(root) / LOGS if root and pulls.cloud() and os.path.isdir(root) else None
+
+
+def cloud_session():
+    """クラウドのスレッドの id。コンテナの中のどのプロセスでも同じ。"""
+    return re.sub(r"[^A-Za-z0-9_-]", "", os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID", ""))
+
+
 def db_path():
-    """環境変数 AGENT_COORDINATOR_DATA があれば、そのフォルダの events.db（保存先を変えたいとき）。
-    なければ、hook は CLAUDE_PLUGIN_DATA（プラグインの入れ方で id が変わる）を使う。Bash の thread.py には渡らないので、
-    保存場所の下の events.db のうち、最後に書かれたものを使う。無ければ既定の id の場所。"""
+    """記録の保存先。環境変数 AGENT_COORDINATOR_DATA があれば、そのフォルダの events.db（保存先を変えたいとき）。
+    Claude Projects のクラウドなら、ライブラリの、スレッドごとのファイル。ほかは、マシンの中の events.db。"""
     if os.environ.get("AGENT_COORDINATOR_DATA"):
         return pathlib.Path(os.environ["AGENT_COORDINATOR_DATA"]) / "events.db"
+    shared = library()
+    if shared and cloud_session():
+        return shared / f"{cloud_session()}.db"
+    return local_path()
+
+
+def local_path():
+    """マシンの中の events.db。
+    hook は CLAUDE_PLUGIN_DATA（プラグインの入れ方で id が変わる）を使う。Bash の thread.py には渡らないので、
+    保存場所の下の events.db のうち、最後に書かれたものを使う。無ければ既定の id の場所。"""
     if os.environ.get("CLAUDE_PLUGIN_DATA"):
         return pathlib.Path(os.environ["CLAUDE_PLUGIN_DATA"]) / "events.db"
     root = pathlib.Path.home() / ".claude" / "plugins" / "data"
@@ -95,17 +125,81 @@ def record(path, **fields):
         con.close()
 
 
-def recent(path, limit=30, repo=None):
-    if not pathlib.Path(path).exists():
-        return []
-    con = connect(path)
+def record_here(**fields):
+    """今の保存先に足す。ライブラリに書けなかったときは、マシンの中に足す。"""
+    path = db_path()
     try:
-        con.row_factory = sqlite3.Row
-        where, args = ("WHERE repo = ?", [repo]) if repo else ("", [])
-        rows = con.execute(f"SELECT * FROM events {where} ORDER BY id DESC LIMIT ?", args + [limit]).fetchall()
-    finally:
-        con.close()
-    return [dict(r) for r in reversed(rows)]
+        record(path, **fields)
+    except (OSError, sqlite3.Error):
+        if path == local_path():
+            raise
+        record(local_path(), **fields)
+
+
+def sources(path):
+    """読むファイル [(スレッドの id, パス)]。ライブラリでは、全部のスレッドのファイルと、ライブラリに書けなかったときのマシンの中のファイル。"""
+    path = pathlib.Path(path)
+    shared = library()
+    if not shared or path.parent != shared:
+        return [(None, path)] if path.exists() else []
+    found = [(p.stem, p) for p in sorted(shared.glob("*.db"))]
+    return found + ([(cloud_session(), local_path())] if local_path().exists() else [])
+
+
+def read(path, where="", args=(), limit=None, unread=None):
+    """記録の行を、古い順に返す（limit があれば、新しい方からその件数）。source は、スレッドの id（ライブラリのとき）。
+
+    ほかのスレッドが書いている最中のファイルは、読めないことがある。そのファイルは飛ばして、id を unread に足す（ファイルが 1 つのときは、失敗をそのまま上げる）。"""
+    files, rows = sources(path), []
+    for source, file in files:
+        sql = f"SELECT * FROM events {where} ORDER BY id DESC" + (" LIMIT ?" if limit else "")
+        for left in (1, 0):
+            try:
+                con = sqlite3.connect(file.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
+                try:
+                    con.row_factory = sqlite3.Row
+                    rows += [dict(r, source=source) for r in reversed(con.execute(sql, [*args, *([limit] if limit else [])]).fetchall())]
+                finally:
+                    con.close()
+                break
+            except (OSError, sqlite3.Error):
+                if source is None:
+                    raise
+                if left:
+                    time.sleep(0.2)
+                elif unread is not None:
+                    unread.append(source)
+    if len(files) > 1:
+        rows.sort(key=lambda r: r["ts"])  # 同じ時刻の行は、ファイルの中の順のまま
+    return rows[-limit:] if limit else rows
+
+
+def recent(path, limit=30, repo=None):
+    return read(path, "WHERE repo = ?" if repo else "", [repo] if repo else [], limit)
+
+
+def totals(path):
+    """スレッドごとの、記録の件数と時間。リポジトリは分けない。
+
+    戻り値: {"threads": [{name, count, failed, start, end, tool_ms}], "unread": [読めなかったスレッドの id]}
+    クラウドでは 1 つのファイルが 1 つのスレッド。name は、プロジェクトのスレッドの id（cmsg_…）で、分からなければ（プロジェクトの会話など）セッションの id。"""
+    unread = []
+    rows = read(path, unread=unread)
+    names = {}
+    for r in rows:
+        if r["source"] and str(r["thread"]).startswith("cmsg_"):
+            names.setdefault(r["source"], r["thread"])
+        elif not r["source"] and r["session"] and r["thread"]:
+            names.setdefault(r["session"], r["thread"])
+    out = {}
+    for r in rows:
+        name = names.get(r["source"], r["source"]) if r["source"] else r["thread"] or names.get(r["session"]) or r["session"] or "-"
+        t = out.setdefault(name, dict(name=name, count=0, failed=0, start=r["ts"], end=r["ts"], tool_ms=0))
+        t["count"] += 1
+        t["failed"] += r["success"] == 0
+        t["end"] = r["ts"]
+        t["tool_ms"] += r["duration_ms"] or 0
+    return {"threads": sorted(out.values(), key=lambda t: t["start"]), "unread": sorted(set(unread))}
 
 
 def usage_totals(transcript):
@@ -139,16 +233,7 @@ THREAD_KINDS = ("thread_start", "thread_resume", "accept", "accept_done", "threa
 
 
 def _thread_rows(path, repo):
-    if not pathlib.Path(path).exists():
-        return []
-    con = connect(path)
-    try:
-        con.row_factory = sqlite3.Row
-        marks = ",".join("?" * len(THREAD_KINDS))
-        rows = con.execute(f"SELECT * FROM events WHERE repo = ? AND kind IN ({marks}) ORDER BY id", [repo, *THREAD_KINDS]).fetchall()
-    finally:
-        con.close()
-    return [dict(r) for r in rows]
+    return read(path, f"WHERE repo = ? AND kind IN ({','.join('?' * len(THREAD_KINDS))})", [repo, *THREAD_KINDS])
 
 
 def acceptance(path, repo, thread):
@@ -286,14 +371,9 @@ def cost_report(path, repo, reuse_window=3600, projects=None):
     first_base は、読めたセッションの費用（割合の分母）。unknown は、読めなかったセッション数。
     reused は、あるスレッドの merge か end から reuse_window 秒以内に、別のスレッドを新しく始めた組（同じ文脈を読み直した可能性がある）。
     """
-    if not pathlib.Path(path).exists():
+    rows = read(path, "WHERE repo = ?", [repo])
+    if not rows:
         return {"threads": [], "total_cost": 0.0, "first_write_cost": 0.0, "first_base_cost": 0.0, "unknown": 0, "reused": [], "expired": 0, "expired_write_cost": 0.0}
-    con = connect(path)
-    try:
-        con.row_factory = sqlite3.Row
-        rows = [dict(r) for r in con.execute("SELECT * FROM events WHERE repo = ? ORDER BY id", [repo])]
-    finally:
-        con.close()
     session_thread, tools = {}, {}
     for r in rows:
         if r["thread"] and r["kind"] in ("thread_start", "thread_resume") and r["summary"]:

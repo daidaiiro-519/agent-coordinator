@@ -50,6 +50,7 @@ TOOLS = {
         "name": NAME, "note": {**TEXT, "description": "足す指摘"}, "done": {"type": "integer", "minimum": 0, "description": "確認済みにする指摘の番号"}}, ["name"]),
     "events": spec("このリポジトリの記録の新しい順の件数を、古い順に返す", {"count": {"type": "integer", "minimum": 1, "description": "件数。既定は 30"}}),
     "cost": spec("スレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）を返す"),
+    "totals": spec("全部のリポジトリの実行ログを集計し、スレッドごとの件数 ・ 失敗 ・ 時間を返す。Claude Projects のクラウドでは、終わったスレッドも含む。PC で動いたスレッドは含まない"),
     "sweep": spec("PR が MERGED か CLOSED のスレッドを片づける"),
     "keypoints": spec("プロジェクトの要点を返す。text を渡すと、要点をその全文に置き換える。Claude Projects のクラウドでは使えない（要点は、プロジェクトの指示にある）", {"text": {**TEXT, "description": "新しい要点の全文"}}),
 }
@@ -77,7 +78,7 @@ def command(name, a, on_codex=False):
         return ["accept", a["name"], *([a["note"]] if "note" in a else ["--done", str(int(a["done"]))])], env
     if name == "events":
         return ["events", *([str(int(a["count"]))] if a.get("count") else [])], env
-    return [name], env  # list ・ cost ・ sweep ・ keypoints（読む）
+    return [name], env  # list ・ cost ・ totals ・ sweep ・ keypoints（読む）
 
 
 def session_env(meta):
@@ -128,7 +129,7 @@ def call(name, arguments, meta, run=subprocess.run):
     args, env = command(name, arguments, bool(session))
     if isinstance(args, str):
         return failure(args)
-    folders = choose(name, arguments, folder(meta))
+    folders = [folder(meta)] if name == "totals" else choose(name, arguments, folder(meta))  # totals は、リポジトリを分けない
     if isinstance(folders, str):
         return failure(folders)
     note = None
