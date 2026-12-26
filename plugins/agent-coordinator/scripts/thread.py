@@ -121,7 +121,7 @@ def show_totals():
         print(f"読めなかったログ（合計に含まない）：{'、'.join(rep['unread'])}")
     if events.library():
         last = list(rep["pcs"].values())
-        print(f"PC で動いたスレッド：{'回収済みの分だけを含む' if last else 'まだ回収していない'}。新しい分は、PC のツール export に after {last[0] if len(last) == 1 else 0} を渡して回収する")
+        print(f"PC で動いたスレッド：{'回収済みの分だけを含む' if last else 'まだ回収していない'}。新しい分は、PC を使ったスレッドが、PC のツール export に after {last[0] if len(last) == 1 else 0} を渡して回収する")
         print("クラウドのスレッドのトークンは、最後に取得した時点の累積。最新にするには、list_events に session_id（スレッドのセッションの id。cse_ は session_ に変える）、kinds [\"result\"]、limit 100 を渡す（hook が保存する）。結果が 0 件なら、before_id で前のページを取得する")
 
 
