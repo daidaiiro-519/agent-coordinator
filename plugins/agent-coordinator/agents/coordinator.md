@@ -26,4 +26,3 @@ disallowedTools: NotebookEdit
 |---|---|
 | agent-coordinator:coordinator-rules（決まり） | 起動時 |
 | agent-coordinator:coordinator-local（手順） | 起動時 |
-| agent-coordinator:approval-screen（手順） | 人の承認が要る PR の承認画面を作るとき |

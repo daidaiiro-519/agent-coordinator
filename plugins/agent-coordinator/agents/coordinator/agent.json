@@ -15,11 +15,6 @@
     {
       "name": "agent-coordinator:coordinator-local",
       "at": "start"
-    },
-    {
-      "name": "agent-coordinator:approval-screen",
-      "at": "when-needed",
-      "when": "人の承認が要る PR の承認画面を作るとき"
     }
   ],
   "launch": {

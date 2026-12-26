@@ -305,7 +305,7 @@ class ThreadCommand(unittest.TestCase):
         fake = self.merge_fake("人の承認が要るか：要る（動いた振る舞いの受け入れ）")
         code, _, err = self.run_main(fake, "merge", "csv-reader")
         self.assertEqual(code, 1)
-        self.assertIn("承認", err)
+        self.assertRegex(err, r"先頭の 1 行に https://\S+/pull/\d+ を書き")
         self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
         code, _, _ = self.run_main(fake, "merge", "csv-reader", "--approved")
         self.assertEqual(code, 0)

@@ -11,7 +11,7 @@ spec = importlib.util.spec_from_file_location("check_reply_shape", HOOK)
 hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)
 
-URL = "https://claude.ai/artifact/abc123"
+URL = "https://github.com/example/shop/pull/12"
 
 
 def run(message, agent_type="agent-coordinator:coordinator", **extra):
@@ -21,30 +21,9 @@ def run(message, agent_type="agent-coordinator:coordinator", **extra):
 
 
 class CheckReplyShape(unittest.TestCase):
-    def test_location_on_first_line_passes(self):
-        self.assertEqual(run(f"{URL}\n承認をお願いします。")[0], 0)
-        self.assertEqual(run(f"\n\n{URL}\n承認をお願いします。")[0], 0)
-        self.assertEqual(run("https://claude.ai/code/artifact/0a1b\n承認をお願いします。")[0], 0)
-        self.assertEqual(run("/tmp/job/approval-1.html\n承認をお願いします。")[0], 0)
-
-    def test_location_on_a_later_line_is_blocked(self):
-        code, err = run(f"承認をお願いします。\n{URL}")
-        self.assertEqual(code, 2)
-        self.assertIn("先頭の 1 行", err)
-        self.assertIn("2 行目から", err)
-        self.assertEqual(run("結果です。承認が要ります。\n\n/tmp/approval.html")[0], 2)
-
-    def test_replies_without_both_parts_pass(self):
-        self.assertEqual(run(f"図はここです。\n{URL}"), (0, ""))
-        self.assertEqual(run("承認をお願いします。"), (0, ""))
-        self.assertEqual(run("承認が要る件の画面は後で作ります。\nreport.html"), (0, ""))
-
-    def test_rewrite_in_progress_passes(self):
-        self.assertEqual(run(f"承認をお願いします。\n{URL}", stop_hook_active=True), (0, ""))
-
-    def test_only_the_coordinator_is_checked(self):
-        self.assertEqual(run(f"承認をお願いします。\n{URL}", agent_type="agent-coordinator:thread"), (0, ""))
-        self.assertEqual(run(f"承認をお願いします。\n{URL}", agent_type=None), (0, ""))
+    def test_replies_without_a_pending_approval_pass(self):
+        for message in (f"検索画面を直しました。\n{URL}", "承認をお願いします。", f"承認は要りません。\n{URL}"):
+            self.assertEqual(run(message), (0, ""))
 
     def test_unreadable_input_does_not_block(self):
         for raw in ["{not json", "", "[]", "null", '{"agent_type": "agent-coordinator:coordinator"}',
@@ -64,14 +43,16 @@ class PendingApproval(unittest.TestCase):
         self.dir.mkdir(parents=True)
         (self.dir / "csv-reader").write_text("")
 
-    def test_pending_without_location_is_blocked(self):
+    def test_pending_without_the_pull_request_first_is_blocked(self):
         code, err = run("csv-reader ができました。マージしてよいですか。", cwd=self.tmp.name)
         self.assertEqual(code, 2)
         self.assertIn("csv-reader", err)
-        self.assertIn("approval-screen", err)
+        self.assertIn("PR の URL", err)
+        self.assertIn("変更の要点", err)
+        self.assertEqual(run(f"承認をお願いします。\n{URL}", cwd=self.tmp.name)[0], 2)
 
-    def test_pending_with_location_first_passes_and_is_marked_asked(self):
-        self.assertEqual(run(f"{URL}\n承認をお願いします。", cwd=self.tmp.name), (0, ""))
+    def test_pending_with_the_pull_request_first_passes_and_is_marked_asked(self):
+        self.assertEqual(run(f"\n[検索画面の修正]({URL})\n承認をお願いします。", cwd=self.tmp.name), (0, ""))
         self.assertTrue((self.dir / "csv-reader.asked").exists())
         self.assertEqual(run("別の質問への答えです。", cwd=self.tmp.name), (0, ""))
 

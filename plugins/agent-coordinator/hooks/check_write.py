@@ -3,7 +3,7 @@
 
 スレッド（入力の agent_type が agent-coordinator:thread か、環境変数 AGENT_COORDINATOR_ROLE=thread）：memory（~/.claude/projects/<プロジェクト>/memory/ の下）に書くのを止める。
 プロジェクトの要点は memory の MEMORY.md に置き、書き換えるのはコーディネーターだけ。スレッドは、返事に「要点の変更」を書く。
-コーディネーター（agent_type が agent-coordinator:coordinator）：memory と /tmp（承認画面の JSON・HTML）のほかに書くのを止める。ファイルを書くことは作業なので、スレッドに渡す。
+コーディネーター（agent_type が agent-coordinator:coordinator）：memory と /tmp（一時ファイル）のほかに書くのを止める。ファイルを書くことは作業なので、スレッドに渡す。
 memory の場所を設定で変えている場合（autoMemoryDirectory）と、Bash で書く場合は、止められない。
 """
 import json
@@ -16,7 +16,7 @@ import sys
 
 MEMORY_PATH = re.compile(r"(^|/)\.claude/projects/[^/]+/memory(/|$)")
 COORDINATOR_MESSAGE = (
-    "コーディネーターが書くのは、memory の要点と、/tmp の下の承認画面だけです。"
+    "コーディネーターが書くのは、memory の要点と、/tmp の下の一時ファイルだけです。"
     "ほかのファイルを書くことは作業なので、スレッドに渡してください。"
 )
 MESSAGE = (
