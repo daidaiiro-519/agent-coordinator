@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """イベントの記録のフック（PostToolUse・PostToolUseFailure・UserPromptSubmit・Stop・SubagentStop・PreCompact・Notification）。
 
-入力を、プラグインの保存場所の events.db に 1 行にして足す。記録の失敗では、何も返さず、作業を止めない。
+入力を、記録の保存先（手元はプラグインの保存場所の events.db、Claude Projects のクラウドはライブラリ）に 1 行にして足す。記録の失敗では、何も返さず、作業を止めない。
 ツールの出力や、プロンプトの全文は、保存しない（要約は 200 文字まで）。
 Stop と SubagentStop では、transcript の usage から、その時点までのトークンの合計と文脈の大きさを足す（合計は累積で、差を取って使う）。
 """
 import json
 import os
 import pathlib
+import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
@@ -37,6 +38,15 @@ def summarize(data):
     return data.get("message") or ""
 
 
+def project_thread(data):
+    """Claude Projects のスレッドの id（cmsg_…）。会話に届く知らせ（wake）の先頭の thread から取る。無ければ None。"""
+    text = data.get("prompt")
+    if not events.pulls.cloud() or not isinstance(text, str) or not text.lstrip().startswith("<wake "):
+        return None
+    found = re.search(r'<thread ts="(cmsg_\w+)"', text[:2000])
+    return found and found.group(1)
+
+
 def row(data):
     event = data.get("hook_event_name")
     if event not in KIND:
@@ -45,7 +55,7 @@ def row(data):
         session=data.get("session_id"),
         role=os.environ.get("AGENT_COORDINATOR_ROLE") or data.get("agent_type"),
         agent_id=data.get("agent_id"),
-        thread=os.environ.get("AGENT_COORDINATOR_THREAD") or None,
+        thread=os.environ.get("AGENT_COORDINATOR_THREAD") or project_thread(data),
         kind=KIND[event],
         model=data.get("model") if isinstance(data.get("model"), str) else None,
     )
@@ -63,7 +73,7 @@ def main():
         data = json.loads(sys.stdin.read())
         fields = row(data) if isinstance(data, dict) else None
         if fields:
-            events.record(events.db_path(), repo=events.repo_root(data.get("cwd") or os.getcwd()), **fields)
+            events.record_here(repo=events.repo_root(data.get("cwd") or os.getcwd()), **fields)
     except Exception:
         pass
     return 0

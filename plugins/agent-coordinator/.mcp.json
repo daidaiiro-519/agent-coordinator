@@ -240,6 +240,20 @@
           }
         },
         {
+          "name": "totals",
+          "description": "全部のリポジトリの実行ログを集計し、スレッドごとの件数 ・ 失敗 ・ 時間を返す。Claude Projects のクラウドでは、終わったスレッドも含む。PC で動いたスレッドは含まない",
+          "inputSchema": {
+            "properties": {
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
+            "required": [],
+            "type": "object"
+          }
+        },
+        {
           "name": "sweep",
           "description": "PR が MERGED か CLOSED のスレッドを片づける",
           "inputSchema": {

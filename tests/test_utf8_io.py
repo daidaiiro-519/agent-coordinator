@@ -12,6 +12,8 @@ import subprocess
 import sys
 import unittest
 
+os.environ["AGENT_COORDINATOR_LIBRARY"] = ""  # 本物のライブラリに、試験の行を足さない
+
 PLUGIN = pathlib.Path(__file__).resolve().parents[1] / "plugins" / "agent-coordinator"
 WINDOWS_LIKE = {**os.environ, "PYTHONIOENCODING": "cp932"}
 NAME = "日本語の名前"

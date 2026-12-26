@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 PLUGIN = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator"
+os.environ["AGENT_COORDINATOR_LIBRARY"] = ""  # 本物のライブラリに、試験の行を足さない
 sys.path.insert(0, str(PLUGIN / "scripts"))
 import events  # noqa: E402
 
@@ -296,6 +297,73 @@ class CostReport(unittest.TestCase):
         self.rec(100 + 4000, kind="thread_start", thread="c")
         rep = events.cost_report(self.db, "/r")
         self.assertEqual(rep["reused"], [("b", "a", 600)])
+
+
+class Library(unittest.TestCase):
+    """Claude Projects のクラウド。スレッドごとにマシンが分かれ、ライブラリだけを共有する。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.library = self.root / "library"
+        self.library.mkdir()
+
+    def machine(self, name, **extra):
+        env = {k: v for k, v in os.environ.items() if k not in ("AGENT_COORDINATOR_DATA", "AGENT_COORDINATOR_THREAD")}
+        return {**env, "CLAUDE_CODE_PROJECTS_SESSION": "1", "CLAUDE_CODE_REMOTE": "true", "AGENT_COORDINATOR_LIBRARY": str(self.library),
+                "CLAUDE_PLUGIN_DATA": str(self.root / name), "CLAUDE_CODE_REMOTE_SESSION_ID": name, **extra}
+
+    def hook(self, env, **data):
+        r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"cwd": str(self.root), "session_id": "s-" + env["CLAUDE_CODE_REMOTE_SESSION_ID"], **data}), env=env, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0)
+
+    def tool(self, env, n, event="PostToolUse"):
+        self.hook(env, hook_event_name=event, tool_name="Bash", tool_input={"command": f"c{n}"}, duration_ms=60000)
+
+    def test_ended_thread_is_still_counted_from_another_thread(self):
+        a, b = self.machine("cse_a"), self.machine("cse_b")
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt='<wake reason="mention"> <project id="chan_1"> <thread ts="cmsg_A">')
+        self.tool(a, 1)
+        self.tool(a, 2, "PostToolUseFailure")
+        self.tool(b, 1)
+        self.assertFalse((self.root / "cse_a").exists())  # マシンの中には何も無い。消えても失わない
+        with mock.patch.dict(os.environ, b, clear=True):
+            rep = events.totals(events.db_path())
+            self.assertEqual([(t["name"], t["count"], t["failed"], t["tool_ms"]) for t in rep["threads"]], [("cmsg_A", 3, 1, 120000), ("cse_b", 1, 0, 60000)])
+            self.assertEqual(rep["unread"], [])
+            self.assertEqual([r["summary"] for r in events.recent(events.db_path(), 2)], ["c2", "c1"])
+        out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "totals"], cwd=self.root, env=b, capture_output=True, text=True, encoding="utf-8")
+        self.assertIn("合計 2 スレッド、4 件、失敗 1 件、ツールの実行時間 3.0 分", out.stdout, out.stderr)
+
+    def test_two_threads_writing_at_once_lose_no_rows(self):
+        code = "import sys; sys.path.insert(0, %r); import events\nfor k in range(50): events.record_here(kind='tool', summary=str(k))" % str(PLUGIN / "scripts")
+        procs = [subprocess.Popen([sys.executable, "-c", code], env=self.machine(n)) for n in ("cse_a", "cse_b")]
+        self.assertEqual([p.wait() for p in procs], [0, 0])
+        with mock.patch.dict(os.environ, self.machine("cse_c"), clear=True):
+            self.assertEqual([t["count"] for t in events.totals(events.db_path())["threads"]], [50, 50])
+
+    def test_unwritable_library_falls_back_to_the_machine(self):
+        env = self.machine("cse_a")
+        (self.library / events.LOGS).write_text("フォルダでない")
+        self.tool(env, 1)
+        (self.library / events.LOGS).unlink()
+        self.tool(env, 2)
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual([(t["name"], t["count"]) for t in events.totals(events.db_path())["threads"]], [("cse_a", 2)])
+
+    def test_a_broken_file_is_reported_and_the_rest_is_counted(self):
+        env = self.machine("cse_a")
+        self.tool(env, 1)
+        (self.library / events.LOGS / "cse_x.db").write_bytes(b"x" * 5000)
+        with mock.patch.dict(os.environ, env, clear=True):
+            rep = events.totals(events.db_path())
+        self.assertEqual(([t["count"] for t in rep["threads"]], rep["unread"]), ([1], ["cse_x"]))
+
+    def test_the_pc_keeps_its_own_file(self):
+        for extra in ({"CLAUDE_CODE_REMOTE": ""}, {"CLAUDE_CODE_PROJECTS_SESSION": ""}, {"AGENT_COORDINATOR_LIBRARY": str(self.root / "none")}):
+            with mock.patch.dict(os.environ, self.machine("cse_a", **extra), clear=True):
+                self.assertEqual(events.db_path(), self.root / "cse_a" / "events.db")
 
 
 class Concurrency(unittest.TestCase):

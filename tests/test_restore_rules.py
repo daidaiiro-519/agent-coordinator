@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 
+os.environ["AGENT_COORDINATOR_LIBRARY"] = ""  # 本物のライブラリに、試験の行を足さない
+
 HOOK = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/hooks/restore_rules.py"
 spec = importlib.util.spec_from_file_location("restore_rules", HOOK)
 hook = importlib.util.module_from_spec(spec)

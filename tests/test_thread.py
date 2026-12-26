@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+__import__("os").environ["AGENT_COORDINATOR_LIBRARY"] = ""  # 本物のライブラリに、試験の行を足さない
+
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/scripts/thread.py"
 spec = importlib.util.spec_from_file_location("thread", SCRIPT)
 thread = importlib.util.module_from_spec(spec)
