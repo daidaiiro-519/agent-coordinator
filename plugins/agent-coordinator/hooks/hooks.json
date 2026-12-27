@@ -95,7 +95,7 @@
         ]
       },
       {
-        "matcher": "mcp__.*__(post_message|request_decision)|SendMessage",
+        "matcher": "mcp__.*__post_message|SendMessage",
         "hooks": [
           {
             "type": "command",

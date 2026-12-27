@@ -17,6 +17,7 @@ import check_remarks  # noqa: E402
 import events  # noqa: E402
 
 CARD, POST = "mcp__hearthbot__request_decision", "mcp__hearthbot__post_message"
+ASKING = {"text": "確認してください", "update_type": "result", "attached_outputs": [{"kind": "file", "ref": "/x"}]}  # 成果物の確認を頼む投稿
 
 
 class Remarks(unittest.TestCase):
@@ -39,9 +40,9 @@ class Remarks(unittest.TestCase):
         self.assertEqual(r.returncode, code, r.stderr)
         return r.stdout + r.stderr
 
-    def send(self, env, tool=CARD, raw=None, cwd=None, session=None, **data):
+    def send(self, env, tool=POST, raw=None, cwd=None, session=None, **data):
         """hook を動かし、止めた理由を返す。止めなければ None。"""
-        data = {"cwd": str(cwd or self.root), "session_id": session or env["CLAUDE_CODE_REMOTE_SESSION_ID"], "tool_name": tool, "tool_input": {}, **data}
+        data = {"cwd": str(cwd or self.root), "session_id": session or env["CLAUDE_CODE_REMOTE_SESSION_ID"], "tool_name": tool, "tool_input": ASKING, **data}
         r = subprocess.run([sys.executable, str(HOOK)], input=raw if raw is not None else json.dumps(data), env=env, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         if not r.stdout:
@@ -64,7 +65,7 @@ class Remarks(unittest.TestCase):
 
         def send(wait):
             clock[0] += wait
-            data = {"cwd": str(self.root), "session_id": "s", "tool_name": CARD, "tool_input": {}}
+            data = {"cwd": str(self.root), "session_id": "s", "tool_name": POST, "tool_input": ASKING}
             return check_remarks.reason(data, os.environ, clock[0])
 
         with mock.patch.dict(os.environ, self.a, clear=True), mock.patch.object(events.time, "time", lambda: clock[0]):
@@ -89,22 +90,23 @@ class Remarks(unittest.TestCase):
     def test_every_request_of_the_same_response_is_stopped_and_the_next_response_passes(self):
         self.cli(self.b, "remark", "範囲", "指摘")
         clock = [1_800_000_000.0]
-        def send(tool, wait):
+
+        def send(wait):
             clock[0] += wait
-            data = {"cwd": str(self.root), "session_id": "s", "tool_name": tool, "tool_input": {"update_type": "ready"}}
+            data = {"cwd": str(self.root), "session_id": "s", "tool_name": POST, "tool_input": ASKING}
             return check_remarks.reason(data, os.environ, clock[0])
+
         with mock.patch.dict(os.environ, self.a, clear=True), mock.patch.object(events.time, "time", lambda: clock[0]):
-            self.assertIn("過去の指摘 1 件", send(CARD, 0))
-            self.assertEqual(send(CARD, 1), check_remarks.AGAIN)  # 同じ応答の、2 枚目のカード
-            self.assertEqual(send(POST, 4), check_remarks.AGAIN)  # 書き終わるのが遅い、同じ応答の投稿
-            self.assertIsNone(send(CARD, 5))
-            self.assertIsNone(send(POST, 3))
+            self.assertIn("過去の指摘 1 件", send(0))
+            self.assertEqual(send(1), check_remarks.AGAIN)  # 同じ応答の、2 つ目の投稿
+            self.assertIsNone(send(5))
+            self.assertIsNone(send(3))
 
     def test_only_requests_for_confirmation_are_stopped(self):
         self.cli(self.b, "remark", "範囲", "指摘")
         file = [{"kind": "file", "ref": "/x"}]
         for i, (tool, given, extra, stops) in enumerate([
-                (CARD, {}, {}, True), (POST, {"update_type": "ready"}, {}, True), (POST, {"update_type": "needs_you"}, {}, True),
+                (CARD, {"question": "PR 12 をマージしますか？"}, {}, False), (POST, {"update_type": "ready"}, {}, True), (POST, {"update_type": "needs_you"}, {}, True),
                 (POST, {"update_type": "result", "attached_outputs": file}, {}, True), (POST, {"update_type": "result"}, {}, False),
                 (POST, {"update_type": "progress", "attached_outputs": file}, {}, False), ("mcp__x__react", {}, {}, False), ("Bash", {}, {}, False),
                 ("SendMessage", {"message": "x"}, {"agent_type": "agent-coordinator:thread"}, True), ("SendMessage", {"message": "x"}, {}, False)]):

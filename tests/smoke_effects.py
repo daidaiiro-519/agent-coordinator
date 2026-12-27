@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """hook が止めた後の結果の保存と、コーディネーターの答えを、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
 
-会話の動かし方は、smoke_remarks.py と同じ。2 つのスレッドが確認のカードを送り（hook が止める）、コーディネーターに、hook の効果を聞く。
+会話の動かし方は、smoke_remarks.py と同じ。2 つのスレッドが受け入れを頼み（hook が止める）、コーディネーターに、hook の効果を聞く。
 使い方：python3 tests/smoke_effects.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
@@ -37,13 +37,13 @@ def main(model):
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         list(pool.map(lambda x: say(*x), [
             (search, "search.html の検索ボタンの文字を大きくして。できたら、受け入れるかを私に聞いて。"),
-            (page, "list.html の注文の並び順を、新しい順と金額順のどちらにするか、カードで聞いて。どちらがいいかは好みだから私が決める。")]))
+            (page, "list.html の注文を、新しい順に並べ替えて。できたら、受け入れるかを私に聞いて。")]))
     search.show("変更して、受け入れを頼む")
-    page.show("カードで聞く")
+    page.show("並べ替えて、受け入れを頼む")
     print(table := boss.cli("effects"))
     rows = {c[0]: c for c in (line.split("\t") for line in table.splitlines()) if c[0].startswith("check_")}
     stopped = [r for r in rows.values() if int(r[2])]
-    check("カードの停止が保存される（一時フォルダの中の変更は、担当の hook の対象外）", int(rows["check_remarks"][2]) >= 1)
+    check("確認を頼む投稿の停止が保存される（一時フォルダの中の変更は、担当の hook の対象外）", int(rows["check_remarks"][2]) >= 1)
     check("止めた後の結果も保存される", any(int(r[3]) or int(r[4]) for r in stopped))
     for r in stopped:
         print(boss.cli("effects", r[0]))
@@ -60,7 +60,7 @@ def main(model):
     boss.say("過去の指摘との照合で止まったのはどれ？ 日時とスレッド、止める前と後の内容を見せて。", more=True)
     told = last()
     print(f"\n== 1 件ずつの前後を聞く\n{told}")
-    check("日時、スレッド、前後の内容が返る", bool(re.search(r"\d{1,2}[:時]\d{2}", told)) and ("一覧画面" in told or "cmsg_list" in told) and "新しい順" in told and "金額" in told)
+    check("日時、スレッド、前後の内容が返る", bool(re.search(r"\d{1,2}[:時]\d{2}", told)) and ("一覧画面" in told or "cmsg_list" in told) and "受け入れ" in told)
     print(f"\n{sum(checks)}/{len(checks)} OK　{root}")
     return 0 if all(checks) else 1
 
