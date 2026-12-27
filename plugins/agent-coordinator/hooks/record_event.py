@@ -39,7 +39,7 @@ def summarize(data):
     if tool == "SendMessage":
         return f"to {ti.get('to')}"
     if tool:
-        return ti.get("file_path") or ti.get("path") or ti.get("pattern") or ti.get("action") or ""
+        return ti.get("file_path") or ti.get("path") or ti.get("pattern") or ti.get("action") or ti.get("update_type") or ""
     if data.get("hook_event_name") == "UserPromptSubmit":
         return data.get("prompt")
     return data.get("message") or ""
@@ -78,13 +78,14 @@ def row(data):
 
 
 def progress(data, now):
-    """長い作業のチェックリストが更新されたとき、会話に足す文。要らないときは None。時間は、利用者の最後の発言（無ければ、最初に届いた知らせ）から数える。"""
+    """長い作業のチェックリストが更新されたとき、依頼から過ぎた分。案内が要らないときは None。時間は、この会話での、利用者の最後の発言（無ければ、最初に届いた知らせ）から数える。"""
     if data.get("hook_event_name") != "PostToolUse" or not str(data.get("tool_name")).endswith("__update_progress_checklist") or not events.pulls.cloud():
         return None
     path = events.db_path()
-    asked = events.read(path, "WHERE kind = 'said'", limit=1) or events.read(path, "WHERE kind = 'prompt'")[:1]
+    mine = lambda kind: [r for r in events.read(path, "WHERE kind = ?", [kind]) if r["source"] in (None, events.cloud_session())]  # ログは、全部のスレッドの分が読める
+    asked = mine("said")[-1:] or mine("prompt")[:1]
     passed = now - asked[0]["ts"] if asked else 0
-    return PROGRESS.format(minutes=int(passed // 60)) if passed > LONG_SECONDS else None
+    return int(passed // 60) if passed > LONG_SECONDS else None
 
 
 def main():
@@ -101,8 +102,9 @@ def main():
                 for used in events.usage_rows((data.get("tool_input") or {}).get("session_id"), data.get("tool_response")):
                     events.record_here(repo=repo, **used)
             effects.after(data)
-            if text := progress(data, time.time()):
-                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}, ensure_ascii=False))
+            if minutes := progress(data, time.time()):
+                events.record_here(repo=repo, **{**fields, "kind": "progress_ask", "summary": str(minutes), "duration_ms": None})
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": PROGRESS.format(minutes=minutes)}}, ensure_ascii=False))
     except Exception:
         pass
     return 0
