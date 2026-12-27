@@ -262,7 +262,7 @@ def cancel_remark(key):
 
 
 def show_claims():
-    found, unread = events.claims(events.db_path(), events.repo_root(os.getcwd()), os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    found, unread = events.claims(events.db_path(), events.repo_root(os.getcwd()), events.session_id())
     print(f"担当中の作業 {len(found)} 件")
     for c in found:
         print(f"- {events.claim_line(c)}、番号 {c['key']}{'（この会話）' if c['mine'] else ''}")
@@ -273,7 +273,7 @@ def show_claims():
 def claim(target, work):
     if not target.strip() or not work.strip():
         fail("対象と内容を渡す")
-    root, session = events.repo_root(os.getcwd()), os.environ.get("CLAUDE_CODE_SESSION_ID")
+    root, session = events.repo_root(os.getcwd()), events.session_id()
     print("担当を保存した" if events.save_claim(root, session, target, work) else "この会話が担当中の対象")
     others = [c for c in events.claims(events.db_path(), root, session)[0] if not c["mine"]]
     if others:
@@ -282,14 +282,14 @@ def claim(target, work):
 
 
 def end_claim(key=None):
-    ended = events.end_claims(events.repo_root(os.getcwd()), os.environ.get("CLAUDE_CODE_SESSION_ID"), key)
+    ended = events.end_claims(events.repo_root(os.getcwd()), events.session_id(), key)
     if key and not ended:
         fail(f"番号 {key} の担当が無い。claims で番号を確認する")
     print(f"担当を終えた {len(ended)} 件")
 
 
 def show_pendings():
-    root, session = events.repo_root(os.getcwd()), os.environ.get("CLAUDE_CODE_SESSION_ID")
+    root, session = events.repo_root(os.getcwd()), events.session_id()
     found, unread = pending.pendings(events.db_path(), root, session)
     print(f"利用者の確認待ち {len(found)} 件")
     for p in found:
@@ -304,11 +304,11 @@ def save_pending(what, url=""):
         fail("頼む確認の内容を渡す")
     if url and not url.startswith("https://"):
         fail("url は https:// から始まる URL を渡す")
-    print("確認待ちを保存した" if pending.save(events.repo_root(os.getcwd()), os.environ.get("CLAUDE_CODE_SESSION_ID"), what, url) else "この会話で確認待ちの内容")
+    print("確認待ちを保存した" if pending.save(events.repo_root(os.getcwd()), events.session_id(), what, url) else "この会話で確認待ちの内容")
 
 
 def end_pending(key=None):
-    ended = pending.end(events.repo_root(os.getcwd()), os.environ.get("CLAUDE_CODE_SESSION_ID"), key)
+    ended = pending.end(events.repo_root(os.getcwd()), events.session_id(), key)
     if key and not ended:
         fail(f"番号 {key} の確認待ちが無い。pendings で番号を確認する")
     print(f"確認待ちを終えた {len(ended)} 件")

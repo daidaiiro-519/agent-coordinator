@@ -74,6 +74,11 @@ def repo_root(cwd):
     return str(pathlib.Path(r.stdout.strip()).parent) if r.returncode == 0 and r.stdout.strip() else str(pathlib.Path(cwd).resolve())
 
 
+def session_id():
+    """この会話の id。Codex のツールの呼び出しでは CODEX_THREAD_ID（mcp.py が渡す）、Claude Code では CLAUDE_CODE_SESSION_ID。"""
+    return os.environ.get("CODEX_THREAD_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID")
+
+
 LIBRARY = "/mnt/project-files"  # Claude Projects のクラウドのスレッドが共有する、プロジェクトのファイルの保存場所
 LOGS = "agent-coordinator-logs"
 
@@ -492,7 +497,7 @@ def save_remark(repo, scope, text, ts=None):
     used = {int(r["ts"] * 1000) for r in read(path, "WHERE kind = 'remark'")}
     while int(ts * 1000) in used:  # 番号は時刻で決まるので、同じ時刻の指摘をずらす
         ts += 0.001
-    record_here(repo=repo, session=os.environ.get("CLAUDE_CODE_SESSION_ID"), kind="remark", tool=scope, summary=text, ts=ts)
+    record_here(repo=repo, session=session_id(), kind="remark", tool=scope, summary=text, ts=ts)
     return True
 
 
@@ -502,7 +507,7 @@ def cancel_remark(repo, key):
     found = next((r for r in remarks(path, repo)[0] if r["key"] == key), None)
     if found:
         for r in read(path, "WHERE kind = 'remark' AND summary = ? AND tool = ?", [found["text"], found["scope"]]):
-            record_here(repo=repo, session=os.environ.get("CLAUDE_CODE_SESSION_ID"), kind="remark_cancel", summary=said_key(r))
+            record_here(repo=repo, session=session_id(), kind="remark_cancel", summary=said_key(r))
     return found
 
 

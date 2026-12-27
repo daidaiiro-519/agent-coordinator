@@ -155,12 +155,15 @@ class LocalCodex(WithFakeCodex):
             with mock.patch.object(codex.os, "unlink", side_effect=held):
                 self.assertEqual(codex.start(self.root, "csv", "-", "default", "依頼"), ("t-1", None))
             self.assertEqual(self.row(codex, "csv")["state"], "done")
-            left, = self.base.glob("agent-coordinator-csv-*.jsonl")
+            left, = self.base.glob("agent-coordinator-codex-csv-*.jsonl")
             codex.start(self.root, "web", "-", "default", "依頼")
             self.assertTrue(left.exists())  # 新しい物は、ほかの起動が使っているかもしれないので残す
             os.utime(left, (1, 1))
+            other = self.base / "agent-coordinator-export.jsonl"  # 起動の出力ではないファイルは、古くても消さない
+            other.write_text("x")
+            os.utime(other, (1, 1))
             codex.start(self.root, "doc", "-", "default", "依頼")
-        self.assertEqual(list(self.base.glob("agent-coordinator-*.jsonl")), [])
+        self.assertEqual(list(self.base.glob("agent-coordinator-*.jsonl")), [other])
 
     def test_start_without_a_thread_id_gives_the_reason_while_the_output_is_held(self):
         with mock.patch.dict(os.environ, {"FAKE_CODEX_TREES": str(self.calls)}), mock.patch.object(tempfile, "tempdir", str(self.base)), \

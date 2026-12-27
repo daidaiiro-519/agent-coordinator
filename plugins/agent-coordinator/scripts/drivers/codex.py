@@ -16,6 +16,7 @@ import role  # noqa: E402
 NAME = "codex"
 # 作業フォルダに書け、承認が要る操作（push など）は、Codex の自動の審査に回す
 FLAGS = ["--approve-for-me", "--worktree", "--json"]
+OUTPUT = "agent-coordinator-codex-"  # codex exec の出力のファイルの名前の先頭。後で消すとき、ほかのファイルと見分ける
 
 
 def rpc(root, requests, seconds=20):
@@ -147,7 +148,7 @@ def discard(path):
 
 def discard_old(hours=24):
     """前に消せなかった出力を消す。まだ codex が使っている物は、discard がそのまま残す。"""
-    for old in pathlib.Path(tempfile.gettempdir()).glob("agent-coordinator-*.jsonl"):
+    for old in pathlib.Path(tempfile.gettempdir()).glob(OUTPUT + "*.jsonl"):
         try:
             if old.stat().st_mtime < time.time() - hours * 3600:
                 discard(old)
@@ -160,7 +161,7 @@ def start(root, name, agent, model, body):
     model_flags = [] if model in ("", "-", "default") else ["-m", model]
     env = {**os.environ, "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}  # hook が、スレッドの役割と名前を見分ける
     discard_old()
-    fd, path = tempfile.mkstemp(prefix=f"agent-coordinator-{name}-", suffix=".jsonl")
+    fd, path = tempfile.mkstemp(prefix=f"{OUTPUT}{name}-", suffix=".jsonl")
     try:
         with os.fdopen(fd, "w") as out:
             process = subprocess.Popen(["codex", "exec", *FLAGS, *model_flags, first_line(name) + "\n\n" + body], cwd=str(root), env=env,
