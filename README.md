@@ -189,7 +189,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `plugins/agent-coordinator/hooks/check_claims.py` | 依頼が届いたときに、担当中の作業を会話に足し、担当を保存していないスレッドの最初の変更（ファイル ・ git の commit と push ・ アーティファクト）を一度だけ止めるフック。スレッドを閉じたときに、担当を終える |
 | `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、ほかの操作を止めるフック。本文のある通知では止めない。開けないときは、3 回で止めるのをやめる。長い作業の間は、3 分ごとに、操作を止めずに、新しい通知の確認を促す |
 | `plugins/agent-coordinator/hooks/check_handoff.py` | PC のセッションを始めるとき、保存した指摘と、ほかのスレッドが担当中の作業が依頼文に入るまで止めるフック。渡す物が無いときと、3 回止めたときは止めない |
-| `plugins/agent-coordinator/scripts/effects.py` ・ `tests/test_effects.py` | hook が止めた操作と、その後の結果の保存 ・ 集計と、その単体テスト。止める hook が `stopped` を、`record_event.py` が `after` を呼ぶ。新しい停止は加えない。変更するファイルと公開するページの本文は保存しない。比べるための全文は、マシンの中に置き、送り直すか 1 時間がたつと、次の操作で消す |
+| `plugins/agent-coordinator/scripts/effects.py` ・ `tests/test_effects.py` | hook が止めた操作と、その後の結果の保存 ・ 集計と、その単体テスト。止める hook が `stopped` を、`record_event.py` が `after` を呼ぶ。新しい停止は加えない。ファイルを書くツール、公開するページ、シェルのヒアドキュメントの本文は保存しない。比べるための文は、マシンの中に置き、送り直すか 1 時間がたつと、次の操作で消す |
 | `plugins/agent-coordinator/hooks/sweep_on_start.py` | SessionStart のフック。コーディネーターが始まるとき、PR がマージ済みか閉じたスレッドを片づける（`thread.py sweep`。キャッシュが生きているスレッドは残る）。失敗しても開始を止めない |
 | `plugins/agent-coordinator/hooks/check_artifact_read.py` | コーディネーターが Artifact の本文を読むのを止めるフック |
 | `plugins/agent-coordinator/hooks/check_agent_call.py` | コーディネーターが Agent ツールでサブエージェントを呼ぶのを止めるフック |

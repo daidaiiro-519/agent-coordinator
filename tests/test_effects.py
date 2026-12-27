@@ -98,7 +98,15 @@ class Effects(unittest.TestCase):
         self.assertEqual((d["result"], d["before"], d["after"]), ("changed", "/work/a.md", "/work/a.md"))
         self.assertTrue(self.hook("check_claims", tool="mcp__x__publish_version", given={"title": "検索", "content": "SECRET 3"}, env=self.b))
         self.assertEqual(self.details()[0]["before"], "title：検索")
-        self.assertNotIn("SECRET", str([r["summary"] for f in (self.root / "library").rglob("*.db") for r in events.read(f)]))
+        script = "cat > a.txt <<'EOF'\nSECRET 4\nEOF\ngit commit -m 追加"
+        c = self.machine("cse_c")
+        self.assertTrue(self.hook("check_claims", tool="Bash", given={"command": script}, env=c))
+        self.assertNotIn("SECRET", "".join(p.read_text(encoding="utf-8") for p in self.root.glob("cse_*/stops/*/*")))
+        self.done("Bash", {"command": script.replace("SECRET 4", "SECRET 5")}, env=c)
+        d = self.details()[0]
+        self.assertEqual((d["name"], d["result"]), ("cse_c", "changed"))
+        self.assertIn("git commit -m 追加", d["before"])
+        self.assertNotIn("SECRET", str([r["summary"] for f in (self.root / "library").rglob("*.db") for r in events.read(f) if r["kind"].startswith("hook_")]))
 
     def test_long_requests_are_compared_in_full(self):
         long = "手順を更新する。" * 2000

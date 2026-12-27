@@ -1,12 +1,13 @@
 """hook が操作を止めた回数と、止めた後の結果の、保存と集計。
 
-- stopped：操作を止める hook が、止めるときに呼ぶ。ログに kind = hook_stop の行を足し、止めた操作の全文を、マシンの中のファイルに置く。
+- stopped：操作を止める hook が、止めるときに呼ぶ。ログに kind = hook_stop の行を足し、比べるための文を、マシンの中のファイルに置く。
 - after：hooks/record_event.py が、操作の終わりに呼ぶ。止めた操作の送り直しなら、kind = hook_after の行を足し、ファイルを消す。止めた操作が無ければ、フォルダを見るだけで終わる。
 - report・details：保存した行を読み、hook ごとの件数と、1 件ずつの前後を返す。
 
-内容が変わったかだけを保存し、直し方の良し悪しは判断しない。ファイルとページの本文は保存しない。読み書きの失敗では、作業を止めない。
+内容が変わったかだけを保存し、直し方の良し悪しは判断しない。ファイルを書くツール、公開するページ、シェルのヒアドキュメントの本文は保存せず、変わったかだけをハッシュで比べる。読み書きの失敗では、作業を止めない。
 """
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -25,13 +26,14 @@ WINDOW = 3600  # 止めてからこの秒数の間の操作を、送り直しと
 TEXT_MAX, PART_MAX = 1000, 200
 FILES = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 MAIN = ("question", "text", "instructions", "message", "prompt")  # 送る操作の本文。選択肢などの同じ部分で、別の送信を似ていると見なさないように、本文だけを比べる
+HEREDOC = re.compile(r"(<<-?\s*(['\"]?)(\w+)\2[^\n]*\n).*?(\n[ \t]*\3[ \t]*(?=\n|$)|\Z)", re.S)
 BODIES = ("content", "html", "edits", "files")  # 公開するページの本文。保存しない
 
 
 def main_text(data):
     """送り直しかを見分けるための文。"""
     given = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-    return next((given[k] for k in MAIN if isinstance(given.get(k), str) and given[k].strip()), None) or content(data)[0]
+    return next((given[k] for k in MAIN if isinstance(given.get(k), str) and given[k].strip()), None) or content(data)[1]
 
 
 def flat(value, name=""):
@@ -42,16 +44,20 @@ def flat(value, name=""):
     return "" if value in (None, "") else f"{name}：{value}" if name else str(value)
 
 
+def digest(text):
+    return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
+
+
 def content(data):
-    """操作の内容。戻り値: (比べるための全文, 保存する文)"""
+    """操作の内容。戻り値: (全文のハッシュ, 保存する文)"""
     if data.get("hook_event_name") == "Stop":
-        return (text := str(data.get("last_assistant_message") or "")), text
+        return digest(text := str(data.get("last_assistant_message") or "")), text
     given = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-    full = json.dumps(given, ensure_ascii=False, sort_keys=True)
+    full = digest(json.dumps(given, ensure_ascii=False, sort_keys=True))
     if data.get("tool_name") in FILES and "command" not in given:
         return full, str(given.get("file_path") or given.get("notebook_path") or "")
     if set(given) <= {"command", "description", "timeout", "run_in_background"} and "command" in given:
-        return str(given["command"]), str(given["command"])
+        return digest(str(given["command"])), HEREDOC.sub(r"\1（本文）\4", str(given["command"]))
     return full, flat({k: v for k, v in given.items() if k not in BODIES})
 
 
