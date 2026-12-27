@@ -17,6 +17,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_need  # noqa: E402
 import check_pending  # noqa: E402
+import effects  # noqa: E402
 import events  # noqa: E402
 import role  # noqa: E402
 
@@ -81,9 +82,12 @@ def reason(data, env, now, room=TEXT_MAX):
 def both(data, env, now):
     """判断の必要性、確認待ちの一覧、過去の指摘の、止める理由。止めないときは None。"""
     path, repo = events.db_path(), events.repo_root(data.get("cwd") or os.getcwd())
-    found = [why for check in (check_need, check_pending) if (why := check.reason(data, path, repo, now))]
-    past = reason(data, env, now, TEXT_MAX - sum(map(len, found)))
-    return "\n\n".join([*found, *([past] if past else [])]) or None
+    found = {check.__name__: why for check in (check_need, check_pending) if (why := check.reason(data, path, repo, now))}
+    if past := reason(data, env, now, TEXT_MAX - sum(map(len, found.values()))):
+        found["check_remarks"] = past
+    for hook in found:
+        effects.stopped(data, hook)
+    return "\n\n".join(found.values()) or None
 
 
 def main():

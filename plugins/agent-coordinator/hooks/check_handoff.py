@@ -13,6 +13,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import effects  # noqa: E402
 import events  # noqa: E402
 from check_claims import in_thread  # noqa: E402
 
@@ -64,6 +65,7 @@ def main():
     except Exception:
         return 0
     if why:
+        effects.stopped(data, "check_handoff")
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}, ensure_ascii=False))
     return 0
 

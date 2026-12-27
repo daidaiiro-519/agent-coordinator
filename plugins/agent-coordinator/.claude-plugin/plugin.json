@@ -1,6 +1,6 @@
 {
   "name": "agent-coordinator",
-  "version": "0.55.1",
+  "version": "0.56.0",
   "license": "MIT",
   "description": "コーディネーターは窓口に徹し、作業の依頼を目的ごとにスレッドへ渡す。Claude Code、Claude Projects、Codex で同じルールを使う",
   "author": {

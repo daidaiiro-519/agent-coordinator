@@ -10,6 +10,7 @@ import json
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import role
+from role import save_stop
 role_module = role
 import os
 import pathlib
@@ -225,6 +226,7 @@ def main():
         return 0
     result = decide(os.environ, raw_input)
     if result:
+        save_stop(json.loads(raw_input), "check_git_write")
         print(json.dumps(result, ensure_ascii=False))
     return 0
 

@@ -10,6 +10,7 @@ import json
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import role
+from role import save_stop
 import os
 import re
 import sys
@@ -73,6 +74,7 @@ def main():
         return 0
     result = decide(raw_input)
     if result:
+        save_stop(json.loads(raw_input), "check_write")
         print(json.dumps(result, ensure_ascii=False))
     return 0
 
