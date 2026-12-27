@@ -126,6 +126,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `said` | 全部のスレッドの、利用者が書いた発言の本文（カードでの選択を含む）を、番号 ・ スレッド ・ 日時を付けて返す。番号を渡すと、その発言の後の操作を返す。0.49.0 より前の発言は、保存していない |
 | `remark` ・ `remarks` | 利用者の指摘の原文を、日時と適用範囲を付けて保存する ・ 取り消す ・ 一覧にする。全部のスレッドで共有する。指摘に当たるかは、Claude が判断する。利用者に確認を頼む送信（カード、`ready` か `needs_you` の投稿、成果物を付けた `result` の投稿）を、hook が一度だけ止め、保存した指摘の一覧を示す。Claude は、反する箇所を直してから、もう一度送る。同じ会話では、その後 10 分は止めない。PC で動かしたスレッドには、PC に保存した指摘だけを示す |
 | `claim` ・ `claims` | スレッドが担当する作業（変更する対象と内容）を保存する ・ 終える ・ 一覧にする。全部のスレッドで共有する。依頼が届いたときに、hook が一覧を会話に足し、Claude が、変更する対象が重なるかを判断する。重なれば、担当中のスレッドに依頼を渡す。担当は、`claim` に `end` を渡したときと、スレッドを閉じたときに終わる。PC で動かす作業は、PC を使うスレッドが保存する |
+| `pending` ・ `pendings` | 利用者に頼んだ確認を保存する ・ 終える ・ 全部のスレッドの確認待ちと担当中の作業を一覧にする。確認のカードは、hook が自動で保存し、答えが届いたら終える。Claude Projects では、確認を頼む投稿（`ready` ・ `needs_you`）と、作業の結果の投稿（`result`）を、hook が一覧が入るまで止める（2 回まで）。質問への答えには、一覧を付けさせない。グラフなどの表示と分析はしない |
 | `totals` | 全部のスレッドの、件数 ・ 失敗 ・ 時間 ・ トークンと、バージョンごとの件数を集計する。クラウドのスレッドのトークンは、Claude がセッションログの取得のツール（`list_events`）を呼んだときに、hook が合計だけを保存する。プロジェクトから PC で動かしたスレッドのログは、`export` で回収した分を含む |
 | `export` | PC のツールをクラウドの会話から呼ぶ。PC の中のログから、そのプロジェクトのスレッドの分だけを返し、クラウドの hook がライブラリに保存する。PC が止まっていても、ログは PC に残るので、再開後に回収できる |
 | `keypoints` | 使えない。要点はプロジェクトの指示にあると返す |
@@ -183,6 +184,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |
 | `plugins/agent-coordinator/hooks/check_remarks.py` | 利用者に確認を頼む送信を一度だけ止めて、保存した利用者の指摘と照合させるフック。ローカルでは、スレッドの SendMessage を止め、同じリポジトリの指摘を示す。指摘が無いときと、読めないときは止めない |
 | `plugins/agent-coordinator/hooks/check_need.py` | 確認のカード（`request_decision`）を質問ごとに一度だけ止めて、利用者の判断が必要かを照合させる。`check_remarks.py` が呼ぶので、過去の指摘があるときは、1 回で両方を示す。必要かどうかは Claude が判断し、必要なら同じ質問で送り直す |
+| `plugins/agent-coordinator/hooks/check_pending.py` ・ `plugins/agent-coordinator/scripts/pending.py` | 確認待ちの保存と、投稿に付ける一覧の照合。投稿の前の照合は、`check_remarks.py` が呼ぶ。一覧に入れるのは、全部のスレッドの確認待ちと、最後の操作から 1 日以内のスレッドの担当 |
 | `plugins/agent-coordinator/hooks/check_claims.py` | 依頼が届いたときに、担当中の作業を会話に足し、担当を保存していないスレッドの最初の変更（ファイル ・ git の commit と push ・ アーティファクト）を一度だけ止めるフック。スレッドを閉じたときに、担当を終える |
 | `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、ほかの操作を止めるフック。本文のある通知では止めない。開けないときは、3 回で止めるのをやめる。長い作業の間は、3 分ごとに、操作を止めずに、新しい通知の確認を促す |
 | `plugins/agent-coordinator/hooks/check_handoff.py` | PC のセッションを始めるとき、保存した指摘と、ほかのスレッドが担当中の作業が依頼文に入るまで止めるフック。渡す物が無いときと、3 回止めたときは止めない |
@@ -194,11 +196,13 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `tests/test_check_git_write.py` ・ `tests/test_check_reply_shape.py` ・ `tests/test_write_report.py` | `check_git_write.py` ・ `check_reply_shape.py` ・ `write_report.py` の単体テスト |
 | `tests/test_check_remarks.py` | 指摘の保存 ・ 取り消し ・ 一覧と、`check_remarks.py` の単体テスト |
 | `tests/test_check_need.py` | `check_need.py` の単体テスト |
+| `tests/test_check_pending.py` | 確認待ちの保存 ・ 終了 ・ 一覧と、`check_pending.py` の単体テスト |
 | `tests/test_check_claims.py` | 担当の保存 ・ 終了 ・ 一覧と、`check_claims.py` の単体テスト |
 | `tests/test_check_notices.py` | `check_notices.py` の単体テスト |
 | `tests/test_check_handoff.py` | `check_handoff.py` と、PC で受けた指摘をライブラリに保存する流れの単体テスト |
 | `tests/smoke_remarks.py` | 指摘の保存 ・ 照合 ・ 取り消しを、本物のモデルで確かめる（手で走らせる） |
 | `tests/smoke_need.py` | 取り消せる作業を確認なしで進めること、マージの前に確認のカードが届くことを、本物のモデルで確かめる |
+| `tests/smoke_pending.py` | 返信に付く確認待ちと残りの作業の一覧、答えた物が一覧から消えることを、本物のモデルで確かめる |
 | `tests/smoke_claims.py` | 同じ対象の変更の回避、重ならない作業の開始、担当の一覧を、本物のモデルで確かめる |
 | `tests/smoke_notices.py` | 作業中に届いたコメントの確認と返信、内容が分かる通知での作業の継続を、本物のモデルで確かめる |
 | `tests/smoke_handoff.py` | PC への依頼に指摘と担当が入ること、PC の成果物への指摘の適用、担当が重なる依頼の受け渡しを、本物のモデルで確かめる |

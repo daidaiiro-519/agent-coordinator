@@ -31,6 +31,9 @@ thread.py remark --cancel <番号>    その番号の指摘を取り消す
 thread.py claims    担当中の作業を、スレッド ・ 対象 ・ 開始日時を付けて、始めた順で出す（終えた作業は含まない）
 thread.py claim <対象> <内容>    この会話が担当する作業を保存し、ほかのスレッドが担当中の作業を出す
 thread.py claim --end [<番号>]    この会話の担当を終える（番号を渡せば、その 1 件）
+thread.py pendings    利用者の確認を待っている物と、担当中の作業を、スレッド ・ 日時 ・ リンクを付けて出す
+thread.py pending <内容> [<URL>]    この会話が利用者に頼んだ確認を保存する。<URL> は、利用者が答える場所
+thread.py pending --end [<番号>]    この会話の確認待ちを終える（番号を渡せば、その 1 件）
 thread.py totals    全部のリポジトリの記録の、スレッドごとの件数と時間とトークン、バージョンごとの件数を出す（Claude Projects のクラウドでは、ライブラリに保存した全部のスレッド）
 thread.py export <プロジェクトの id> [<番号>]    PC で、そのプロジェクトのスレッドの記録を、ライブラリに保存するための文にして出す（番号より後の分）
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
@@ -40,6 +43,7 @@ import datetime, json, os, pathlib, re, subprocess, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import events
+import pending
 import pulls
 from drivers import DRIVERS, common_dir
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "hooks"))
@@ -236,6 +240,32 @@ def end_claim(key=None):
     if key and not ended:
         fail(f"番号 {key} の担当が無い。claims で番号を確認する")
     print(f"担当を終えた {len(ended)} 件")
+
+
+def show_pendings():
+    root, session = events.repo_root(os.getcwd()), os.environ.get("CLAUDE_CODE_SESSION_ID")
+    found, unread = pending.pendings(events.db_path(), root, session)
+    print(f"利用者の確認待ち {len(found)} 件")
+    for p in found:
+        print(f"- {pending.line(p)}、番号 {p['key']}{'（この会話）' if p['mine'] else ''}")
+    if unread:
+        print(f"読めなかったログ：{'、'.join(unread)}")
+    show_claims()
+
+
+def save_pending(what, url=""):
+    if not what.strip():
+        fail("頼む確認の内容を渡す")
+    if url and not url.startswith("https://"):
+        fail("url は https:// から始まる URL を渡す")
+    print("確認待ちを保存した" if pending.save(events.repo_root(os.getcwd()), os.environ.get("CLAUDE_CODE_SESSION_ID"), what, url) else "この会話で確認待ちの内容")
+
+
+def end_pending(key=None):
+    ended = pending.end(events.repo_root(os.getcwd()), os.environ.get("CLAUDE_CODE_SESSION_ID"), key)
+    if key and not ended:
+        fail(f"番号 {key} の確認待ちが無い。pendings で番号を確認する")
+    print(f"確認待ちを終えた {len(ended)} 件")
 
 
 def show_events(limit):
@@ -585,6 +615,12 @@ def main(a):
         end_claim(*a[2:])
     elif a[:1] == ["claim"] and len(a) == 3:
         claim(a[1], a[2])
+    elif a == ["pendings"]:
+        show_pendings()
+    elif a[:2] == ["pending", "--end"] and len(a) in (2, 3):
+        end_pending(*a[2:])
+    elif a[:1] == ["pending"] and len(a) in (2, 3):
+        save_pending(*a[1:])
     elif a == ["totals"]:
         show_totals()
     elif a[:1] == ["export"] and len(a) in (2, 3) and (len(a) == 2 or a[2].isdigit()):

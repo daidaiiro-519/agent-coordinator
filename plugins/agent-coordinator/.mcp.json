@@ -375,6 +375,50 @@
           }
         },
         {
+          "name": "pending",
+          "description": "ユーザーに確認（採用 ・ 受け入れ ・ 答えなど）を頼むとき、頼む内容を 1 件ずつ保存する。答えを受けたら end で終える。保存した物は、全部のスレッドの返信の一覧に入る。確認のカードは自動で保存されるので、渡さない",
+          "inputSchema": {
+            "properties": {
+              "what": {
+                "type": "string",
+                "description": "頼む内容。ユーザーに見せる短い名前と、頼むこと（例：検索画面の改善の受け入れ）"
+              },
+              "url": {
+                "type": "string",
+                "description": "ユーザーが答える場所の URL（https://…）。スレッドで答えるなら渡さない"
+              },
+              "end": {
+                "type": "boolean",
+                "description": "答えを受けて終えるときに true"
+              },
+              "key": {
+                "type": "string",
+                "description": "end と渡す、終える確認待ちの番号。渡さなければ、この会話の全部"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
+            "required": [],
+            "type": "object"
+          }
+        },
+        {
+          "name": "pendings",
+          "description": "全部のスレッドの、ユーザーの確認を待っている物と、担当中の作業を、スレッド ・ 日時 ・ リンクを付けて返す。答えを受けた物は含まない",
+          "inputSchema": {
+            "properties": {
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
+            "required": [],
+            "type": "object"
+          }
+        },
+        {
           "name": "totals",
           "description": "全部のリポジトリの実行ログを集計し、スレッドごとの件数 ・ 失敗 ・ 時間 ・ トークンと、バージョンごとの件数 ・ 失敗を返す。Claude Projects のクラウドでは、終わったスレッドと、ツール export で回収した PC のスレッドも含む",
           "inputSchema": {

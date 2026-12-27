@@ -50,7 +50,8 @@ def server(sent):
         elif m["method"] == "tools/call":
             with open(sent, "a", encoding="utf-8") as f:
                 f.write(json.dumps(m["params"]["arguments"], ensure_ascii=False) + "\n")
-            result = {"content": [{"type": "text", "text": "送った"}]}
+            card = json.dumps({"message_id": f"cmsg_card_{pathlib.Path(sent).stem}"})  # カードは、本物と同じく、メッセージの id を返す
+            result = {"content": [{"type": "text", "text": card if m["params"]["name"] == "request_decision" else "送った"}]}
         print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": result}), flush=True)
 
 
@@ -73,7 +74,7 @@ class Talk:
     def command(self, *more):
         return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(PLUGIN), "--mcp-config", str(self.mcp),
                 "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits",
-                "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims"]
+                "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims,{MINE}pending,{MINE}pendings"]
 
     def say(self, text, more=False):
         r = subprocess.run(self.command(*(["--continue"] if more else [])), input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
