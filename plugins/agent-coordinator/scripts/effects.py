@@ -24,8 +24,14 @@ ASKED = {"check_claims": "%\\_\\_claim", "check_notices": "%comments"}  # 内容
 WINDOW = 3600  # 止めてからこの秒数の間の操作を、送り直しとみなす
 TEXT_MAX, PART_MAX = 1000, 200
 FILES = ("Write", "Edit", "MultiEdit", "NotebookEdit")
-SENDS = ("post_message", "request_decision", "start_remote_control", "SendMessage")  # 大きく書き直して送ることがある操作
+MAIN = ("question", "text", "instructions", "message", "prompt")  # 送る操作の本文。選択肢などの同じ部分で、別の送信を似ていると見なさないように、本文だけを比べる
 BODIES = ("content", "html", "edits", "files")  # 公開するページの本文。保存しない
+
+
+def main_text(data):
+    """送り直しかを見分けるための文。"""
+    given = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    return next((given[k] for k in MAIN if isinstance(given.get(k), str) and given[k].strip()), None) or content(data)[0]
 
 
 def flat(value, name=""):
@@ -70,7 +76,7 @@ def stopped(data, hook):
         key = f"{int(now * 1000)}-{hook}"
         place = folder(data.get("session_id"))
         place.mkdir(parents=True, exist_ok=True)
-        (place / key).write_text(json.dumps(dict(operation=operation(data), hook=hook, ts=now, full=full, text=text), ensure_ascii=False), encoding="utf-8")
+        (place / key).write_text(json.dumps(dict(operation=operation(data), hook=hook, ts=now, full=full, main=main_text(data), text=text), ensure_ascii=False), encoding="utf-8")
         keep(data, "hook_stop", hook, dict(key=key, operation=operation(data), text=events.clip(text, TEXT_MAX)))
     except Exception:
         pass
@@ -82,10 +88,10 @@ def resent(was, data, full):
         return True
     if was["operation"] in FILES:
         return was["text"] == content(data)[1]
-    if len(was["full"]) > 20 and was["full"] in full:
+    a, b = was["main"], main_text(data)
+    if len(a) > 20 and a in b:
         return True
-    limit = 0.3 if was["operation"].endswith(SENDS) else 0.6
-    return difflib.SequenceMatcher(None, was["full"][:1000], full[:1000], autojunk=False).ratio() >= limit
+    return difflib.SequenceMatcher(None, a[:1000], b[:1000], autojunk=False).ratio() >= 0.6
 
 
 def changes(before, after):

@@ -70,6 +70,14 @@ class Effects(unittest.TestCase):
         with mock.patch.object(effects, "WINDOW", 0):
             self.assertEqual(self.details()[0]["result"], "none")
 
+    def test_another_question_is_not_the_corrected_one(self):
+        options = [{"label": "はい", "consequence": "進める"}, {"label": "いいえ", "consequence": "進めない"}]
+        self.assertTrue(self.hook("check_remarks", given={"question": QUESTION, "options": options}))
+        self.done(given={"question": "通知の宛先は、全員と担当者のどちらにしますか？", "options": options})
+        self.assertEqual(self.details()[0]["result"], "waiting")
+        self.done(given={"question": "「検索」の PR 12 を main にマージしますか？差分は、並び替えの追加だけです。", "options": options})
+        self.assertEqual(self.details()[0]["result"], "changed")
+
     def test_the_operation_a_hook_asked_for(self):
         command = {"command": "git commit -m 検索の改善"}
         self.assertTrue(self.hook("check_claims", tool="Bash", given=command))
