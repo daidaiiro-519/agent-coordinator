@@ -282,6 +282,55 @@
           }
         },
         {
+          "name": "remark",
+          "description": "利用者の指摘を、原文のまま保存する（text と scope）か、取り消す（cancel）。保存した指摘は、プロジェクトの全部のスレッドで、利用者に確認を頼む前に提示される",
+          "inputSchema": {
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "指摘の原文。言い換えない"
+              },
+              "scope": {
+                "type": "string",
+                "description": "適用範囲。同じ指摘が当てはまる作業（例：すべての文章、画面の変更、確認の依頼）"
+              },
+              "date": {
+                "type": "string",
+                "description": "指摘を受けた日時。時差を付ける（例 2026-01-31T18:00+09:00）。渡さなければ今"
+              },
+              "cancel": {
+                "type": "string",
+                "description": "取り消す指摘の番号（ツール remarks が返す）"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
+            "required": [],
+            "type": "object"
+          }
+        },
+        {
+          "name": "remarks",
+          "description": "保存した利用者の指摘の原文を、番号 ・ 適用範囲 ・ スレッド ・ 日時を付けて、新しい順に返す。取り消した指摘は含まない",
+          "inputSchema": {
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "件数。既定は全部"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
+            "required": [],
+            "type": "object"
+          }
+        },
+        {
           "name": "totals",
           "description": "全部のリポジトリの実行ログを集計し、スレッドごとの件数 ・ 失敗 ・ 時間 ・ トークンと、バージョンごとの件数 ・ 失敗を返す。Claude Projects のクラウドでは、終わったスレッドと、ツール export で回収した PC のスレッドも含む",
           "inputSchema": {

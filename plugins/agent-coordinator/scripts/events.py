@@ -27,6 +27,7 @@ import pulls  # noqa: E402
 SUMMARY_MAX = 200
 ACCEPT_MAX = 1000  # 受け入れの指摘は、一覧の本文なので、長めに残す
 SAID_MAX = 1000  # 利用者の発言の本文
+REMARK_MAX = 1000  # 利用者の指摘の原文
 ERROR_MAX = 1000  # 失敗したときのエラーの内容。前と後ろを残す（原因は、後ろに出ることが多い）
 
 SCHEMA = """
@@ -58,6 +59,7 @@ CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELE
 
 COLUMNS = ("repo", "session", "role", "agent_id", "thread", "kind", "tool", "summary", "success", "duration_ms", "model",
            "input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens", "context_tokens", "version", "error")
+NOT_OPERATIONS = ("usage", "said", "remark", "remark_cancel", "remark_check")  # 操作ではない行。usage は別のスレッドのトークン、said は発言の本文（届いた知らせは prompt で数える）、remark… は利用者の指摘
 ADDED = ("version", "error")  # 0.47.0 で足した列。前のバージョンのファイルには無い
 TOKENS = ("input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens")
 
@@ -144,19 +146,20 @@ def clip_error(text):
 
 
 def record(path, **fields):
-    unknown = set(fields) - set(COLUMNS)
+    unknown = set(fields) - {"ts", *COLUMNS}
     if unknown:
         raise ValueError(f"未知の列: {sorted(unknown)}")
     if "summary" in fields:
-        fields["summary"] = clip(fields["summary"], {"accept": ACCEPT_MAX, "said": SAID_MAX}.get(fields.get("kind"), SUMMARY_MAX))
+        fields["summary"] = clip(fields["summary"], {"accept": ACCEPT_MAX, "said": SAID_MAX, "remark": REMARK_MAX}.get(fields.get("kind"), SUMMARY_MAX))
     if fields.get("error"):
         fields["error"] = clip_error(fields["error"])
     fields.setdefault("version", version())
+    ts = fields.pop("ts", None) or time.time()
     cols = ["ts"] + list(fields)
     con = connect(path)
     try:
         with con:
-            con.execute(f"INSERT INTO events ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", [time.time()] + list(fields.values()))
+            con.execute(f"INSERT INTO events ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", [ts] + list(fields.values()))
     finally:
         con.close()
 
@@ -331,7 +334,7 @@ def totals(path):
     names = thread_names(rows)
     out, versions, spent = {}, {}, tokens(rows)
     for r in rows:
-        if r["kind"] in ("usage", "said"):  # usage は別のスレッドのトークン、said は発言の本文（届いた知らせは prompt で数える）。操作ではない
+        if r["kind"] in NOT_OPERATIONS:
             continue
         v = versions.setdefault(r.get("version"), dict(version=r.get("version"), count=0, failed=0))
         v["count"] += 1
@@ -451,6 +454,46 @@ def said_after(path, key):
         if r["kind"] == "tool":
             tools.append(r)
     return talk, tools
+
+
+# 利用者の指摘。追記のみなので、取り消しも 1 行で足す。適用範囲は tool 列に入れる（列を足すと、前のバージョンが PC のログを回収できなくなる）。
+def remarks(path, repo=None):
+    """取り消していない、利用者の指摘。新しい順。戻り値: ([{key, ts, name（スレッド）, text, scope}], 読めなかったスレッドの id)
+
+    ライブラリでは、プロジェクトの全部のスレッドの分。マシンの中の記録では、repo のリポジトリの分。同じ原文と範囲の指摘は、1 件にする。"""
+    rows = read(path, "WHERE kind IN ('remark', 'remark_cancel', 'prompt')", unread=(unread := []))
+    names, out, seen = thread_names(rows), [], set()
+    gone = {r["summary"] for r in rows if r["kind"] == "remark_cancel"}
+    for r in rows:
+        if r["kind"] != "remark" or said_key(r) in gone or (r["source"] is None and repo and r["repo"] != repo) or (r["summary"], r["tool"]) in seen:
+            continue
+        seen.add((r["summary"], r["tool"]))
+        out.append(dict(key=said_key(r), ts=r["ts"], name=name_of(r, names), text=r["summary"], scope=r["tool"]))
+    return out[::-1], unread
+
+
+def save_remark(repo, scope, text, ts=None):
+    """指摘を保存する。同じ原文と範囲の指摘がもうあれば、足さずに False を返す。"""
+    path = db_path()
+    text, scope = clip(text, REMARK_MAX), clip(scope)
+    if any((r["text"], r["scope"]) == (text, scope) for r in remarks(path, repo)[0]):
+        return False
+    ts = ts or time.time()
+    used = {int(r["ts"] * 1000) for r in read(path, "WHERE kind = 'remark'")}
+    while int(ts * 1000) in used:  # 番号は時刻で決まるので、同じ時刻の指摘をずらす
+        ts += 0.001
+    record_here(repo=repo, session=os.environ.get("CLAUDE_CODE_SESSION_ID"), kind="remark", tool=scope, summary=text, ts=ts)
+    return True
+
+
+def cancel_remark(repo, key):
+    """指摘を取り消す。戻り値: 取り消した指摘。その番号の指摘が無ければ None。同じ原文と範囲の指摘は、まとめて取り消す。"""
+    path = db_path()
+    found = next((r for r in remarks(path, repo)[0] if r["key"] == key), None)
+    if found:
+        for r in read(path, "WHERE kind = 'remark' AND summary = ? AND tool = ?", [found["text"], found["scope"]]):
+            record_here(repo=repo, session=os.environ.get("CLAUDE_CODE_SESSION_ID"), kind="remark_cancel", summary=said_key(r))
+    return found
 
 
 def usage_totals(transcript):

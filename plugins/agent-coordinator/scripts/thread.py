@@ -25,6 +25,9 @@ thread.py cost    このリポジトリのスレッドごとの実績（実行�
 thread.py failures [件数]    全部のリポジトリの記録の、失敗した操作を、エラーの内容ごとに新しい順で出す（既定 20）
 thread.py said [件数]    Claude Projects で利用者が書いた発言の本文を、番号 ・ スレッド ・ 日時を付けて新しい順で出す（既定 20）
 thread.py said --after <番号> [件数]    その発言の後、次の発言までの操作を、古い順で出す（既定 30）
+thread.py remarks [件数]    保存した利用者の指摘の原文を、番号 ・ 適用範囲 ・ スレッド ・ 日時を付けて新しい順で出す（既定は全部）
+thread.py remark <適用範囲> <指摘の原文> [<日時>]    利用者の指摘を保存する。<日時> は時差を付けた形（2026-01-31T18:00+09:00）。渡さなければ今
+thread.py remark --cancel <番号>    その番号の指摘を取り消す
 thread.py totals    全部のリポジトリの記録の、スレッドごとの件数と時間とトークン、バージョンごとの件数を出す（Claude Projects のクラウドでは、ライブラリに保存した全部のスレッド）
 thread.py export <プロジェクトの id> [<番号>]    PC で、そのプロジェクトのスレッドの記録を、ライブラリに保存するための文にして出す（番号より後の分）
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
@@ -170,6 +173,39 @@ def show_said_after(key, limit):
     for r in tools[:limit]:
         when = datetime.datetime.fromtimestamp(r["ts"]).astimezone().strftime("%m-%d %H:%M:%S %Z")
         print(f"{when}\t{r['tool'] or '-'}\t{'失敗' if r['success'] == 0 else '成功'}\t{r['summary'] or ''}")
+
+
+def show_remarks(limit):
+    found, unread = events.remarks(events.db_path(), events.repo_root(os.getcwd()))
+    print(f"利用者の指摘 {len(found)} 件" + (f"（新しい順に {limit} 件）" if limit and len(found) > limit else "（新しい順）" if found else ""))
+    for r in found[:limit]:
+        print(f"\n{remark_date(r)}\t適用範囲 {r['scope']}\tスレッド {r['name']}\t番号 {r['key']}\n{r['text']}")
+    if unread:
+        print(f"読めなかったログ：{'、'.join(unread)}")
+
+
+def remark_date(r):
+    return datetime.datetime.fromtimestamp(r["ts"]).astimezone().strftime("%Y-%m-%d %H:%M %Z")
+
+
+def save_remark(scope, text, when=None):
+    if not scope.strip() or not text.strip():
+        fail("適用範囲と指摘の原文を渡す")
+    ts = None
+    if when:
+        at = datetime.datetime.fromisoformat(when)
+        if at.tzinfo is None:
+            fail(f"日時 {when} に時差が無い（例 2026-01-31T18:00+09:00）")
+        ts = at.timestamp()
+    saved = events.save_remark(events.repo_root(os.getcwd()), scope, text, ts)
+    print("指摘を保存した。以後、確認を頼む前に提示する" if saved else "同じ指摘を保存済み")
+
+
+def cancel_remark(key):
+    r = events.cancel_remark(events.repo_root(os.getcwd()), key)
+    if not r:
+        fail(f"番号 {key} の指摘が無い。remarks で番号を確認する")
+    print(f"取り消した。以後は提示しない：{r['text']}")
 
 
 def show_events(limit):
@@ -507,6 +543,12 @@ def main(a):
         show_said(int(a[1]) if len(a) == 2 else 20)
     elif a[:2] == ["said", "--after"] and len(a) in (3, 4) and (len(a) == 3 or a[3].isdigit()):
         show_said_after(a[2], int(a[3]) if len(a) == 4 else 30)
+    elif a[:1] == ["remarks"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
+        show_remarks(int(a[1]) if len(a) == 2 else None)
+    elif a[:2] == ["remark", "--cancel"] and len(a) == 3:
+        cancel_remark(a[2])
+    elif a[:1] == ["remark"] and len(a) in (3, 4):
+        save_remark(*a[1:])
     elif a == ["totals"]:
         show_totals()
     elif a[:1] == ["export"] and len(a) in (2, 3) and (len(a) == 2 or a[2].isdigit()):

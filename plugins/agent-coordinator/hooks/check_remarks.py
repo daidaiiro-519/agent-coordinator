@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""PreToolUse（Claude Projects の投稿とカード、ローカルの SendMessage）のフック。利用者に確認を頼む前に、保存した利用者の指摘と照合させる。
+
+確認の依頼（下の asks）を、一度だけ止めて（deny）、保存した指摘の一覧を理由に書く。Claude は、反する箇所を直してから、もう一度送る。
+一度示したら、その会話では PASS_SECONDS の間は止めない。ただし、同じ応答の中の、ほかの依頼（カードと投稿を一緒に送るとき）は、まだ照合していないので止める。
+クラウドには transcript が無く、同じ応答かを確かめられないので、間隔と、ツールごとに止めたかで見分ける。続けて送った別のツールを、余分に 1 回止めることがある。
+指摘に当たるかや、反しているかの判断は、Claude が行う。指摘が無いとき、読めないとき、示したことを記録できないときは、止めない。
+"""
+import json
+import os
+import pathlib
+import sys
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import events  # noqa: E402
+import role  # noqa: E402
+
+PASS_SECONDS = 600
+RESEND_SECONDS = 2  # 止めてからこれより早い送信は、照合した後の送り直しではない
+RESPONSE_SECONDS = 60  # 一覧を示してからこれより後の送信は、別の応答の物とみなす
+TEXT_MAX = 9000  # hook が返す文は、10,000 文字で切られる
+
+LEAD = """この送信は止めたので、まだ届いていない。確認を頼む前に、過去の指摘 {count} 件と、送る文と成果物を照合する。
+1. 適用範囲が当てはまる指摘に反する箇所を直す。検証や更新の漏れなら、その作業を先に終える。
+2. この会話でユーザーから受けた指摘のうち、まだ保存していない物を、ツール remark で保存する。
+3. もう一度送る。直した箇所があれば、照合した件数と直した内容を、文に 1 行で書く（カードだけを送るときは書かない）。
+
+過去の指摘（新しい順）"""
+AGAIN = "この送信も止めたので、まだ届いていない。先に示した過去の指摘と照合し、反する箇所を直してから、もう一度送る（照合を終えた文なら、そのまま送る）。"
+
+
+def asks(data, env):
+    """利用者に確認を頼む送信か。"""
+    tool, given = str(data.get("tool_name")), data.get("tool_input")
+    given = given if isinstance(given, dict) else {}
+    if tool == "SendMessage":
+        return role.of(data, env) == "thread"  # ローカルのスレッドの返信
+    if tool.endswith("__request_decision"):
+        return True
+    kind = given.get("update_type")
+    return tool.endswith("__post_message") and (kind in ("ready", "needs_you") or (kind == "result" and bool(given.get("attached_outputs"))))
+
+
+def listing(found):
+    """指摘の一覧。長すぎるときは、古い物を省く。"""
+    text = LEAD.format(count=len(found))
+    for n, r in enumerate(found):
+        line = f"\n- {time.strftime('%Y-%m-%d', time.localtime(r['ts']))}、適用範囲「{r['scope']}」：{r['text']}"
+        if len(text) + len(line) > TEXT_MAX:
+            return text + f"\n- ほか {len(found) - n} 件は、ツール remarks で読む"
+        text += line
+    return text
+
+
+def reason(data, env, now):
+    """止める理由。止めないときは None。"""
+    if not asks(data, env):
+        return None
+    path, repo, session = events.db_path(), events.repo_root(data.get("cwd") or os.getcwd()), data.get("session_id")
+    tool = str(data.get("tool_name"))
+    stopped = events.read(path, "WHERE kind = 'remark_check' AND session = ? AND ts > ?", [session, now - PASS_SECONDS])
+    shown = next((r["ts"] for r in reversed(stopped) if r["summary"]), None)
+    if shown is None:
+        found, _ = events.remarks(path, repo)
+        if not found:
+            return None
+        events.record_here(repo=repo, session=session, kind="remark_check", tool=tool, summary=f"指摘 {len(found)} 件を提示")
+        return listing(found)
+    mine = next((r["ts"] for r in reversed(stopped) if r["tool"] == tool and r["ts"] >= shown), None)
+    if mine is None and now - shown < RESPONSE_SECONDS:
+        events.record_here(repo=repo, session=session, kind="remark_check", tool=tool)
+        return AGAIN
+    return AGAIN if now - (mine or shown) < RESEND_SECONDS else None
+
+
+def main():
+    now = time.time()
+    try:
+        data = json.loads(sys.stdin.read())
+        why = reason(data, os.environ, now) if isinstance(data, dict) else None
+    except Exception:
+        return 0
+    if why:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    import utf8  # Windows でも、UTF-8 で読み書きする
+
+    utf8.use()
+    sys.exit(main())
