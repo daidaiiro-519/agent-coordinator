@@ -17,6 +17,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import effects  # noqa: E402
 import events  # noqa: E402
 import role  # noqa: E402
 
@@ -105,6 +106,8 @@ def main():
     except Exception:
         return 0
     if out:
+        if out.get("permissionDecision") == "deny":
+            effects.stopped(data, "check_claims")
         print(json.dumps({"hookSpecificOutput": out}, ensure_ascii=False))
     return 0
 

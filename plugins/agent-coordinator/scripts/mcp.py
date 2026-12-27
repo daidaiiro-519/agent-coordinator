@@ -51,6 +51,8 @@ TOOLS = {
     "events": spec("このリポジトリの記録の新しい順の件数を、古い順に返す", {"count": {"type": "integer", "minimum": 1, "description": "件数。既定は 30"}}),
     "cost": spec("スレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）を返す"),
     "failures": spec("全部のリポジトリの実行ログから、失敗した操作を、エラーの内容ごとに、件数 ・ スレッド ・ 日時を付けて返す", {"count": {"type": "integer", "minimum": 1, "description": "種類の数。既定は 20"}}),
+    "effects": spec("hook ごとの、操作を止めた回数と、止めた後の結果（直した ・ 同じ内容で送り直したなど）と時間を、全部のスレッドのログから返す。hook に名前を渡すと、その hook が止めた 1 件ずつの、日時 ・ スレッド ・ 前後の内容を、新しい順に返す", {
+        "hook": {**TEXT, "description": "hook の名前（一覧の左の列。例 check_remarks）"}, "count": {"type": "integer", "minimum": 1, "description": "hook を渡したときの件数。既定は 20"}}),
     "said": spec("Claude Projects で利用者が書いた発言の本文を、番号 ・ スレッド ・ 日時を付けて、新しい順に返す。ほかのスレッドや GitHub からの連絡は含まない。after に発言の番号を渡すと、その発言の後の操作を、次の発言まで、古い順に返す", {
         "count": {"type": "integer", "minimum": 1, "description": "件数。既定は、発言が 20、操作が 30"}, "after": {**TEXT, "description": "発言の番号"}}),
     "remark": spec("利用者の指摘を、原文のまま保存する（text と scope）か、取り消す（cancel）。保存した指摘は、プロジェクトの全部のスレッドで、利用者に確認を頼む前に提示される", {
@@ -107,6 +109,8 @@ def command(name, a, on_codex=False):
         return ["remark", *(["--cancel", a["cancel"]] if "cancel" in a else [a["scope"], a["text"], *([a["date"]] if a.get("date") else [])])], env
     if name in ("events", "failures", "remarks"):
         return [name, *([str(int(a["count"]))] if a.get("count") else [])], env
+    if name == "effects":
+        return ["effects", *([a["hook"], *([str(int(a["count"]))] if a.get("count") else [])] if a.get("hook") else [])], env
     if name == "said":
         return ["said", *(["--after", a["after"]] if a.get("after") else []), *([str(int(a["count"]))] if a.get("count") else [])], env
     if name == "export":
@@ -162,7 +166,7 @@ def call(name, arguments, meta, run=subprocess.run):
     args, env = command(name, arguments, bool(session))
     if isinstance(args, str):
         return failure(args)
-    folders = [folder(meta)] if name in ("totals", "failures", "said", "remark", "remarks", "claim", "claims", "pending", "pendings", "export") else choose(name, arguments, folder(meta))  # これらは、リポジトリを分けない
+    folders = [folder(meta)] if name in ("totals", "failures", "effects", "said", "remark", "remarks", "claim", "claims", "pending", "pendings", "export") else choose(name, arguments, folder(meta))  # これらは、リポジトリを分けない
     if isinstance(folders, str):
         return failure(folders)
     note = None

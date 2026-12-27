@@ -23,6 +23,7 @@ thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェッ�
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
 thread.py cost    このリポジトリのスレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
 thread.py failures [件数]    全部のリポジトリの記録の、失敗した操作を、エラーの内容ごとに新しい順で出す（既定 20）
+thread.py effects [<hook の名前> [件数]]    hook ごとの、操作を止めた回数と、止めた後の結果（直した ・ 同じ内容で送り直したなど）と時間を出す。<hook の名前> を渡すと、その hook が止めた 1 件ずつの前後を、新しい順で出す（既定 20）
 thread.py said [件数]    Claude Projects で利用者が書いた発言の本文を、番号 ・ スレッド ・ 日時を付けて新しい順で出す（既定 20）
 thread.py said --after <番号> [件数]    その発言の後、次の発言までの操作を、古い順で出す（既定 30）
 thread.py remarks [件数]    保存した利用者の指摘の原文を、番号 ・ 適用範囲 ・ スレッド ・ 日時を付けて新しい順で出す（既定は全部）
@@ -42,6 +43,7 @@ thread.py keypoints [<ファイル>]    プロジェクトの要点を出す。<
 import datetime, json, os, pathlib, re, subprocess, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import effects
 import events
 import pending
 import pulls
@@ -158,6 +160,34 @@ def show_failures(limit):
         if r["summary"]:
             print(f"操作：{r['summary']}")
         print(f"エラー：{g['error'] or '（保存していない）'}")
+    if unread:
+        print(f"読めなかったログ：{'、'.join(unread)}")
+
+
+RESULTS = dict(changed="内容を直して送り直した", same="同じ内容で送り直した", none="1 時間以内に送り直していない", waiting="まだ送り直していない（止めてから 1 時間以内）")
+
+
+def show_effects(hook=None, limit=20):
+    seconds = lambda ms: "-" if ms is None else f"{ms / 1000:.0f}"
+    if hook is None:
+        found, unread = effects.report(events.db_path())
+        print("hook\t内容\t止めた回数\t直した\t同じ内容で送り直した\t送り直していない\tまだ（1 時間以内）\t求めた操作をした\t送り直すまでの時間の合計(秒)\t中央値(秒)")
+        for r in found:
+            print(f"{r['hook']}\t{effects.HOOKS.get(r['hook'], '-')}\t{r['stops']}\t{r['changed']}\t{r['same']}\t{r['none']}\t{r['waiting']}\t{'-' if r['asked'] is None else r['asked']}\t{seconds(r['ms'])}\t{seconds(r['middle'])}")
+        print("1 回の送信を、いくつもの hook が止めることがある。「求めた操作をした」は、内容の修正ではなく、先に別の操作（担当の保存、コメントの確認）を求める hook だけで数える。0.56.0 より前の停止は含まない")
+    else:
+        found, unread = effects.details(events.db_path(), hook)
+        if not found and hook not in effects.HOOKS:
+            fail(f"hook「{hook}」が無い。あるのは {'、'.join(effects.HOOKS)}")
+        print(f"{hook} が止めた操作 {len(found)} 件" + (f"（新しい順に {limit} 件）" if len(found) > limit else "（新しい順）" if found else ""))
+        for d in found[:limit]:
+            when = datetime.datetime.fromtimestamp(d["ts"]).astimezone().strftime("%m-%d %H:%M:%S %Z")
+            print(f"\n{when}\tスレッド {d['name']}\t{d['operation']}\t{RESULTS[d['result']]}" + (f"（{seconds(d['ms'])} 秒後）" if d["ms"] is not None else "") + ("" if d["asked"] is None else "\t求めた操作をした" if d["asked"] else "\t求めた操作はしていない"))
+            print(f"止める前：{d['before']}")
+            if d["result"] == "changed":
+                print(f"止めた後：{d['after']}")
+                for old, new in d["changes"]:
+                    print(f"変わった箇所：「{old}」から「{new}」")
     if unread:
         print(f"読めなかったログ：{'、'.join(unread)}")
 
@@ -599,6 +629,8 @@ def main(a):
         show_cost()
     elif a[:1] == ["failures"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
         show_failures(int(a[1]) if len(a) == 2 else 20)
+    elif a[:1] == ["effects"] and (len(a) in (1, 2) or len(a) == 3 and a[2].isdigit()):
+        show_effects(*a[1:2], *(int(x) for x in a[2:]))
     elif a[:1] == ["said"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
         show_said(int(a[1]) if len(a) == 2 else 20)
     elif a[:2] == ["said", "--after"] and len(a) in (3, 4) and (len(a) == 3 or a[3].isdigit()):

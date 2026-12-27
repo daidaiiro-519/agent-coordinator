@@ -8,6 +8,7 @@ import json
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import role
+from role import save_stop
 import sys
 
 MESSAGE = (
@@ -37,6 +38,7 @@ def main():
         return 0
     result = decide(raw_input)
     if result:
+        save_stop(json.loads(raw_input), "check_artifact_read")
         print(json.dumps(result, ensure_ascii=False))
     return 0
 

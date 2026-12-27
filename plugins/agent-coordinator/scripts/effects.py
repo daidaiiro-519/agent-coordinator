@@ -1,0 +1,161 @@
+"""hook が操作を止めた回数と、止めた後の結果の、保存と集計。
+
+- stopped：操作を止める hook が、止めるときに呼ぶ。ログに kind = hook_stop の行を足し、止めた操作の全文を、マシンの中のファイルに置く。
+- after：hooks/record_event.py が、操作の終わりに呼ぶ。止めた操作の送り直しなら、kind = hook_after の行を足し、ファイルを消す。止めた操作が無ければ、フォルダを見るだけで終わる。
+- report・details：保存した行を読み、hook ごとの件数と、1 件ずつの前後を返す。
+
+内容が変わったかだけを保存し、直し方の良し悪しは判断しない。ファイルとページの本文は保存しない。読み書きの失敗では、作業を止めない。
+"""
+import difflib
+import json
+import os
+import re
+import time
+
+import events
+
+HOOKS = {
+    "check_remarks": "過去の指摘との照合", "check_need": "確認の必要性の照合", "check_pending": "確認待ちの一覧の照合",
+    "check_claims": "担当の保存", "check_notices": "届いたコメントの確認", "check_handoff": "PC への指摘と担当の引き渡し",
+    "check_agent_call": "コーディネーターの Agent の呼び出し", "check_artifact_read": "コーディネーターの Artifact の読み取り",
+    "check_write": "書き込み先の制限", "check_git_write": "git とシェルの書き込みの制限", "check_reply_shape": "承認を頼む返信の形",
+}
+ASKED = {"check_claims": "%\\_\\_claim", "check_notices": "%comments"}  # 内容の修正ではなく、先に別の操作を求める hook と、その操作
+WINDOW = 3600  # 止めてからこの秒数の間の操作を、送り直しとみなす
+TEXT_MAX, PART_MAX = 1000, 200
+FILES = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+SENDS = ("post_message", "request_decision", "start_remote_control", "SendMessage")  # 大きく書き直して送ることがある操作
+BODIES = ("content", "html", "edits", "files")  # 公開するページの本文。保存しない
+
+
+def flat(value, name=""):
+    if isinstance(value, dict):
+        return " ／ ".join(filter(None, (flat(v, k) for k, v in value.items())))
+    if isinstance(value, list):
+        return " ／ ".join(filter(None, (flat(v, name) for v in value)))
+    return "" if value in (None, "") else f"{name}：{value}" if name else str(value)
+
+
+def content(data):
+    """操作の内容。戻り値: (比べるための全文, 保存する文)"""
+    if data.get("hook_event_name") == "Stop":
+        return (text := str(data.get("last_assistant_message") or "")), text
+    given = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    full = json.dumps(given, ensure_ascii=False, sort_keys=True)
+    if data.get("tool_name") in FILES and "command" not in given:
+        return full, str(given.get("file_path") or given.get("notebook_path") or "")
+    if set(given) <= {"command", "description", "timeout", "run_in_background"} and "command" in given:
+        return str(given["command"]), str(given["command"])
+    return full, flat({k: v for k, v in given.items() if k not in BODIES})
+
+
+def folder(session):
+    return events.local_path().parent / "stops" / re.sub(r"[^\w-]", "_", str(session))
+
+
+def operation(data):
+    return "Stop" if data.get("hook_event_name") == "Stop" else str(data.get("tool_name"))
+
+
+def keep(data, kind, hook, summary, **extra):
+    events.record_here(repo=events.repo_root(data.get("cwd") or os.getcwd()), session=data.get("session_id"), agent_id=data.get("agent_id"),
+                       thread=os.environ.get("AGENT_COORDINATOR_THREAD"), kind=kind, tool=hook, summary=json.dumps(summary, ensure_ascii=False), **extra)
+
+
+def stopped(data, hook):
+    """hook が操作を止めたことを保存する。"""
+    try:
+        now = time.time()
+        full, text = content(data)
+        key = f"{int(now * 1000)}-{hook}"
+        place = folder(data.get("session_id"))
+        place.mkdir(parents=True, exist_ok=True)
+        (place / key).write_text(json.dumps(dict(operation=operation(data), hook=hook, ts=now, full=full, text=text), ensure_ascii=False), encoding="utf-8")
+        keep(data, "hook_stop", hook, dict(key=key, operation=operation(data), text=events.clip(text, TEXT_MAX)))
+    except Exception:
+        pass
+
+
+def resent(was, data, full):
+    """止めた操作 was の、送り直しか。"""
+    if was["operation"] == "Stop" or was["full"] == full:
+        return True
+    if was["operation"] in FILES:
+        return was["text"] == content(data)[1]
+    if len(was["full"]) > 20 and was["full"] in full:
+        return True
+    limit = 0.3 if was["operation"].endswith(SENDS) else 0.6
+    return difflib.SequenceMatcher(None, was["full"][:1000], full[:1000], autojunk=False).ratio() >= limit
+
+
+def changes(before, after):
+    """変わった箇所 [(前, 後)]。長い文でも時間がかからないように、語と記号の単位で比べる。"""
+    a, b = (re.findall(r"\w+|\W", t)[:5000] for t in (before, after))
+    found = [("".join(a[i:j]), "".join(b[k:l])) for op, i, j, k, l in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if op != "equal"]
+    return [[events.clip(x, PART_MAX), events.clip(y, PART_MAX)] for x, y in found[:5]]
+
+
+def after(data):
+    """終わった操作が、止めた操作の送り直しなら、内容を変えたかを保存する。"""
+    if data.get("hook_event_name") not in ("PostToolUse", "PostToolUseFailure") and not (data.get("hook_event_name") == "Stop" and data.get("stop_hook_active")):
+        return
+    place, now = folder(data.get("session_id")), time.time()
+    if not place.is_dir():
+        return
+    full, text = content(data)
+    for path in sorted(place.iterdir()):
+        try:
+            was = json.loads(path.read_text(encoding="utf-8"))
+            if now - was["ts"] <= WINDOW and (was["operation"] != operation(data) or not resent(was, data, full)):
+                continue
+            path.unlink()  # 同時に終わった操作が先に消していれば、例外になり、二重に保存しない
+            if now - was["ts"] <= WINDOW:
+                same = was["full"] == full
+                keep(data, "hook_after", was["hook"], dict(key=path.name, same=same, text=events.clip(text, TEXT_MAX), changes=[] if same else changes(was["text"], text)),
+                     duration_ms=int((now - was["ts"]) * 1000))
+        except (OSError, ValueError, KeyError):
+            continue
+    try:
+        place.rmdir()  # 空のときだけ消える
+    except OSError:
+        pass
+
+
+def details(path, hook=None):
+    """止めた 1 件ずつの前後。新しい順。戻り値: ([{hook, ts, name, operation, before, result, ms, after, changes, asked}], 読めなかったスレッドの id)
+
+    result は changed（内容を直した）・ same（同じ内容で送り直した）・ none（1 時間以内に送り直していない）・ waiting（止めてから 1 時間以内で、まだ送り直していない）。
+    asked は、求めた操作を、送り直す前にしたか。操作を求めない hook では None。"""
+    likes = " OR ".join("tool LIKE ? ESCAPE '\\'" for _ in ASKED)
+    rows = events.read(path, f"WHERE kind IN ('hook_stop', 'hook_after', 'prompt') OR kind = 'tool' AND success = 1 AND ({likes})", list(ASKED.values()), unread=(unread := []))
+    names, done, asked, out, now = events.thread_names(rows), {}, [], [], time.time()
+    where = lambda r: (r["source"], r["session"])
+    for r in rows:
+        if r["kind"] == "hook_after":
+            done[(*where(r), json.loads(r["summary"])["key"])] = r
+        elif r["kind"] == "tool":
+            asked.append((where(r), r["tool"], r["ts"]))
+    for r in rows:
+        if r["kind"] != "hook_stop" or hook and r["tool"] != hook:
+            continue
+        s, end = json.loads(r["summary"]), done.get((*where(r), json.loads(r["summary"])["key"]))
+        e = json.loads(end["summary"]) if end else {}
+        until = end["ts"] if end else r["ts"] + WINDOW
+        ending = ASKED.get(r["tool"], "").replace("\\", "").lstrip("%")
+        out.append(dict(
+            hook=r["tool"], ts=r["ts"], name=events.name_of(r, names), operation=s["operation"], before=s["text"], after=e.get("text"), changes=e.get("changes") or [],
+            result=("same" if e["same"] else "changed") if end else "waiting" if now - r["ts"] < WINDOW else "none", ms=end and end["duration_ms"],
+            asked=any(w == where(r) and t.endswith(ending) and r["ts"] <= ts <= until for w, t, ts in asked) if ending else None))
+    return out[::-1], unread
+
+
+def report(path):
+    """hook ごとの件数。止めていない hook も 0 件で含む。戻り値: ([{hook, stops, changed, same, none, waiting, asked, ms}], 読めなかったスレッドの id)"""
+    found, unread = details(path)
+    out = []
+    for hook in [*HOOKS, *sorted({d["hook"] for d in found} - set(HOOKS))]:
+        mine = [d for d in found if d["hook"] == hook]
+        times = sorted(d["ms"] for d in mine if d["ms"] is not None)
+        out.append(dict(hook=hook, stops=len(mine), **{k: sum(d["result"] == k for d in mine) for k in ("changed", "same", "none", "waiting")},
+                        asked=sum(bool(d["asked"]) for d in mine) if hook in ASKED else None, ms=sum(times), middle=times[len(times) // 2] if times else None))
+    return sorted(out, key=lambda r: -r["stops"]), unread

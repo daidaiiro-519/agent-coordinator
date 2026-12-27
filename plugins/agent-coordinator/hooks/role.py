@@ -16,6 +16,16 @@ PLUGIN_NAME = "agent-coordinator"
 THREAD_SCRIPT = re.compile(r"agent-coordinator[^\s'\"]*/scripts/thread\.py|scripts/thread\.py")
 
 
+def save_stop(data, hook):
+    """hook が操作を止めたことを、ログに保存する（scripts/effects.py）。止めないときは、読み込みもしない。失敗しても、hook の結果は変えない。"""
+    try:
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+        import effects
+        effects.stopped(data, hook)
+    except Exception:
+        pass
+
+
 COORDINATORS, THREADS = "codex-coordinators.json", "codex-threads.json"
 
 

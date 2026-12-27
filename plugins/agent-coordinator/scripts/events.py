@@ -28,6 +28,7 @@ SUMMARY_MAX = 200
 ACCEPT_MAX = 1000  # 受け入れの指摘は、一覧の本文なので、長めに残す
 SAID_MAX = 1000  # 利用者の発言の本文
 REMARK_MAX = 1000  # 利用者の指摘の原文
+EFFECT_MAX = 5000  # hook が止めた操作の内容と、変わった箇所（JSON。中の文は effects.py が短くする）
 ERROR_MAX = 1000  # 失敗したときのエラーの内容。前と後ろを残す（原因は、後ろに出ることが多い）
 
 SCHEMA = """
@@ -59,7 +60,7 @@ CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELE
 
 COLUMNS = ("repo", "session", "role", "agent_id", "thread", "kind", "tool", "summary", "success", "duration_ms", "model",
            "input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens", "context_tokens", "version", "error")
-NOT_OPERATIONS = ("usage", "said", "remark", "remark_cancel", "remark_check", "claim", "claim_end", "claim_shown", "claim_check", "handoff_check", "need_check", "pending", "pending_end", "pending_check", "pending_shown")  # 操作ではない行。usage は別のスレッドのトークン、said は発言の本文（届いた知らせは prompt で数える）、remark… は利用者の指摘、claim… はスレッドの担当、handoff_check は PC に渡す物の提示、need_check は確認の必要性の照合、pending… は利用者の確認を待っている物（pending.py）
+NOT_OPERATIONS = ("usage", "said", "remark", "remark_cancel", "remark_check", "claim", "claim_end", "claim_shown", "claim_check", "handoff_check", "need_check", "pending", "pending_end", "pending_check", "pending_shown", "hook_stop", "hook_after")  # 操作ではない行。usage は別のスレッドのトークン、said は発言の本文（届いた知らせは prompt で数える）、remark… は利用者の指摘、claim… はスレッドの担当、handoff_check は PC に渡す物の提示、need_check は確認の必要性の照合、pending… は利用者の確認を待っている物（pending.py）、hook_… は hook が止めた操作と、その後の結果（effects.py）
 ADDED = ("version", "error")  # 0.47.0 で足した列。前のバージョンのファイルには無い
 TOKENS = ("input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens")
 
@@ -153,7 +154,7 @@ def record(path, **fields):
     if unknown:
         raise ValueError(f"未知の列: {sorted(unknown)}")
     if "summary" in fields:
-        fields["summary"] = clip(fields["summary"], {"accept": ACCEPT_MAX, "said": SAID_MAX, "remark": REMARK_MAX}.get(fields.get("kind"), SUMMARY_MAX))
+        fields["summary"] = clip(fields["summary"], {"accept": ACCEPT_MAX, "said": SAID_MAX, "remark": REMARK_MAX, "hook_stop": EFFECT_MAX, "hook_after": EFFECT_MAX}.get(fields.get("kind"), SUMMARY_MAX))
     if fields.get("error"):
         fields["error"] = clip_error(fields["error"])
     fields.setdefault("version", version())

@@ -10,12 +10,14 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 os.environ["AGENT_COORDINATOR_LIBRARY"] = ""  # 本物のライブラリに、試験の行を足さない
 
 PLUGIN = pathlib.Path(__file__).resolve().parents[1] / "plugins" / "agent-coordinator"
-WINDOWS_LIKE = {**os.environ, "PYTHONIOENCODING": "cp932"}
+DATA = tempfile.TemporaryDirectory()
+WINDOWS_LIKE = {**os.environ, "PYTHONIOENCODING": "cp932", "AGENT_COORDINATOR_DATA": DATA.name, "AGENT_COORDINATOR_LOCAL": DATA.name}
 NAME = "日本語の名前"
 
 

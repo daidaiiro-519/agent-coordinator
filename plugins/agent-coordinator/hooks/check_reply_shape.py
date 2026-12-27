@@ -10,6 +10,7 @@ import json
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import role
+from role import save_stop
 import os
 import pathlib
 import re
@@ -64,7 +65,10 @@ def main():
         raw_input = sys.stdin.read()
     except (OSError, UnicodeDecodeError):
         return 0
-    return check(os.environ, raw_input, sys.stderr)
+    code = check(os.environ, raw_input, sys.stderr)
+    if code == 2:
+        save_stop(json.loads(raw_input), "check_reply_shape")
+    return code
 
 
 if __name__ == "__main__":

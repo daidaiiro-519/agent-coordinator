@@ -13,6 +13,7 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+import effects  # noqa: E402
 import events  # noqa: E402
 
 KIND = {
@@ -84,6 +85,7 @@ def main():
             if data["hook_event_name"] == "PostToolUse" and str(data.get("tool_name")).endswith("__list_events"):
                 for used in events.usage_rows((data.get("tool_input") or {}).get("session_id"), data.get("tool_response")):
                     events.record_here(repo=repo, **used)
+            effects.after(data)
     except Exception:
         pass
     return 0

@@ -259,6 +259,29 @@
           }
         },
         {
+          "name": "effects",
+          "description": "hook ごとの、操作を止めた回数と、止めた後の結果（直した ・ 同じ内容で送り直したなど）と時間を、全部のスレッドのログから返す。hook に名前を渡すと、その hook が止めた 1 件ずつの、日時 ・ スレッド ・ 前後の内容を、新しい順に返す",
+          "inputSchema": {
+            "properties": {
+              "hook": {
+                "type": "string",
+                "description": "hook の名前（一覧の左の列。例 check_remarks）"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "hook を渡したときの件数。既定は 20"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
+            "required": [],
+            "type": "object"
+          }
+        },
+        {
           "name": "said",
           "description": "Claude Projects で利用者が書いた発言の本文を、番号 ・ スレッド ・ 日時を付けて、新しい順に返す。ほかのスレッドや GitHub からの連絡は含まない。after に発言の番号を渡すと、その発言の後の操作を、次の発言まで、古い順に返す",
           "inputSchema": {
