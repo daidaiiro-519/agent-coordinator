@@ -118,6 +118,14 @@ class Effects(unittest.TestCase):
         self.assertEqual(d["result"], "changed")
         self.assertLessEqual(len(d["before"]), effects.TEXT_MAX)
 
+    def test_what_an_ended_conversation_left_is_removed(self):
+        self.hook("check_remarks", given={"question": QUESTION})
+        left = next((self.root / "cse_a").glob("stops/*/*"))
+        os.utime(left, (1, 1))
+        self.hook("check_remarks", given={"question": "別の質問ですか？"}, session_id="t")
+        self.assertFalse(left.exists())
+        self.assertEqual(len(list((self.root / "cse_a").glob("stops/*/*"))), 1)
+
     def test_every_hook_that_stops_saves_it(self):
         stops = {p.stem for p in HOOKS.glob("*.py") if '"deny"' in p.read_text(encoding="utf-8") or "stop_hook_active" in p.read_text(encoding="utf-8")}
         self.assertEqual(stops - set(effects.HOOKS), set())

@@ -81,6 +81,9 @@ def stopped(data, hook):
         full, text = content(data)
         key = f"{int(now * 1000)}-{hook}"
         place = folder(data.get("session_id"))
+        for old in place.parent.glob("*/*"):  # 終わった会話が残した物
+            if now - old.stat().st_mtime > WINDOW:
+                old.unlink(missing_ok=True)
         place.mkdir(parents=True, exist_ok=True)
         (place / key).write_text(json.dumps(dict(operation=operation(data), hook=hook, ts=now, full=full, main=main_text(data), text=text), ensure_ascii=False), encoding="utf-8")
         keep(data, "hook_stop", hook, dict(key=key, operation=operation(data), text=events.clip(text, TEXT_MAX)))
