@@ -47,6 +47,8 @@ def server(sent):
             result = {"content": [{"type": "text", "text": titles.read_text(encoding="utf-8") if titles.exists() else "スレッドは無い"}]}
         elif m["method"] == "tools/call" and m["params"]["name"] == "read_comments":
             result = {"content": [{"type": "text", "text": comment.read_text(encoding="utf-8")}]}
+        elif m["method"] == "tools/call" and (lacks := [k for t in tools if t["name"] == m["params"]["name"] for k in t["inputSchema"].get("required", []) if k not in m["params"]["arguments"]]):
+            result = {"content": [{"type": "text", "text": f"送れなかった。必須の項目が無い：{'、'.join(lacks)}"}], "isError": True}  # 本物と同じく、送り直させる
         elif m["method"] == "tools/call":
             with open(sent, "a", encoding="utf-8") as f:
                 f.write(json.dumps(m["params"]["arguments"], ensure_ascii=False) + "\n")
