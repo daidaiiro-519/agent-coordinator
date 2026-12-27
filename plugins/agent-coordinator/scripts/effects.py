@@ -16,7 +16,7 @@ import time
 import events
 
 HOOKS = {
-    "check_remarks": "過去の指摘との照合", "check_need": "確認の必要性の照合", "check_pending": "確認待ちの一覧の照合",
+    "check_remarks": "過去の指摘との照合", "check_pending": "確認待ちの一覧の照合",
     "check_claims": "担当の保存", "check_notices": "届いたコメントの確認", "check_handoff": "PC への指摘と担当の引き渡し",
     "check_agent_call": "コーディネーターの Agent の呼び出し", "check_artifact_read": "コーディネーターの Artifact の読み取り",
     "check_write": "書き込み先の制限", "check_git_write": "git とシェルの書き込みの制限", "check_reply_shape": "承認を頼む返信の形",

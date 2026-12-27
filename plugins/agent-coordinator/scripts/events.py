@@ -154,7 +154,7 @@ def record(path, **fields):
     if unknown:
         raise ValueError(f"未知の列: {sorted(unknown)}")
     if "summary" in fields:
-        fields["summary"] = clip(fields["summary"], {"accept": ACCEPT_MAX, "said": SAID_MAX, "remark": REMARK_MAX, "hook_stop": EFFECT_MAX, "hook_after": EFFECT_MAX}.get(fields.get("kind"), SUMMARY_MAX))
+        fields["summary"] = clip(fields["summary"], {"accept": ACCEPT_MAX, "said": SAID_MAX, "remark": REMARK_MAX, "hook_stop": EFFECT_MAX, "hook_after": EFFECT_MAX, "remark_check": EFFECT_MAX}.get(fields.get("kind"), SUMMARY_MAX))
     if fields.get("error"):
         fields["error"] = clip_error(fields["error"])
     fields.setdefault("version", version())
@@ -461,8 +461,8 @@ def said_after(path, key):
 
 
 # 利用者の指摘。追記のみなので、取り消しも 1 行で足す。適用範囲は tool 列に入れる（列を足すと、前のバージョンが PC のログを回収できなくなる）。
-def remarks(path, repo=None):
-    """取り消していない、利用者の指摘。新しい順。戻り値: ([{key, ts, name（スレッド）, text, scope}], 読めなかったスレッドの id)
+def remarks(path, repo=None, session=None):
+    """取り消していない、利用者の指摘。新しい順。戻り値: ([{key, ts, name（スレッド）, text, scope, mine（この会話で保存したか）}], 読めなかったスレッドの id)
 
     ライブラリでは、プロジェクトの全部のスレッドの分。マシンの中の記録では、repo のリポジトリの分。同じ原文と範囲の指摘は、1 件にする。"""
     rows = read(path, "WHERE kind IN ('remark', 'remark_cancel', 'prompt')", unread=(unread := []))
@@ -472,7 +472,7 @@ def remarks(path, repo=None):
         if r["kind"] != "remark" or said_key(r) in gone or (r["source"] is None and repo and r["repo"] != repo) or (r["summary"], r["tool"]) in seen:
             continue
         seen.add((r["summary"], r["tool"]))
-        out.append(dict(key=said_key(r), ts=r["ts"], name=name_of(r, names), text=r["summary"], scope=r["tool"]))
+        out.append(dict(key=said_key(r), ts=r["ts"], name=name_of(r, names), text=r["summary"], scope=r["tool"], mine=mine(r, session)))
     return out[::-1], unread
 
 

@@ -56,7 +56,7 @@ class Commands(unittest.TestCase):
             ("failures", {"count": 5}, ["failures", "5"]),
             ("effects", {}, ["effects"]),
             ("effects", {"count": 5}, ["effects"]),
-            ("effects", {"hook": "check_need", "count": 5}, ["effects", "check_need", "5"]),
+            ("effects", {"hook": "check_remarks", "count": 5}, ["effects", "check_remarks", "5"]),
             ("said", {}, ["said"]),
             ("said", {"after": "cse_a:1", "count": 5}, ["said", "--after", "cse_a:1", "5"]),
             ("remark", {"text": "原文", "scope": "文章"}, ["remark", "文章", "原文"]),
