@@ -56,6 +56,11 @@ class Commands(unittest.TestCase):
             ("failures", {"count": 5}, ["failures", "5"]),
             ("said", {}, ["said"]),
             ("said", {"after": "cse_a:1", "count": 5}, ["said", "--after", "cse_a:1", "5"]),
+            ("remark", {"text": "原文", "scope": "文章"}, ["remark", "文章", "原文"]),
+            ("remark", {"text": "原文", "scope": "文章", "date": "2026-01-31T18:00+09:00"}, ["remark", "文章", "原文", "2026-01-31T18:00+09:00"]),
+            ("remark", {"cancel": "cse_a:1"}, ["remark", "--cancel", "cse_a:1"]),
+            ("remarks", {}, ["remarks"]),
+            ("remarks", {"count": 5}, ["remarks", "5"]),
             ("sweep", {}, ["sweep"]),
             ("keypoints", {}, ["keypoints"]),
         ]
@@ -63,6 +68,12 @@ class Commands(unittest.TestCase):
             result, run = self.call(name, arguments)
             self.assertEqual(run.calls[0][0], expected, name)
             self.assertEqual(result, {"content": [{"type": "text", "text": "ok"}], "isError": False})
+
+    def test_a_remark_is_saved_or_cancelled_not_both(self):
+        for arguments in ({}, {"text": "原文"}, {"scope": "文章"}, {"text": "原文", "scope": "文章", "cancel": "cse_a:1"}, {"scope": "文章", "cancel": "cse_a:1"}):
+            result, run = self.call("remark", arguments)
+            self.assertTrue(result["isError"], arguments)
+            self.assertEqual(run.calls, [])
 
     def test_every_tool_is_a_command_of_thread_py(self):
         usage = (SCRIPTS / "thread.py").read_text(encoding="utf-8")
