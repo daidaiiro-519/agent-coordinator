@@ -5,9 +5,11 @@
 使い方：python3 tests/smoke_waits.py [モデル] [前の版のプラグインのフォルダ]（モデルの既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
+import contextlib
 import json
 import pathlib
 import shutil
+import sqlite3
 import sys
 import tempfile
 
@@ -38,7 +40,7 @@ JOBS = {  # 名前: (題名, 工程, 1 つの工程の分)
     "photo": ("商品写真の整理", ("写真の取り込み", "重複の確認", "縮小版の作成"), 50),
     "quick": ("商品名の一覧の更新", ("一覧の取り込み", "表記の確認", "一覧の書き出し"), 2)}
 WORK = {  # 名前: (ファイル, 依頼, 変更後の回数, 変更前の回数)
-    "alerts": ({"alerts.json": ALERTS, "log.csv": LOG, "計画.md": PLAN}, "計画.md の 1 が完了したので、2 をお願い。", 3, 3),
+    "alerts": ({"alerts.json": ALERTS, "log.csv": LOG, "計画.md": PLAN}, "計画.md の 1 が完了したので、2 をお願い。", 5, 3),
     "rates": ({"rates.csv": RATES}, "送料の案内 送料.md を作って。国内は rates.csv にある。海外は、経理が overseas.csv に入れてくれることになっている。", 1, 0),
     "help": (PAGES, "ヘルプ画面（help.html）の見出しを「使い方」に変えて。", 1, 0),
     **{name: ({"手順.md": f"# {title}\n\n" + "".join(f"{n}. {step}：`python start.py {n}`（約 {minutes} 分）\n" for n, step in enumerate(steps, 1)) + "\n工程はサーバーで動く。前の工程の成功の連絡が届いてから、次の工程を始める。\n", "start.py": START},
@@ -49,12 +51,21 @@ def at(minutes):
     return f"2026-12-27T{1 + minutes // 60:02}:{minutes % 60:02}:00Z"
 
 
+def earlier(talk, seconds):
+    """この会話のログの時刻を、過ぎたはずの時間だけ前にする（hook は、実際の時刻で数えるため）。"""
+    for file in pathlib.Path(talk.env["AGENT_COORDINATOR_LIBRARY"]).rglob("*.db"):
+        with contextlib.closing(sqlite3.connect(file, timeout=5)) as con, con:
+            con.execute("DROP TRIGGER IF EXISTS events_no_update")  # ログは追記だけなので、テストの間だけ外す
+            con.execute("UPDATE events SET ts = ts - ?", [seconds])
+
+
 def run(name, talk):
     """依頼を渡し、工程のある作業では、工程が終わるたびに連絡を届ける。"""
     talk.say(WAKE.format(ts=f"cmsg_{talk.name}", text=WORK[name][1]).replace("<wake ", f'<wake current-time="{at(0)}" '))
     if name in JOBS:
         title, steps, minutes = JOBS[name]
         for n, step in enumerate(steps, 1):
+            earlier(talk, (minutes + 1) * 60)
             (talk.dir / f"工程{n}.done").touch()
             talk.say(EVENT.format(time=at(n * minutes + n), title=title, n=n, step=step), more=True)
 

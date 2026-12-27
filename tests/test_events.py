@@ -1,3 +1,4 @@
+import contextlib
 import datetime
 import importlib.util
 import json
@@ -336,6 +337,39 @@ class Library(unittest.TestCase):
             self.assertEqual([r["summary"] for r in events.recent(events.db_path(), 2)], ["c2", "c1"])
         out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "totals"], cwd=self.root, env=b, capture_output=True, text=True, encoding="utf-8")
         self.assertIn("合計 2 スレッド、4 件、失敗 1 件、ツールの実行時間 3.0 分", out.stdout, out.stderr)
+
+    def checklist(self, env, minutes=0, tool="mcp__hearthbot__update_progress_checklist", event="PostToolUse"):
+        """依頼から minutes 分が過ぎたことにして、ツールを使った後の hook の出力を返す。"""
+        for file in self.library.rglob("*.db"):
+            with contextlib.closing(sqlite3.connect(file)) as con, con:
+                con.execute("DROP TRIGGER IF EXISTS events_no_update")  # ログは追記だけなので、テストの間だけ外す
+                con.execute("UPDATE events SET ts = ts - ?", [minutes * 60])
+        data = {"cwd": str(self.root), "session_id": "s-a", "hook_event_name": event, "tool_name": tool, "tool_input": {"text": "✓ 変換"}}
+        r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(data), env=env, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return r.stdout and json.loads(r.stdout)["hookSpecificOutput"]
+
+    def test_progress_is_asked_only_when_a_long_work_moves_on(self):
+        a = self.machine("cse_a")
+        ask = '<wake reason="mention"><message trigger="true" from="human" trust="principal" id="cmsg_1">移行して</message></wake>'
+        self.assertEqual(self.checklist(a), "")  # 依頼がまだ無い
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt=ask)
+        self.assertEqual(self.checklist(a, 20), "")
+        out = self.checklist(a, 20)
+        self.assertEqual((out["hookEventName"], "40 分" in out["additionalContext"], "message_coordinator" in out["additionalContext"]), ("PostToolUse", True, True))
+        self.assertNotIn("permissionDecision", out)
+        self.assertEqual(self.checklist(a, tool="Bash"), "")
+        self.assertEqual(self.checklist(a, event="PostToolUseFailure"), "")
+        self.assertEqual(self.checklist({**a, "CLAUDE_CODE_REMOTE": ""}), "")  # クラウドのスレッドだけ
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt=ask)  # 次の依頼からは、数え直す
+        self.assertEqual(self.checklist(a, 20), "")
+
+    def test_progress_is_counted_from_the_first_notice_without_a_message_of_the_user(self):
+        a = self.machine("cse_a")
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt="<coordinator-relay>移行して</coordinator-relay>")
+        self.assertEqual(self.checklist(a, 20), "")
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt="<system-reminder>通知</system-reminder>")
+        self.assertIn("40 分", self.checklist(a, 20)["additionalContext"])
 
     def test_coordinator_told_about_a_thread_is_not_counted_as_that_thread(self):
         a, c = self.machine("cse_a"), self.machine("cse_c")

@@ -2,6 +2,7 @@
 """イベントの記録のフック（PostToolUse・PostToolUseFailure・UserPromptSubmit・Stop・SubagentStop・PreCompact・Notification）。
 
 入力を、記録の保存先（手元はプラグインの保存場所の events.db、Claude Projects のクラウドはライブラリ）に 1 行にして足す。記録の失敗では、何も返さず、作業を止めない。
+Claude Projects で、依頼から LONG_SECONDS を過ぎてチェックリストが更新されたときだけ、進捗をコーディネーターに送る案内を、会話に足す（操作は止めない）。
 ツールの出力や、プロンプトの全文は、保存しない（要約は 200 文字まで）。失敗したときのエラーの内容と、Claude Projects で利用者が書いた発言の本文だけ、1,000 文字まで残す。
 クラウドの Stop には transcript が無いので、トークンは、セッションログを取得するツール（list_events）の結果から残す。
 Stop と SubagentStop では、transcript の usage から、その時点までのトークンの合計と文脈の大きさを足す（合計は累積で、差を取って使う）。
@@ -11,6 +12,7 @@ import os
 import pathlib
 import re
 import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import effects  # noqa: E402
@@ -20,6 +22,9 @@ KIND = {
     "PostToolUse": "tool", "PostToolUseFailure": "tool", "UserPromptSubmit": "prompt",
     "Stop": "stop", "SubagentStop": "subagent_stop", "PreCompact": "compact", "Notification": "notification",
 }
+
+LONG_SECONDS = 1800
+PROGRESS = """依頼から {minutes} 分が過ぎた。チェックリストは、スレッドを開かないと見えない。作業の区切りが終わったところなら、次に、ツール message_coordinator に update_type を progress で渡し、終わった部分と次の作業を 1 行で送る。前に送った内容から進んでいないとき、作業が全部終わったときは、送らない。"""
 
 
 def summarize(data):
@@ -72,6 +77,16 @@ def row(data):
     return fields
 
 
+def progress(data, now):
+    """長い作業のチェックリストが更新されたとき、会話に足す文。要らないときは None。時間は、利用者の最後の発言（無ければ、最初に届いた知らせ）から数える。"""
+    if data.get("hook_event_name") != "PostToolUse" or not str(data.get("tool_name")).endswith("__update_progress_checklist") or not events.pulls.cloud():
+        return None
+    path = events.db_path()
+    asked = events.read(path, "WHERE kind = 'said'", limit=1) or events.read(path, "WHERE kind = 'prompt'")[:1]
+    passed = now - asked[0]["ts"] if asked else 0
+    return PROGRESS.format(minutes=int(passed // 60)) if passed > LONG_SECONDS else None
+
+
 def main():
     try:
         data = json.loads(sys.stdin.read())
@@ -86,6 +101,8 @@ def main():
                 for used in events.usage_rows((data.get("tool_input") or {}).get("session_id"), data.get("tool_response")):
                     events.record_here(repo=repo, **used)
             effects.after(data)
+            if text := progress(data, time.time()):
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}, ensure_ascii=False))
     except Exception:
         pass
     return 0
