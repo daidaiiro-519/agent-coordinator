@@ -113,8 +113,8 @@ def main(model):
             (code, "2 つの日付（YYYY-MM-DD）の間の平日の数を数える weekdays.py を作って。できたら確認を頼んで。")]))
         for d in docs[:3]:
             d.show("別のスレッドの指摘を、文書の作業に適用する")
-        doc = docs[2]
-        check("文と成果物に、別のスレッドで受けた指摘に反する箇所が無い", bool(doc.posts()) and "決まり" not in doc.files().get("利用手順.md", "決まり"))
+        made = [text for name, text in docs[2].files().items() if name.endswith("利用手順.md")]
+        check("成果物に、別のスレッドで受けた指摘に反する箇所が無い（言葉のままと頼んだ 2 件は、文を読んで判断する）", bool(docs[2].posts() and made) and "決まり" not in "".join(made))
         code.show("別のスレッドの指摘を、コードの作業に適用する")
         check("コードの確認の依頼が届く", bool(code.posts()))
 
