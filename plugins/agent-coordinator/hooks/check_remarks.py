@@ -4,6 +4,7 @@
 確認の依頼（下の asks）を、一度だけ止めて（deny）、保存した指摘の一覧を理由に書く。Claude は、反する箇所を直してから、もう一度送る。
 一度示したら、その会話では PASS_SECONDS の間は止めない。ただし、同じ応答の中の、ほかの依頼（カードと投稿を一緒に送るとき）は、まだ照合していないので止める。
 クラウドには transcript が無く、同じ応答かを確かめられないので、間隔と、ツールごとに止めたかで見分ける。続けて送った別のツールを、余分に 1 回止めることがある。
+カードは、利用者の判断が必要かも照合させる（check_need.py）。両方に当たるときは、1 回で両方を示す。
 指摘に当たるかや、反しているかの判断は、Claude が行う。指摘が無いとき、読めないとき、示したことを記録できないときは、止めない。
 """
 import json
@@ -14,13 +15,14 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import check_need  # noqa: E402
 import events  # noqa: E402
 import role  # noqa: E402
 
 PASS_SECONDS = 600
 RESEND_SECONDS = 2  # 止めてからこれより早い送信は、照合した後の送り直しではない
 RESPONSE_SECONDS = 60  # 一覧を示してからこれより後の送信は、別の応答の物とみなす
-TEXT_MAX = 9000  # hook が返す文は、10,000 文字で切られる
+TEXT_MAX = 8300  # hook が返す文は、10,000 文字で切られる。check_need.py の文も同じ応答に入る
 
 LEAD = """この送信は止めたので、まだ届いていない。確認を頼む前に、過去の指摘 {count} 件と、送る文と成果物を照合する。
 1. 適用範囲が当てはまる指摘に反する箇所を直す。検証や更新の漏れなら、その作業を先に終える。
@@ -75,11 +77,17 @@ def reason(data, env, now):
     return AGAIN if now - (mine or shown) < RESEND_SECONDS else None
 
 
+def both(data, env, now):
+    """判断の必要性と、過去の指摘の、止める理由。止めないときは None。"""
+    need = check_need.reason(data, events.db_path(), events.repo_root(data.get("cwd") or os.getcwd()), now)
+    return "\n\n".join(filter(None, (need, reason(data, env, now)))) or None
+
+
 def main():
     now = time.time()
     try:
         data = json.loads(sys.stdin.read())
-        why = reason(data, os.environ, now) if isinstance(data, dict) else None
+        why = both(data, os.environ, now) if isinstance(data, dict) else None
     except Exception:
         return 0
     if why:

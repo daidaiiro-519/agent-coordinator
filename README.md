@@ -182,6 +182,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `plugins/agent-coordinator/hooks/check_reply_shape.py` | Stop のフック。人の承認が要る PR があるとき、コーディネーターの返事の先頭 1 行に PR の URL が無ければ、言い直させる（終了コード 2） |
 | `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |
 | `plugins/agent-coordinator/hooks/check_remarks.py` | 利用者に確認を頼む送信を一度だけ止めて、保存した利用者の指摘と照合させるフック。ローカルでは、スレッドの SendMessage を止め、同じリポジトリの指摘を示す。指摘が無いときと、読めないときは止めない |
+| `plugins/agent-coordinator/hooks/check_need.py` | 確認のカード（`request_decision`）を質問ごとに一度だけ止めて、利用者の判断が必要かを照合させる。`check_remarks.py` が呼ぶので、過去の指摘があるときは、1 回で両方を示す。必要かどうかは Claude が判断し、必要なら同じ質問で送り直す |
 | `plugins/agent-coordinator/hooks/check_claims.py` | 依頼が届いたときに、担当中の作業を会話に足し、担当を保存していないスレッドの最初の変更（ファイル ・ git の commit と push ・ アーティファクト）を一度だけ止めるフック。スレッドを閉じたときに、担当を終える |
 | `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、ほかの操作を止めるフック。本文のある通知では止めない。開けないときは、3 回で止めるのをやめる。長い作業の間は、3 分ごとに、操作を止めずに、新しい通知の確認を促す |
 | `plugins/agent-coordinator/hooks/check_handoff.py` | PC のセッションを始めるとき、保存した指摘と、ほかのスレッドが担当中の作業が依頼文に入るまで止めるフック。渡す物が無いときと、3 回止めたときは止めない |
@@ -192,10 +193,12 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `plugins/agent-coordinator/hooks/restore_rules.py` | 呼び済みのルールの skill と、ローカルのセッションの役割のルールの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を入れるフック。Claude Projects の会話では、skill を呼ぶよう伝える。ローカルのコーディネーターが背景に移ったか開き直したときは、スレッドの止まった知らせを張り直すよう伝える。入れる本文の `${CLAUDE_PLUGIN_ROOT}` はプラグインのパスに置き換える |
 | `tests/test_check_git_write.py` ・ `tests/test_check_reply_shape.py` ・ `tests/test_write_report.py` | `check_git_write.py` ・ `check_reply_shape.py` ・ `write_report.py` の単体テスト |
 | `tests/test_check_remarks.py` | 指摘の保存 ・ 取り消し ・ 一覧と、`check_remarks.py` の単体テスト |
+| `tests/test_check_need.py` | `check_need.py` の単体テスト |
 | `tests/test_check_claims.py` | 担当の保存 ・ 終了 ・ 一覧と、`check_claims.py` の単体テスト |
 | `tests/test_check_notices.py` | `check_notices.py` の単体テスト |
 | `tests/test_check_handoff.py` | `check_handoff.py` と、PC で受けた指摘をライブラリに保存する流れの単体テスト |
 | `tests/smoke_remarks.py` | 指摘の保存 ・ 照合 ・ 取り消しを、本物のモデルで確かめる（手で走らせる） |
+| `tests/smoke_need.py` | 取り消せる作業を確認なしで進めること、マージの前に確認のカードが届くことを、本物のモデルで確かめる |
 | `tests/smoke_claims.py` | 同じ対象の変更の回避、重ならない作業の開始、担当の一覧を、本物のモデルで確かめる |
 | `tests/smoke_notices.py` | 作業中に届いたコメントの確認と返信、内容が分かる通知での作業の継続を、本物のモデルで確かめる |
 | `tests/smoke_handoff.py` | PC への依頼に指摘と担当が入ること、PC の成果物への指摘の適用、担当が重なる依頼の受け渡しを、本物のモデルで確かめる |
