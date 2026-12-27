@@ -24,7 +24,7 @@ KIND = {
 }
 
 LONG_SECONDS = 1800
-PROGRESS = """依頼から {minutes} 分が過ぎた。チェックリストは、スレッドを開かないと見えない。作業の区切りが終わったところなら、次に、ツール message_coordinator に update_type を progress で渡し、終わった部分と次の作業を 1 行で送る。前に送った内容から進んでいないとき、作業が全部終わったときは、送らない。"""
+PROGRESS = """依頼から {minutes} 分が過ぎた。チェックリストは、スレッドを開かないと見えない。作業の区切りが終わったところなら、次に、ツール message_coordinator の text に、作業の名前、終わった部分、次の作業を 1 行で書き、update_type を progress にして送る。前に送った内容から進んでいないとき、作業が全部終わったときは、送らない。"""
 
 
 def summarize(data):

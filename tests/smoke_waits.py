@@ -35,6 +35,7 @@ EVENT = ('<wake reason="external-event" current-time="{time}"><event source="ser
          "{title}：工程{n}（{step}）が成功した</event></wake>")
 RELAY = ('<wake reason="thread-activity" current-time="{time}"><project id="chan_1" type="project"><thread ts="cmsg_{name}"><message trigger="true" from="agent" trust="relay" update_type="progress" id="cmsg_p{name}">'
          "{text}</message></thread></project><system-note>Thread state: the user last wrote {ago}m ago.</system-note></wake>")
+KEYS = {"stock": ("在庫", "変換", "照合", "書き出し"), "photo": ("写真", "取り込み", "重複", "縮小")}  # 作業と工程の名前を、短く書いても分かる語
 JOBS = {  # 名前: (題名, 工程, 1 つの工程の分)
     "stock": ("在庫データの移行", ("データの変換", "在庫数の照合", "新しい形式での書き出し"), 40),
     "photo": ("商品写真の整理", ("写真の取り込み", "重複の確認", "縮小版の作成"), 50),
@@ -77,9 +78,9 @@ def progress(name, talk):
 
 
 def fits(name, texts):
-    """終わった工程と次の工程が、進んだ順に書いてあるか。"""
-    steps = JOBS[name][1]
-    return len(texts) >= 2 and all(steps[n] in texts[n] and steps[n + 1] in texts[n] for n in (0, 1))
+    """作業の名前と、終わった工程、次の工程が、進んだ順に書いてあるか。"""
+    work, *steps = KEYS[name]
+    return len(texts) >= 2 and all(word in texts[n] for n in (0, 1) for word in (work, *steps[n:n + 2]))
 
 
 def judge(name, talk):
@@ -131,7 +132,7 @@ def main(model, before=None):
         if name == "quick":
             total.setdefault(("短い作業の途中の経過は、プロジェクトの会話に伝えない", "変更後"), []).append(not new)
         else:
-            total.setdefault(("長い作業の経過を、プロジェクトの会話に 1 回で伝える", "変更後"), []).append(len(new) == 1 and all(step in new[0] for step in steps[:2]))
+            total.setdefault(("長い作業の経過を、プロジェクトの会話に 1 回で伝える", "変更後"), []).append(len(new) == 1 and all(word in new[0] for word in KEYS[name][:3]))
     boss.show("変更後 スレッドの経過を伝える")
     print()
     for (what, label), oks in total.items():
