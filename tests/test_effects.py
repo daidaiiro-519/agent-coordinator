@@ -7,27 +7,32 @@ import unittest
 from unittest import mock
 
 import test_check_remarks as base
-from test_check_remarks import CARD, PLUGIN, POST, events
+from test_check_remarks import ASKING, PLUGIN, POST, events
 
 import effects
 
 HOOKS = PLUGIN / "hooks"
 QUESTION = "「検索」の PR 12 を main にマージしますか？"
+ask = lambda text: {**ASKING, "text": text}
 
 
 class Effects(unittest.TestCase):
     """hook を実際に動かし、停止と、その後の結果を読む。動かし方は test_check_remarks.py と同じ。"""
 
-    setUp, machine, cli = base.Remarks.setUp, base.Remarks.machine, base.Remarks.cli
+    machine, cli = base.Remarks.machine, base.Remarks.cli
 
-    def hook(self, name, event="PreToolUse", tool=CARD, given=None, env=None, **data):
+    def setUp(self):
+        base.Remarks.setUp(self)
+        self.cli(self.c, "remark", "範囲", "指摘")  # 確認の依頼が、過去の指摘との照合で止まる
+
+    def hook(self, name, event="PreToolUse", tool=POST, given=None, env=None, **data):
         env = env or self.a
         data = {"hook_event_name": event, "cwd": str(self.root), "session_id": env["CLAUDE_CODE_REMOTE_SESSION_ID"], "tool_name": tool, "tool_input": given or {}, **data}
         r = subprocess.run([sys.executable, str(HOOKS / f"{name}.py")], input=json.dumps(data), env=env, capture_output=True, text=True, encoding="utf-8")
         self.assertIn(r.returncode, (0, 2) if name == "check_reply_shape" else (0,), r.stderr)
         return '"deny"' in r.stdout or r.returncode == 2
 
-    def done(self, tool=CARD, given=None, event="PostToolUse", **data):
+    def done(self, tool=POST, given=None, event="PostToolUse", **data):
         self.hook("record_event", event, tool, given, **data)
 
     def details(self, hook=None, env=None):
@@ -39,25 +44,25 @@ class Effects(unittest.TestCase):
             return next(r for r in effects.report(events.db_path())[0] if r["hook"] == hook)
 
     def test_a_card_that_was_corrected(self):
-        self.assertTrue(self.hook("check_remarks", given={"question": QUESTION}))
+        self.assertTrue(self.hook("check_remarks", given=ask(QUESTION)))
         self.assertEqual(self.details()[0]["result"], "waiting")
-        self.done(given={"question": QUESTION.replace("マージしますか", "今すぐマージしますか")})
+        self.done(given=ask(QUESTION.replace("マージしますか", "今すぐマージしますか")))
         found = self.details(env=self.b)  # ほかのスレッドからも読める
-        self.assertEqual([(d["hook"], d["name"], d["operation"], d["result"], d["asked"]) for d in found], [("check_need", "cse_a", CARD, "changed", None)])
+        self.assertEqual([(d["hook"], d["name"], d["operation"], d["result"], d["asked"]) for d in found], [("check_remarks", "cse_a", POST, "changed", None)])
         self.assertIn(QUESTION, found[0]["before"])
         self.assertIn("今すぐ", found[0]["after"])
         self.assertEqual(len(found[0]["changes"]), 1)
         self.assertIn("今すぐ", found[0]["changes"][0][1])
         self.assertGreaterEqual(found[0]["ms"], 0)
-        r = self.row("check_need")
+        r = self.row("check_remarks")
         self.assertEqual((r["stops"], r["changed"], r["same"], r["none"], r["waiting"]), (1, 1, 0, 0, 0))
 
     def test_a_card_that_was_sent_unchanged_is_saved_for_every_hook_that_stopped_it(self):
-        self.cli(self.a, "remark", "範囲", "指摘")
-        self.assertTrue(self.hook("check_remarks", given={"question": QUESTION}))
-        self.done(given={"question": QUESTION})
-        self.done(given={"question": QUESTION})  # 2 回目は、もう数えない
-        for hook in ("check_need", "check_remarks"):
+        post = {"text": "検索の受け入れをお願いします。", "update_type": "needs_you"}
+        self.assertTrue(self.hook("check_remarks", tool=POST, given=post))
+        self.done(POST, post)
+        self.done(POST, post)  # 2 回目は、もう数えない
+        for hook in ("check_pending", "check_remarks"):
             r = self.row(hook)
             self.assertEqual((r["stops"], r["changed"], r["same"]), (1, 0, 1), hook)
         self.assertEqual(list((self.root / "cse_a").glob("stops/*")), [])
@@ -71,11 +76,10 @@ class Effects(unittest.TestCase):
             self.assertEqual(self.details()[0]["result"], "none")
 
     def test_another_question_is_not_the_corrected_one(self):
-        options = [{"label": "はい", "consequence": "進める"}, {"label": "いいえ", "consequence": "進めない"}]
-        self.assertTrue(self.hook("check_remarks", given={"question": QUESTION, "options": options}))
-        self.done(given={"question": "通知の宛先は、全員と担当者のどちらにしますか？", "options": options})
+        self.assertTrue(self.hook("check_remarks", given=ask(QUESTION)))
+        self.done(given=ask("通知の宛先は、全員と担当者のどちらにしますか？"))
         self.assertEqual(self.details()[0]["result"], "waiting")
-        self.done(given={"question": "「検索」の PR 12 を main にマージしますか？差分は、並び替えの追加だけです。", "options": options})
+        self.done(given=ask("「検索」の PR 12 を main にマージしますか？差分は、並び替えの追加だけです。"))
         self.assertEqual(self.details()[0]["result"], "changed")
 
     def test_the_operation_a_hook_asked_for(self):
@@ -99,12 +103,12 @@ class Effects(unittest.TestCase):
         self.assertTrue(self.hook("check_claims", tool="mcp__x__publish_version", given={"title": "検索", "content": "SECRET 3"}, env=self.b))
         self.assertEqual(self.details()[0]["before"], "title：検索")
         script = "cat > a.txt <<'EOF'\nSECRET 4\nEOF\ngit commit -m 追加"
-        c = self.machine("cse_c")
+        c = self.machine("cse_d")
         self.assertTrue(self.hook("check_claims", tool="Bash", given={"command": script}, env=c))
         self.assertNotIn("SECRET", "".join(p.read_text(encoding="utf-8") for p in self.root.glob("cse_*/stops/*/*")))
         self.done("Bash", {"command": script.replace("SECRET 4", "SECRET 5")}, env=c)
         d = self.details()[0]
-        self.assertEqual((d["name"], d["result"]), ("cse_c", "changed"))
+        self.assertEqual((d["name"], d["result"]), ("cse_d", "changed"))
         self.assertIn("git commit -m 追加", d["before"])
         self.assertNotIn("SECRET", str([r["summary"] for f in (self.root / "library").rglob("*.db") for r in events.read(f) if r["kind"].startswith("hook_")]))
 
@@ -119,10 +123,10 @@ class Effects(unittest.TestCase):
         self.assertLessEqual(len(d["before"]), effects.TEXT_MAX)
 
     def test_what_an_ended_conversation_left_is_removed(self):
-        self.hook("check_remarks", given={"question": QUESTION})
+        self.hook("check_remarks", given=ask(QUESTION))
         left = next((self.root / "cse_a").glob("stops/*/*"))
         os.utime(left, (1, 1))
-        self.hook("check_remarks", given={"question": "別の質問ですか？"}, session_id="t")
+        self.hook("check_remarks", given=ask("別の質問ですか？"), session_id="t")
         self.assertFalse(left.exists())
         self.assertEqual(len(list((self.root / "cse_a").glob("stops/*/*"))), 1)
 
@@ -133,10 +137,9 @@ class Effects(unittest.TestCase):
         for name in stops:
             self.assertRegex((HOOKS / f"{name}.py").read_text(encoding="utf-8"), r"effects\.stopped\(|save_stop\(", name)
         who = {"agent_type": "agent-coordinator:coordinator"}
-        self.cli(self.a, "remark", "範囲", "指摘")
         cases = [("check_agent_call", "Agent", {"prompt": "調べる"}), ("check_artifact_read", "Artifact", {"action": "read"}),
                  ("check_write", "Write", {"file_path": "/work/a.md"}), ("check_git_write", "Bash", {"command": "git push"}),
-                 ("check_remarks", CARD, {"question": QUESTION}), ("check_remarks", POST, {"update_type": "needs_you", "text": "確認してください"}),
+                 ("check_remarks", POST, ask(QUESTION)), ("check_remarks", POST, {"update_type": "needs_you", "text": "確認してください"}),
                  ("check_handoff", "mcp__x__start_remote_control", {"instructions": "更新"})]
         for name, tool, given in cases:
             self.assertTrue(self.hook(name, tool=tool, given=given, **(who if name not in ("check_remarks", "check_handoff") else {})), name)
@@ -167,19 +170,19 @@ class Effects(unittest.TestCase):
         out = self.cli(self.a, "effects")
         for hook in effects.HOOKS:
             self.assertRegex(out, rf"(?m)^{hook}\t[^\t]+\t0\t0\t0\t0\t0\t")
-        self.hook("check_remarks", given={"question": QUESTION})
-        self.done(given={"question": QUESTION + "差分は 2 件"})
-        self.assertRegex(self.cli(self.b, "effects"), r"(?m)^check_need\t確認の必要性の照合\t1\t1\t0\t0\t0\t-\t\d+\t\d+$")
-        out = self.cli(self.b, "effects", "check_need")
+        self.hook("check_remarks", given=ask(QUESTION))
+        self.done(given=ask(QUESTION + "差分は 2 件"))
+        self.assertRegex(self.cli(self.b, "effects"), r"(?m)^check_remarks\t過去の指摘との照合\t1\t1\t0\t0\t0\t-\t\d+\t\d+$")
+        out = self.cli(self.b, "effects", "check_remarks")
         self.assertIn("内容を直して送り直した", out)
-        self.assertIn("止める前：question：" + QUESTION, out)
+        self.assertIn("止める前：text：" + QUESTION, out)
         self.assertTrue(re.search(r"変わった箇所：「.*」から「.*差分は 2 件.*」", out), out)
         self.assertIn("止めた操作 0 件", self.cli(self.b, "effects", "check_write"))
-        self.assertIn("check_need", self.cli(self.b, "effects", "ない", code=1))
+        self.assertIn("check_remarks", self.cli(self.b, "effects", "ない", code=1))
 
     def test_stops_are_not_counted_as_operations(self):
-        self.hook("check_remarks", given={"question": QUESTION})
-        self.done(given={"question": QUESTION})
+        self.hook("check_remarks", given=ask(QUESTION))
+        self.done(given=ask(QUESTION))
         with mock.patch.dict(os.environ, self.a, clear=True):
             self.assertEqual(events.totals(events.db_path())["threads"][0]["count"], 1)
 

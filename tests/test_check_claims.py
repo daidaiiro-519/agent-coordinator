@@ -91,6 +91,14 @@ class Claims(unittest.TestCase):
         self.cli(self.a, "claim", "検索画面", "ボタンの変更")
         self.assertIsNone(self.edit(self.a))
 
+    def test_a_thread_that_has_claimed_before_is_reminded_without_a_stop(self):
+        self.cli(self.a, "claim", "検索画面", "ボタンの変更")
+        self.cli(self.a, "claim", "--end")
+        out = self.hook(self.a, "PreToolUse", tool_name="Write", tool_input={"file_path": "/repo/a.py"})
+        self.assertEqual(out, {"hookEventName": "PreToolUse", "additionalContext": check_claims.NEXT})
+        self.assertIsNone(self.hook(self.a, "PreToolUse", tool_name="Write", tool_input={"file_path": "/repo/b.py"}))  # 続けては促さない
+        self.assertEqual(self.edit(self.b), "deny")  # 保存したことの無い会話
+
     def test_the_same_response_is_stopped_and_a_later_change_passes(self):
         data = {"cwd": str(self.root), "session_id": "s", "hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": {"file_path": "/repo/a"}}
         with mock.patch.dict(os.environ, self.a, clear=True), mock.patch.object(events.time, "time", lambda: 1_800_000_000.0):

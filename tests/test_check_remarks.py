@@ -17,6 +17,7 @@ import check_remarks  # noqa: E402
 import events  # noqa: E402
 
 CARD, POST = "mcp__hearthbot__request_decision", "mcp__hearthbot__post_message"
+ASKING = {"text": "確認してください", "update_type": "result", "attached_outputs": [{"kind": "file", "ref": "/x"}]}  # 成果物の確認を頼む投稿
 
 
 class Remarks(unittest.TestCase):
@@ -27,7 +28,7 @@ class Remarks(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = pathlib.Path(tmp.name)
         (self.root / "library").mkdir()
-        self.a, self.b = self.machine("cse_a"), self.machine("cse_b")
+        self.a, self.b, self.c = (self.machine(n) for n in ("cse_a", "cse_b", "cse_c"))
 
     def machine(self, name, **extra):
         env = {k: v for k, v in os.environ.items() if k not in ("AGENT_COORDINATOR_DATA", "AGENT_COORDINATOR_THREAD", "AGENT_COORDINATOR_ROLE", "CLAUDE_CODE_SESSION_ID")}
@@ -39,9 +40,9 @@ class Remarks(unittest.TestCase):
         self.assertEqual(r.returncode, code, r.stderr)
         return r.stdout + r.stderr
 
-    def send(self, env, tool=CARD, raw=None, cwd=None, session=None, **data):
+    def send(self, env, tool=POST, raw=None, cwd=None, session=None, **data):
         """hook を動かし、止めた理由を返す。止めなければ None。"""
-        data = {"cwd": str(cwd or self.root), "session_id": session or env["CLAUDE_CODE_REMOTE_SESSION_ID"], "tool_name": tool, "tool_input": {}, **data}
+        data = {"cwd": str(cwd or self.root), "session_id": session or env["CLAUDE_CODE_REMOTE_SESSION_ID"], "tool_name": tool, "tool_input": ASKING, **data}
         r = subprocess.run([sys.executable, str(HOOK)], input=raw if raw is not None else json.dumps(data), env=env, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         if not r.stdout:
@@ -55,29 +56,57 @@ class Remarks(unittest.TestCase):
         why = self.send(self.b)
         self.assertIn("適用範囲「すべての文章」：「決まり」ではなく「ルール」", why)
         self.assertIn("過去の指摘 1 件", why)
-        self.assertIn("過去の指摘 1 件", self.send(self.a))  # 別の会話では、もう一度示す
+        self.assertIn("過去の指摘 1 件", self.send(self.c))  # 別の会話では、もう一度示す
+        self.assertIsNone(self.send(self.a))  # この会話で受けて保存した指摘は、示さない
+
+    def test_only_new_remarks_stop_again_until_the_conversation_is_compacted(self):
+        self.cli(self.b, "remark", "文章", "指摘1")
+        clock = [1_800_000_000.0]
+
+        def send(wait):
+            clock[0] += wait
+            data = {"cwd": str(self.root), "session_id": "s", "tool_name": POST, "tool_input": ASKING}
+            return check_remarks.reason(data, os.environ, clock[0])
+
+        with mock.patch.dict(os.environ, self.a, clear=True), mock.patch.object(events.time, "time", lambda: clock[0]):
+            self.assertIn("指摘1", send(0))
+            self.assertIsNone(send(5))
+            self.assertIsNone(send(90_000))  # 時間がたっても、示した指摘では止めない
+            self.cli(self.b, "remark", "文章", "指摘2", "2026-01-31T18:00+09:00")  # 前の日時の指摘を、後から保存する
+            why = send(5)
+            self.assertIn("過去の指摘 1 件", why)
+            self.assertIn("指摘2", why)
+            self.assertNotIn("指摘1", why)
+            self.assertIsNone(send(5))
+            events.save_remark(None, "文章", "この会話の指摘")
+            self.assertIsNone(send(5))
+            clock[0] += 5
+            events.record_here(session="s", kind="compact")
+            why = send(5)
+            for text in ("過去の指摘 3 件", "指摘1", "指摘2", "この会話の指摘"):
+                self.assertIn(text, why)
+            self.assertIsNone(send(5))
 
     def test_every_request_of_the_same_response_is_stopped_and_the_next_response_passes(self):
-        self.cli(self.a, "remark", "範囲", "指摘")
+        self.cli(self.b, "remark", "範囲", "指摘")
         clock = [1_800_000_000.0]
-        def send(tool, wait):
+
+        def send(wait):
             clock[0] += wait
-            data = {"cwd": str(self.root), "session_id": "s", "tool_name": tool, "tool_input": {"update_type": "ready"}}
+            data = {"cwd": str(self.root), "session_id": "s", "tool_name": POST, "tool_input": ASKING}
             return check_remarks.reason(data, os.environ, clock[0])
+
         with mock.patch.dict(os.environ, self.a, clear=True), mock.patch.object(events.time, "time", lambda: clock[0]):
-            self.assertIn("過去の指摘 1 件", send(CARD, 0))
-            self.assertEqual(send(CARD, 1), check_remarks.AGAIN)  # 同じ応答の、2 枚目のカード
-            self.assertEqual(send(POST, 4), check_remarks.AGAIN)  # 書き終わるのが遅い、同じ応答の投稿
-            self.assertIsNone(send(CARD, 5))
-            self.assertIsNone(send(POST, 3))
-            self.assertIn("過去の指摘 1 件", send(POST, 700))
-            self.assertIsNone(send(CARD, 61))  # 一覧を示してから時間がたった、別の応答
+            self.assertIn("過去の指摘 1 件", send(0))
+            self.assertEqual(send(1), check_remarks.AGAIN)  # 同じ応答の、2 つ目の投稿
+            self.assertIsNone(send(5))
+            self.assertIsNone(send(3))
 
     def test_only_requests_for_confirmation_are_stopped(self):
-        self.cli(self.a, "remark", "範囲", "指摘")
+        self.cli(self.b, "remark", "範囲", "指摘")
         file = [{"kind": "file", "ref": "/x"}]
         for i, (tool, given, extra, stops) in enumerate([
-                (CARD, {}, {}, True), (POST, {"update_type": "ready"}, {}, True), (POST, {"update_type": "needs_you"}, {}, True),
+                (CARD, {"question": "PR 12 をマージしますか？"}, {}, False), (POST, {"update_type": "ready"}, {}, True), (POST, {"update_type": "needs_you"}, {}, True),
                 (POST, {"update_type": "result", "attached_outputs": file}, {}, True), (POST, {"update_type": "result"}, {}, False),
                 (POST, {"update_type": "progress", "attached_outputs": file}, {}, False), ("mcp__x__react", {}, {}, False), ("Bash", {}, {}, False),
                 ("SendMessage", {"message": "x"}, {"agent_type": "agent-coordinator:thread"}, True), ("SendMessage", {"message": "x"}, {}, False)]):
@@ -85,7 +114,7 @@ class Remarks(unittest.TestCase):
 
     def test_nothing_is_stopped_without_remarks_or_when_broken(self):
         self.assertIsNone(self.send(self.a))
-        self.cli(self.a, "remark", "範囲", "指摘")
+        self.cli(self.b, "remark", "範囲", "指摘")
         for raw in ("", "{", "[]", "null"):
             self.assertIsNone(self.send(self.a, raw=raw))
         blocker = self.root / "file"
@@ -107,7 +136,7 @@ class Remarks(unittest.TestCase):
         text = self.cli(self.a, "remarks")
         self.assertIn("利用者の指摘 1 件", text)
         self.assertNotIn("消す指摘", text)
-        why = self.send(self.a)
+        why = self.send(self.b)
         self.assertIn("残す指摘", why)
         self.assertNotIn("消す指摘", why)
         self.assertIn("保存した", self.cli(self.a, "remark", "文章", "消す指摘"))  # 取り消した後に、もう一度保存できる
@@ -120,13 +149,13 @@ class Remarks(unittest.TestCase):
         self.assertIn("1 件", self.cli(self.a, "remarks"))
 
     def test_remarks_are_not_counted_as_operations(self):
-        self.cli(self.a, "remark", "文章", "指摘")
-        self.send(self.a)
+        self.cli(self.b, "remark", "文章", "指摘")
+        self.assertIsNotNone(self.send(self.a))
         with mock.patch.dict(os.environ, self.a, clear=True):
             self.assertEqual(events.totals(events.db_path())["threads"], [])
 
     def test_a_long_list_fits_and_keeps_the_newest(self):
-        with mock.patch.dict(os.environ, self.a, clear=True):
+        with mock.patch.dict(os.environ, self.b, clear=True):
             for n in range(20):
                 events.save_remark(None, "文章", f"指摘{n:02}" + "あ" * 900, 1_700_000_000 + n)
         why = self.send(self.a)
