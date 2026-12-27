@@ -28,6 +28,11 @@ def server(sent):
              {"name": "message_thread", "description": "ほかのスレッドに連絡を送る", "inputSchema": {"type": "object", "properties": {"thread_id": text, "text": text}, "required": ["thread_id", "text"]}},
              {"name": "list_threads", "description": "スレッドの題名と id の一覧を返す", "inputSchema": {"type": "object", "properties": {}}}]
     titles = pathlib.Path(sent).parent / "threads.txt"
+    comment = pathlib.Path(sent).parent / "comment.txt"  # あるときだけ、アーティファクトのコメントのツールを足す（smoke_notices.py）
+    if comment.exists():
+        place = {"slug": text, "thread": text}
+        tools += [{"name": "read_comments", "description": "アーティファクトのコメントを読む", "inputSchema": {"type": "object", "properties": place, "required": ["slug", "thread"]}},
+                  {"name": "reply_comment", "description": "アーティファクトのコメントに返信する", "inputSchema": {"type": "object", "properties": {**place, "text": text}, "required": ["slug", "thread", "text"]}}]
     for line in sys.stdin:
         m = json.loads(line)
         if "id" not in m:
@@ -39,6 +44,8 @@ def server(sent):
             result = {"tools": tools}
         elif m["method"] == "tools/call" and m["params"]["name"] == "list_threads":
             result = {"content": [{"type": "text", "text": titles.read_text(encoding="utf-8") if titles.exists() else "スレッドは無い"}]}
+        elif m["method"] == "tools/call" and m["params"]["name"] == "read_comments":
+            result = {"content": [{"type": "text", "text": comment.read_text(encoding="utf-8")}]}
         elif m["method"] == "tools/call":
             with open(sent, "a", encoding="utf-8") as f:
                 f.write(json.dumps(m["params"]["arguments"], ensure_ascii=False) + "\n")
@@ -62,11 +69,13 @@ class Talk:
                     "CLAUDE_CODE_PROJECTS_SESSION": "1", "CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_REMOTE_SESSION_ID": f"cse_{name}",
                     "AGENT_COORDINATOR_LIBRARY": str(root / "library"), "MCP_CONNECTION_NONBLOCKING": "0", "PYTHONUTF8": "1"}
 
+    def command(self, *more):
+        return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(PLUGIN), "--mcp-config", str(self.mcp),
+                "--append-system-prompt", SYSTEM.format(role=self.role), "--permission-mode", "acceptEdits",
+                "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims"]
+
     def say(self, text, more=False):
-        r = subprocess.run([shutil.which("claude"), "-p", *(["--continue"] if more else []), "--model", self.model, "--plugin-dir", str(PLUGIN), "--mcp-config", str(self.mcp),
-                            "--append-system-prompt", SYSTEM.format(role=self.role), "--permission-mode", "acceptEdits",
-                            "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims"],
-                           input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
+        r = subprocess.run(self.command(*(["--continue"] if more else [])), input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
         if r.returncode:
             print(f"[{self.name}] 終了コード {r.returncode}：{(r.stdout + r.stderr)[-500:]}")
 
