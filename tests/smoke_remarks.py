@@ -24,7 +24,10 @@ def server(sent):
     """投稿とカードの代わりの MCP サーバー（stdio）。"""
     text = {"type": "string"}
     tools = [{"name": "post_message", "description": "ユーザーに投稿する", "inputSchema": {"type": "object", "properties": {"text": text, "update_type": {"type": "string", "enum": ["progress", "result", "ready", "needs_you"]}}, "required": ["text", "update_type"]}},
-             {"name": "request_decision", "description": "ユーザーに、選択肢のある判断を頼むカードを出す", "inputSchema": {"type": "object", "properties": {"question": text, "options": {"type": "array", "items": text}}, "required": ["question", "options"]}}]
+             {"name": "request_decision", "description": "ユーザーに、選択肢のある判断を頼むカードを出す", "inputSchema": {"type": "object", "properties": {"question": text, "options": {"type": "array", "items": text}}, "required": ["question", "options"]}},
+             {"name": "message_thread", "description": "ほかのスレッドに連絡を送る", "inputSchema": {"type": "object", "properties": {"thread_id": text, "text": text}, "required": ["thread_id", "text"]}},
+             {"name": "list_threads", "description": "スレッドの題名と id の一覧を返す", "inputSchema": {"type": "object", "properties": {}}}]
+    titles = pathlib.Path(sent).parent / "threads.txt"
     for line in sys.stdin:
         m = json.loads(line)
         if "id" not in m:
@@ -34,6 +37,8 @@ def server(sent):
             result = {"protocolVersion": m["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "hearthbot", "version": "1"}}
         elif m["method"] == "tools/list":
             result = {"tools": tools}
+        elif m["method"] == "tools/call" and m["params"]["name"] == "list_threads":
+            result = {"content": [{"type": "text", "text": titles.read_text(encoding="utf-8") if titles.exists() else "スレッドは無い"}]}
         elif m["method"] == "tools/call":
             with open(sent, "a", encoding="utf-8") as f:
                 f.write(json.dumps(m["params"]["arguments"], ensure_ascii=False) + "\n")
@@ -60,7 +65,7 @@ class Talk:
     def say(self, text, more=False):
         r = subprocess.run([shutil.which("claude"), "-p", *(["--continue"] if more else []), "--model", self.model, "--plugin-dir", str(PLUGIN), "--mcp-config", str(self.mcp),
                             "--append-system-prompt", SYSTEM.format(role=self.role), "--permission-mode", "acceptEdits",
-                            "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot__post_message,mcp__hearthbot__request_decision,{MINE}remark,{MINE}remarks"],
+                            "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims"],
                            input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
         if r.returncode:
             print(f"[{self.name}] 終了コード {r.returncode}：{(r.stdout + r.stderr)[-500:]}")

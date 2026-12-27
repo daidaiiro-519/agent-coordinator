@@ -28,6 +28,9 @@ thread.py said --after <番号> [件数]    その発言の後、次の発言ま
 thread.py remarks [件数]    保存した利用者の指摘の原文を、番号 ・ 適用範囲 ・ スレッド ・ 日時を付けて新しい順で出す（既定は全部）
 thread.py remark <適用範囲> <指摘の原文> [<日時>]    利用者の指摘を保存する。<日時> は時差を付けた形（2026-01-31T18:00+09:00）。渡さなければ今
 thread.py remark --cancel <番号>    その番号の指摘を取り消す
+thread.py claims    担当中の作業を、スレッド ・ 対象 ・ 開始日時を付けて、始めた順で出す（終えた作業は含まない）
+thread.py claim <対象> <内容>    この会話が担当する作業を保存し、ほかのスレッドが担当中の作業を出す
+thread.py claim --end [<番号>]    この会話の担当を終える（番号を渡せば、その 1 件）
 thread.py totals    全部のリポジトリの記録の、スレッドごとの件数と時間とトークン、バージョンごとの件数を出す（Claude Projects のクラウドでは、ライブラリに保存した全部のスレッド）
 thread.py export <プロジェクトの id> [<番号>]    PC で、そのプロジェクトのスレッドの記録を、ライブラリに保存するための文にして出す（番号より後の分）
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
@@ -206,6 +209,33 @@ def cancel_remark(key):
     if not r:
         fail(f"番号 {key} の指摘が無い。remarks で番号を確認する")
     print(f"取り消した。以後は提示しない：{r['text']}")
+
+
+def show_claims():
+    found, unread = events.claims(events.db_path(), events.repo_root(os.getcwd()), os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    print(f"担当中の作業 {len(found)} 件")
+    for c in found:
+        print(f"- {events.claim_line(c)}、番号 {c['key']}{'（この会話）' if c['mine'] else ''}")
+    if unread:
+        print(f"読めなかったログ：{'、'.join(unread)}")
+
+
+def claim(target, work):
+    if not target.strip() or not work.strip():
+        fail("対象と内容を渡す")
+    root, session = events.repo_root(os.getcwd()), os.environ.get("CLAUDE_CODE_SESSION_ID")
+    print("担当を保存した" if events.save_claim(root, session, target, work) else "この会話が担当中の対象")
+    others = [c for c in events.claims(events.db_path(), root, session)[0] if not c["mine"]]
+    if others:
+        print("ほかのスレッドが担当中の作業。同じ対象を先に始めたスレッドがあれば、変更せずに claim --end で担当を終え、そのスレッドに依頼を渡す")
+        print("\n".join("- " + events.claim_line(c) for c in others))
+
+
+def end_claim(key=None):
+    ended = events.end_claims(events.repo_root(os.getcwd()), os.environ.get("CLAUDE_CODE_SESSION_ID"), key)
+    if key and not ended:
+        fail(f"番号 {key} の担当が無い。claims で番号を確認する")
+    print(f"担当を終えた {len(ended)} 件")
 
 
 def show_events(limit):
@@ -549,6 +579,12 @@ def main(a):
         cancel_remark(a[2])
     elif a[:1] == ["remark"] and len(a) in (3, 4):
         save_remark(*a[1:])
+    elif a == ["claims"]:
+        show_claims()
+    elif a[:2] == ["claim", "--end"] and len(a) in (2, 3):
+        end_claim(*a[2:])
+    elif a[:1] == ["claim"] and len(a) == 3:
+        claim(a[1], a[2])
     elif a == ["totals"]:
         show_totals()
     elif a[:1] == ["export"] and len(a) in (2, 3) and (len(a) == 2 or a[2].isdigit()):

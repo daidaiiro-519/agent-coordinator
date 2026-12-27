@@ -61,6 +61,10 @@ class Commands(unittest.TestCase):
             ("remark", {"cancel": "cse_a:1"}, ["remark", "--cancel", "cse_a:1"]),
             ("remarks", {}, ["remarks"]),
             ("remarks", {"count": 5}, ["remarks", "5"]),
+            ("claim", {"target": "検索画面", "work": "ボタンの変更"}, ["claim", "検索画面", "ボタンの変更"]),
+            ("claim", {"end": True}, ["claim", "--end"]),
+            ("claim", {"end": True, "key": "cse_a:1"}, ["claim", "--end", "cse_a:1"]),
+            ("claims", {}, ["claims"]),
             ("sweep", {}, ["sweep"]),
             ("keypoints", {}, ["keypoints"]),
         ]
