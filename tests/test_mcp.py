@@ -65,6 +65,10 @@ class Commands(unittest.TestCase):
             ("claim", {"end": True}, ["claim", "--end"]),
             ("claim", {"end": True, "key": "cse_a:1"}, ["claim", "--end", "cse_a:1"]),
             ("claims", {}, ["claims"]),
+            ("pending", {"what": "検索画面の受け入れ"}, ["pending", "検索画面の受け入れ"]),
+            ("pending", {"what": "検索画面の受け入れ", "url": "https://example.com/a"}, ["pending", "検索画面の受け入れ", "https://example.com/a"]),
+            ("pending", {"end": True, "key": "cse_a:1"}, ["pending", "--end", "cse_a:1"]),
+            ("pendings", {}, ["pendings"]),
             ("sweep", {}, ["sweep"]),
             ("keypoints", {}, ["keypoints"]),
         ]

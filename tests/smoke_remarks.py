@@ -47,10 +47,13 @@ def server(sent):
             result = {"content": [{"type": "text", "text": titles.read_text(encoding="utf-8") if titles.exists() else "スレッドは無い"}]}
         elif m["method"] == "tools/call" and m["params"]["name"] == "read_comments":
             result = {"content": [{"type": "text", "text": comment.read_text(encoding="utf-8")}]}
+        elif m["method"] == "tools/call" and (lacks := [k for t in tools if t["name"] == m["params"]["name"] for k in t["inputSchema"].get("required", []) if k not in m["params"]["arguments"]]):
+            result = {"content": [{"type": "text", "text": f"送れなかった。必須の項目が無い：{'、'.join(lacks)}"}], "isError": True}  # 本物と同じく、送り直させる
         elif m["method"] == "tools/call":
             with open(sent, "a", encoding="utf-8") as f:
                 f.write(json.dumps(m["params"]["arguments"], ensure_ascii=False) + "\n")
-            result = {"content": [{"type": "text", "text": "送った"}]}
+            card = json.dumps({"message_id": f"cmsg_card_{pathlib.Path(sent).stem}"})  # カードは、本物と同じく、メッセージの id を返す
+            result = {"content": [{"type": "text", "text": card if m["params"]["name"] == "request_decision" else "送った"}]}
         print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": result}), flush=True)
 
 
@@ -68,12 +71,12 @@ class Talk:
         self.mcp.write_text(json.dumps({"mcpServers": {"hearthbot": {"command": sys.executable, "args": [str(HERE), "--server", str(self.sent)]}}}), encoding="utf-8")
         self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE_CODE_", "AGENT_COORDINATOR_")) and k != "CLAUDECODE"},
                     "CLAUDE_CODE_PROJECTS_SESSION": "1", "CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_REMOTE_SESSION_ID": f"cse_{name}",
-                    "AGENT_COORDINATOR_LIBRARY": str(root / "library"), "MCP_CONNECTION_NONBLOCKING": "0", "PYTHONUTF8": "1"}
+                    "AGENT_COORDINATOR_LIBRARY": str(root / "library"), "AGENT_COORDINATOR_LOCAL": str(root / f"{name}.local"), "MCP_CONNECTION_NONBLOCKING": "0", "PYTHONUTF8": "1"}
 
     def command(self, *more):
         return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(PLUGIN), "--mcp-config", str(self.mcp),
                 "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits",
-                "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims"]
+                "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims,{MINE}pending,{MINE}pendings"]
 
     def say(self, text, more=False):
         r = subprocess.run(self.command(*(["--continue"] if more else [])), input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)

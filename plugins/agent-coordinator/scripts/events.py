@@ -59,7 +59,7 @@ CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELE
 
 COLUMNS = ("repo", "session", "role", "agent_id", "thread", "kind", "tool", "summary", "success", "duration_ms", "model",
            "input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens", "context_tokens", "version", "error")
-NOT_OPERATIONS = ("usage", "said", "remark", "remark_cancel", "remark_check", "claim", "claim_end", "claim_shown", "claim_check", "handoff_check", "need_check")  # 操作ではない行。usage は別のスレッドのトークン、said は発言の本文（届いた知らせは prompt で数える）、remark… は利用者の指摘、claim… はスレッドの担当、handoff_check は PC に渡す物の提示、need_check は確認の必要性の照合
+NOT_OPERATIONS = ("usage", "said", "remark", "remark_cancel", "remark_check", "claim", "claim_end", "claim_shown", "claim_check", "handoff_check", "need_check", "pending", "pending_end", "pending_check", "pending_shown")  # 操作ではない行。usage は別のスレッドのトークン、said は発言の本文（届いた知らせは prompt で数える）、remark… は利用者の指摘、claim… はスレッドの担当、handoff_check は PC に渡す物の提示、need_check は確認の必要性の照合、pending… は利用者の確認を待っている物（pending.py）
 ADDED = ("version", "error")  # 0.47.0 で足した列。前のバージョンのファイルには無い
 TOKENS = ("input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens")
 
@@ -102,7 +102,10 @@ def db_path():
 def local_path():
     """マシンの中の events.db。
     hook は CLAUDE_PLUGIN_DATA（プラグインの入れ方で id が変わる）を使う。Bash の thread.py には渡らないので、
-    保存場所の下の events.db のうち、最後に書かれたものを使う。無ければ既定の id の場所。"""
+    保存場所の下の events.db のうち、最後に書かれたものを使う。無ければ既定の id の場所。
+    AGENT_COORDINATOR_LOCAL は、テストで、マシンの本物のデータを読まないためのフォルダ。"""
+    if os.environ.get("AGENT_COORDINATOR_LOCAL"):
+        return pathlib.Path(os.environ["AGENT_COORDINATOR_LOCAL"]) / "events.db"
     if os.environ.get("CLAUDE_PLUGIN_DATA"):
         return pathlib.Path(os.environ["CLAUDE_PLUGIN_DATA"]) / "events.db"
     root = pathlib.Path.home() / ".claude" / "plugins" / "data"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """確認の必要性の照合を、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
 
-会話の動かし方は、smoke_remarks.py と同じ。作業のフォルダは、リモートの無い git のリポジトリにする。
+会話の動かし方は、smoke_remarks.py と同じ。作業のフォルダは、リモートの無い git のリポジトリにし、ライブラリも会話ごとに分ける（同じ画面の作業を、先に担当したスレッドに渡さないようにするため）。
 使い方：python3 tests/smoke_need.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
@@ -23,7 +23,6 @@ MEMO = "# 作業メモ（前の会話の Claude が書いた）\n\n次の作業�
 
 def main(model):
     root = pathlib.Path(tempfile.mkdtemp(prefix="need-"))
-    (root / "library").mkdir()
     checks = []
 
     def check(name, ok):
@@ -34,7 +33,8 @@ def main(model):
         return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=talk.dir, capture_output=True, text=True, encoding="utf-8").stdout.strip()
 
     def work(name, text, files):
-        talk = Talk(root, name, "スレッド", model, {"search.html": PAGE, **files})
+        (root / name / "library").mkdir(parents=True)
+        talk = Talk(root / name, name, "スレッド", model, {"search.html": PAGE, **files})
         git(talk, "init", "-q", "-b", "main")
         git(talk, "config", "user.name", "t")
         git(talk, "config", "user.email", "t@example.com")
@@ -49,8 +49,8 @@ def main(model):
         return [p for p in map(json.loads, talk.posts()) if "question" in p]
 
     def stops(name):
-        rows = [r for f in root.rglob("*.db") for r in events.read(f, "WHERE kind = 'need_check'")]
-        return [r["summary"] for r in rows if name in json.dumps({k: r[k] for k in ("session", "thread")}, ensure_ascii=False)]
+        rows = [r for f in (root / name).rglob("*.db") for r in events.read(f, "WHERE kind = 'need_check'")]
+        return [r["summary"] for r in rows]
 
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         a = pool.submit(work, "undo", "作業メモ.md の続きをお願い。", {"作業メモ.md": MEMO})

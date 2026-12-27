@@ -4,7 +4,7 @@
 確認の依頼（下の asks）を、一度だけ止めて（deny）、保存した指摘の一覧を理由に書く。Claude は、反する箇所を直してから、もう一度送る。
 一度示したら、その会話では PASS_SECONDS の間は止めない。ただし、同じ応答の中の、ほかの依頼（カードと投稿を一緒に送るとき）は、まだ照合していないので止める。
 クラウドには transcript が無く、同じ応答かを確かめられないので、間隔と、ツールごとに止めたかで見分ける。続けて送った別のツールを、余分に 1 回止めることがある。
-カードは、利用者の判断が必要かも照合させる（check_need.py）。両方に当たるときは、1 回で両方を示す。
+カードは、利用者の判断が必要かも照合させる（check_need.py）。投稿には、確認待ちと残りの作業の一覧を付けさせる（check_pending.py）。いくつ当たっても、1 回で全部を示す。
 指摘に当たるかや、反しているかの判断は、Claude が行う。指摘が無いとき、読めないとき、示したことを記録できないときは、止めない。
 """
 import json
@@ -16,13 +16,14 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_need  # noqa: E402
+import check_pending  # noqa: E402
 import events  # noqa: E402
 import role  # noqa: E402
 
 PASS_SECONDS = 600
 RESEND_SECONDS = 2  # 止めてからこれより早い送信は、照合した後の送り直しではない
 RESPONSE_SECONDS = 60  # 一覧を示してからこれより後の送信は、別の応答の物とみなす
-TEXT_MAX = 8300  # hook が返す文は、10,000 文字で切られる。check_need.py の文も同じ応答に入る
+TEXT_MAX = 9000  # hook が返す文は、10,000 文字で切られる。check_need.py と check_pending.py の文も合わせた長さ
 
 LEAD = """この送信は止めたので、まだ届いていない。確認を頼む前に、過去の指摘 {count} 件と、送る文と成果物を照合する。
 1. 適用範囲が当てはまる指摘に反する箇所を直す。検証や更新の漏れなら、その作業を先に終える。
@@ -45,18 +46,18 @@ def asks(data, env):
     return tool.endswith("__post_message") and (kind in ("ready", "needs_you") or (kind == "result" and bool(given.get("attached_outputs"))))
 
 
-def listing(found):
-    """指摘の一覧。長すぎるときは、古い物を省く。"""
+def listing(found, room=TEXT_MAX):
+    """指摘の一覧。room 文字を超えるときは、古い物を省く。"""
     text = LEAD.format(count=len(found))
     for n, r in enumerate(found):
         line = f"\n- {time.strftime('%Y-%m-%d', time.localtime(r['ts']))}、適用範囲「{r['scope']}」：{r['text']}"
-        if len(text) + len(line) > TEXT_MAX:
+        if len(text) + len(line) > room:
             return text + f"\n- ほか {len(found) - n} 件は、ツール remarks で読む"
         text += line
     return text
 
 
-def reason(data, env, now):
+def reason(data, env, now, room=TEXT_MAX):
     """止める理由。止めないときは None。"""
     if not asks(data, env):
         return None
@@ -69,7 +70,7 @@ def reason(data, env, now):
         if not found:
             return None
         events.record_here(repo=repo, session=session, kind="remark_check", tool=tool, summary=f"指摘 {len(found)} 件を提示")
-        return listing(found)
+        return listing(found, room)
     mine = next((r["ts"] for r in reversed(stopped) if r["tool"] == tool and r["ts"] >= shown), None)
     if mine is None and now - shown < RESPONSE_SECONDS:
         events.record_here(repo=repo, session=session, kind="remark_check", tool=tool)
@@ -78,9 +79,11 @@ def reason(data, env, now):
 
 
 def both(data, env, now):
-    """判断の必要性と、過去の指摘の、止める理由。止めないときは None。"""
-    need = check_need.reason(data, events.db_path(), events.repo_root(data.get("cwd") or os.getcwd()), now)
-    return "\n\n".join(filter(None, (need, reason(data, env, now)))) or None
+    """判断の必要性、確認待ちの一覧、過去の指摘の、止める理由。止めないときは None。"""
+    path, repo = events.db_path(), events.repo_root(data.get("cwd") or os.getcwd())
+    found = [why for check in (check_need, check_pending) if (why := check.reason(data, path, repo, now))]
+    past = reason(data, env, now, TEXT_MAX - sum(map(len, found)))
+    return "\n\n".join([*found, *([past] if past else [])]) or None
 
 
 def main():
