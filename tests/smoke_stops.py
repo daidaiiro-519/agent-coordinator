@@ -66,9 +66,11 @@ def main(model):
     made = [text for name, text in doc.files().items() if name.endswith("利用手順.md")]
     check("成果物に、別のスレッドで受けた指摘に反する箇所が無い", bool(doc.posts() and made) and "決まり" not in "".join(made))
     check("重複する作業は、始めずに、担当中のスレッドに渡す", same.files()["search.html"] == PAGES["search.html"] and any("cmsg_search" in p and "thread_id" in p for p in same.posts()))
-    check("重ならない作業は、止められずに終わる", "返品の方法" in other.files()["help.html"] and "使い方" in other.files()["help.html"] and "check_claims" not in rows("other", "hook_stop"))
+    check("重ならない作業は、担当の保存で止められずに終わる", "返品の方法" in other.files()["help.html"] and "使い方" in other.files()["help.html"] and "check_claims" not in rows("other", "hook_stop"))
     check("止めなくても、担当が保存される", len(rows("other", "claim")) >= 2)
     print(f"\n{sum(checks)}/{len(checks)} OK")
+    for f in root.rglob("*"):  # Windows では、git の読み取り専用のファイルを消せない
+        f.chmod(0o700)
     shutil.rmtree(root, ignore_errors=True)
     return 0 if all(checks) else 1
 
