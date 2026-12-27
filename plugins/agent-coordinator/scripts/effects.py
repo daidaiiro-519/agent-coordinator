@@ -89,7 +89,7 @@ def resent(was, data, full):
     if was["operation"] in FILES:
         return was["text"] == content(data)[1]
     a, b = was["main"], main_text(data)
-    if len(a) > 20 and a in b:
+    if len(a) >= 10 and a in b:
         return True
     return difflib.SequenceMatcher(None, a[:1000], b[:1000], autojunk=False).ratio() >= 0.6
 
