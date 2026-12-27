@@ -4,6 +4,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 PLUGIN = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator"
@@ -40,7 +41,7 @@ class Notices(unittest.TestCase):
 
     def use(self, tool="Bash", more={}, **given):
         out = self.hook("PreToolUse", tool_name=tool, tool_input=given or {"command": "ls"}, **more)
-        return out and (out["permissionDecision"], out["permissionDecisionReason"])
+        return out and (out.get("permissionDecision"), out.get("permissionDecisionReason") or out["additionalContext"])
 
     def files(self):
         return [p.name for p in (self.root / "data").rglob("notices/*/*")]
@@ -82,6 +83,21 @@ class Notices(unittest.TestCase):
                      notice(text="テストが成功"), notice(thread=None), notice(thread="../../etc/passwd"), "<webhook-payload>壊れた { 内容</webhook-payload>", None, 3):
             self.assertIsNone(self.arrive(text), text)
             self.assertIsNone(self.use(), text)
+
+    def test_long_work_checks_for_new_notices_without_stopping(self):
+        self.hook("UserPromptSubmit", prompt="長い作業を頼む")
+        self.assertIsNone(self.use())
+        mark = next((self.root / "data").rglob("*.checked"))
+        late = lambda: mark.write_text(str(time.time() - check_notices.CHECK_SECONDS - 1))
+        late()
+        self.assertEqual(self.use(), (None, check_notices.CHECK))
+        self.assertIsNone(self.use())  # 次の確認までは、繰り返さない
+        late()
+        self.assertIsNone(self.arrive("No queued notifications."))  # 自分で確認したら、そこから数える
+        self.assertIsNone(self.use())
+        late()
+        plain = {**self.env, "CLAUDE_CODE_PROJECTS_SESSION": "", "CLAUDE_CODE_REMOTE": "", "AGENT_COORDINATOR_ROLE": "thread"}
+        self.assertIsNone(self.hook("PreToolUse", env=plain, tool_name="Bash", tool_input={}))  # 通知の仕組みが無い会話
 
     def test_a_comment_that_cannot_be_opened_does_not_stop_the_work_forever(self):
         path = self.root / A

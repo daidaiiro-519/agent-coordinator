@@ -4,6 +4,7 @@
 アーティファクトのコメントの通知には、コメントの番号だけがあり、本文が無い。開くまで、作業の依頼かが分からない。
 - PostToolUse（ReadNotifications）と UserPromptSubmit：届いた通知から、本文の無いコメントの番号を保存し、すぐ開くよう会話に足す。
 - PreToolUse（全部のツール）：保存した番号があるときは、コメントを開く操作の他を止める。番号を入力に含む操作を、開く操作とみなす。
+- PreToolUse：作業中に届いた通知は、応答が終わるまで Claude に伝わらない。最後に確認してから CHECK_SECONDS がたったら、操作は止めずに、ReadNotifications を呼ぶよう会話に足す（クラウドのスレッドだけ）。
 本文のある通知（テストの結果、PR のコメントなど）は、番号を保存しないので、作業を止めない。
 コメントを開けないときに止め続けないよう、STOP_MAX 回で止めるのをやめる。スレッドかコーディネーターでない会話と、サブエージェントでは、何もしない。読み書きの失敗では、作業を止めない。
 """
@@ -21,6 +22,7 @@ import events  # noqa: E402
 from check_claims import RESEND_SECONDS, in_thread  # noqa: E402
 
 STOP_MAX = 3
+CHECK_SECONDS = 180
 FREE = ("ReadNotifications", "ToolSearch")  # 通知の続きを読む操作と、コメントを読むツールを使えるようにする操作
 PAYLOAD = re.compile(r"<webhook-payload>(.*?)</webhook-payload>", re.S)
 OBJECT = re.compile(r"\{[^{}]*\}")
@@ -29,11 +31,31 @@ ID = re.compile(r"[\w-]{8,64}")
 OPEN = """内容を開いていないコメントが届いている。元の作業を続ける前に、ツール read_comments（無ければ ToolSearch で探す）で開く。
 {list}
 作業の依頼か採用の連絡なら、確認したことと、いつ始めるかを、元の作業の終了を待たずに短く返信する。その後、元の作業を続ける。返信が要らない内容なら、そのまま元の作業を続ける。"""
+CHECK = "作業中に届いた通知は、応答が終わるまで表示されない。前の確認から時間がたったので、次に ReadNotifications（無ければ ToolSearch で探す）を呼び、作業中に依頼が届いていないかを確認する。届いていなければ、元の作業を続ける。このことをユーザーに伝える必要は無い。"
 STOPPED = "この操作は止めたので、まだ実行していない。コメントを開いた後に、もう一度行う。\n"
 
 
 def folder(session):
     return events.local_path().parent / "notices" / re.sub(r"[^\w-]", "_", str(session))
+
+
+def checked(session, now):
+    """通知を確認した時刻を保存する。"""
+    path = folder(session).with_suffix(".checked")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(str(now), encoding="utf-8")
+
+
+def due(session, env, now):
+    """通知を確認する時期か。会話の最初の操作では、時刻の保存だけを行う。"""
+    try:
+        last = float(folder(session).with_suffix(".checked").read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        last = now
+    seconds = float(env.get("AGENT_COORDINATOR_NOTICE_SECONDS") or CHECK_SECONDS)
+    if last == now or now - last > seconds:
+        checked(session, now)
+    return now - last > seconds
 
 
 def texts(value):
@@ -76,10 +98,12 @@ def stop(path, now):
 
 def answer(data, env, now):
     """フックの出力。何もしないときは None。"""
-    event, place = data.get("hook_event_name"), folder(data.get("session_id"))
+    event, session = data.get("hook_event_name"), data.get("session_id")
+    place = folder(session)
     if data.get("agent_id") or not in_thread(data, env):
         return None
     if event != "PreToolUse":
+        checked(session, now)
         found = comments(data.get("tool_response")) if event == "PostToolUse" else comments(data.get("prompt"), wrapped=True)
         for thread, slug in found.items():
             place.mkdir(parents=True, exist_ok=True)
@@ -87,7 +111,9 @@ def answer(data, env, now):
         return {"hookEventName": event, "additionalContext": message(found)} if found else None
     waiting = sorted(place.iterdir()) if place.is_dir() else []
     if not waiting:
-        return None
+        if data.get("tool_name") in FREE or not events.pulls.cloud() or not due(session, env, now):
+            return None
+        return {"hookEventName": event, "additionalContext": CHECK}
     given = json.dumps(data.get("tool_input"), ensure_ascii=False)
     opened = [p for p in waiting if p.name in given]
     for p in opened:
