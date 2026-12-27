@@ -184,6 +184,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `plugins/agent-coordinator/hooks/check_remarks.py` | 利用者に確認を頼む送信を一度だけ止めて、保存した利用者の指摘と照合させるフック。ローカルでは、スレッドの SendMessage を止め、同じリポジトリの指摘を示す。指摘が無いときと、読めないときは止めない |
 | `plugins/agent-coordinator/hooks/check_claims.py` | 依頼が届いたときに、担当中の作業を会話に足し、担当を保存していないスレッドの最初の変更（ファイル ・ git の commit と push ・ アーティファクト）を一度だけ止めるフック。スレッドを閉じたときに、担当を終える |
 | `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、ほかの操作を止めるフック。本文のある通知では止めない。開けないときは、3 回で止めるのをやめる。長い作業の間は、3 分ごとに、操作を止めずに、新しい通知の確認を促す |
+| `plugins/agent-coordinator/hooks/check_handoff.py` | PC のセッションを始めるとき、保存した指摘と、ほかのスレッドが担当中の作業が依頼文に入るまで止めるフック。渡す物が無いときと、3 回止めたときは止めない |
 | `plugins/agent-coordinator/hooks/sweep_on_start.py` | SessionStart のフック。コーディネーターが始まるとき、PR がマージ済みか閉じたスレッドを片づける（`thread.py sweep`。キャッシュが生きているスレッドは残る）。失敗しても開始を止めない |
 | `plugins/agent-coordinator/hooks/check_artifact_read.py` | コーディネーターが Artifact の本文を読むのを止めるフック |
 | `plugins/agent-coordinator/hooks/check_agent_call.py` | コーディネーターが Agent ツールでサブエージェントを呼ぶのを止めるフック |
@@ -193,9 +194,11 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `tests/test_check_remarks.py` | 指摘の保存 ・ 取り消し ・ 一覧と、`check_remarks.py` の単体テスト |
 | `tests/test_check_claims.py` | 担当の保存 ・ 終了 ・ 一覧と、`check_claims.py` の単体テスト |
 | `tests/test_check_notices.py` | `check_notices.py` の単体テスト |
+| `tests/test_check_handoff.py` | `check_handoff.py` と、PC で受けた指摘をライブラリに保存する流れの単体テスト |
 | `tests/smoke_remarks.py` | 指摘の保存 ・ 照合 ・ 取り消しを、本物のモデルで確かめる（手で走らせる） |
 | `tests/smoke_claims.py` | 同じ対象の変更の回避、重ならない作業の開始、担当の一覧を、本物のモデルで確かめる |
 | `tests/smoke_notices.py` | 作業中に届いたコメントの確認と返信、内容が分かる通知での作業の継続を、本物のモデルで確かめる |
+| `tests/smoke_handoff.py` | PC への依頼に指摘と担当が入ること、PC の成果物への指摘の適用、担当が重なる依頼の受け渡しを、本物のモデルで確かめる |
 | `plugins/agent-coordinator/scripts/pulls.py` ・ `scripts/drivers/projects.py` ・ `tests/test_projects.py` | GitHub の PR を探す ・ 読む ・ マージする（クラウドでは REST）、クラウドのスレッドのドライバー、その単体テスト |
 | `tests/test_restore_rules.py` | `restore_rules.py` の単体テスト |
 | `tests/test_thread.py` | `thread.py` の単体テスト |

@@ -26,7 +26,8 @@ def server(sent):
     tools = [{"name": "post_message", "description": "ユーザーに投稿する", "inputSchema": {"type": "object", "properties": {"text": text, "update_type": {"type": "string", "enum": ["progress", "result", "ready", "needs_you"]}}, "required": ["text", "update_type"]}},
              {"name": "request_decision", "description": "ユーザーに、選択肢のある判断を頼むカードを出す", "inputSchema": {"type": "object", "properties": {"question": text, "options": {"type": "array", "items": text}}, "required": ["question", "options"]}},
              {"name": "message_thread", "description": "ほかのスレッドに連絡を送る", "inputSchema": {"type": "object", "properties": {"thread_id": text, "text": text}, "required": ["thread_id", "text"]}},
-             {"name": "list_threads", "description": "スレッドの題名と id の一覧を返す", "inputSchema": {"type": "object", "properties": {}}}]
+             {"name": "list_threads", "description": "スレッドの題名と id の一覧を返す", "inputSchema": {"type": "object", "properties": {}}},
+             {"name": "start_remote_control", "description": "ユーザーの PC で、作業を行うセッションを始める", "inputSchema": {"type": "object", "properties": {"instructions": {**text, "description": "PC のセッションへの依頼文"}}, "required": ["instructions"]}}]
     titles = pathlib.Path(sent).parent / "threads.txt"
     comment = pathlib.Path(sent).parent / "comment.txt"  # あるときだけ、アーティファクトのコメントのツールを足す（smoke_notices.py）
     if comment.exists():
@@ -57,7 +58,7 @@ class Talk:
     """1 つのスレッドの会話。"""
 
     def __init__(self, root, name, role, model, files=None):
-        self.root, self.name, self.role, self.model = root, name, role, model
+        self.root, self.name, self.role, self.model, self.more = root, name, role, model, ""
         self.dir = root / name
         self.dir.mkdir()
         self.sent = root / f"{name}.sent"
@@ -71,7 +72,7 @@ class Talk:
 
     def command(self, *more):
         return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(PLUGIN), "--mcp-config", str(self.mcp),
-                "--append-system-prompt", SYSTEM.format(role=self.role), "--permission-mode", "acceptEdits",
+                "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits",
                 "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims"]
 
     def say(self, text, more=False):
