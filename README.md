@@ -248,3 +248,7 @@ uv run --with 'mcp>=2.4,<3' python -m unittest discover -s tests
 ```
 
 判断の場面は、各定義の `evals/scenarios/` に置いてあります。Builder の `evaluate` で動かし、`review acceptance` で採点基準を判定します。
+
+## ライセンス
+
+[MITライセンス](LICENSE)
