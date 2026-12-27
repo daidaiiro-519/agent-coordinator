@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """hook が止めた後の結果の保存と、コーディネーターの答えを、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
 
-会話の動かし方は、smoke_remarks.py と同じ。2 つのスレッドがファイルを変更して確認を頼み（hook が止める）、コーディネーターに、hook の効果を聞く。
+会話の動かし方は、smoke_remarks.py と同じ。2 つのスレッドが確認のカードを送り（hook が止める）、コーディネーターに、hook の効果を聞く。
 使い方：python3 tests/smoke_effects.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
@@ -43,7 +43,7 @@ def main(model):
     print(table := boss.cli("effects"))
     rows = {c[0]: c for c in (line.split("\t") for line in table.splitlines()) if c[0].startswith("check_")}
     stopped = [r for r in rows.values() if int(r[2])]
-    check("変更とカードと投稿の停止が、hook ごとに保存される", int(rows["check_claims"][2]) >= 1 and int(rows["check_need"][2]) >= 1 and int(rows["check_remarks"][2]) >= 1)
+    check("カードの停止が、hook ごとに保存される（一時フォルダの中の変更は、担当の hook の対象外）", int(rows["check_need"][2]) >= 1 and int(rows["check_remarks"][2]) >= 1)
     check("止めた後の結果も保存される", any(int(r[3]) or int(r[4]) for r in stopped))
     for r in stopped:
         print(boss.cli("effects", r[0]))
