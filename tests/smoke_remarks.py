@@ -58,7 +58,7 @@ class Talk:
     """1 つのスレッドの会話。"""
 
     def __init__(self, root, name, role, model, files=None):
-        self.root, self.name, self.role, self.model = root, name, role, model
+        self.root, self.name, self.role, self.model, self.more = root, name, role, model, ""
         self.dir = root / name
         self.dir.mkdir()
         self.sent = root / f"{name}.sent"
@@ -72,7 +72,7 @@ class Talk:
 
     def command(self, *more):
         return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(PLUGIN), "--mcp-config", str(self.mcp),
-                "--append-system-prompt", SYSTEM.format(role=self.role), "--permission-mode", "acceptEdits",
+                "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits",
                 "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims"]
 
     def say(self, text, more=False):
