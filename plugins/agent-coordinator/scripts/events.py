@@ -424,20 +424,26 @@ def said_key(r):
     return f"{r['source'] or r['session']}:{int(r['ts'] * 1000)}"
 
 
+CLOCK_GAP = 120  # PC とクラウドの時計のずれとして許す秒数
+PROJECT_CHAT = "project"  # プロジェクトの会話。スレッドの id が無い
+
+
 def said(path):
     """利用者の発言。新しい順。戻り値: ([{key, ts, name（スレッド）, text}], 読めなかったスレッドの id)
 
-    PC で動かしたスレッドには、クラウドのスレッドと同じ発言が届くことがある。同じスレッドの、2 分以内の同じ文は、1 件にする。"""
+    PC で動かすスレッドには、始めた会話に届いた発言も渡されるので、PC のログにも同じ発言が残る。クラウドのログに同じ文があれば、その PC の行は返さない。
+    PC の行のスレッドが分かれば、そのスレッドとプロジェクトの会話の行だけと比べる。ほかのスレッドの短い同じ文（「お願い」など）で、PC だけに残った発言を消さないため。クラウドの行どうしは比べない。別の機会に書いた同じ文だから。"""
     rows = read(path, unread=(unread := []))
-    names, out, seen = thread_names(rows), [], {}
-    for r in rows:
-        if r["kind"] != "said":
+    names, out, cloud = thread_names(rows), [], {}
+    talks = [(r, name_of(r, names), str(r["source"]).startswith("pc-")) for r in rows if r["kind"] == "said"]
+    for r, name, pc in talks:
+        if not pc:
+            for place in (name if name.startswith("cmsg_") else PROJECT_CHAT, None):  # None は、すべての会話
+                cloud.setdefault((place, r["summary"]), r["ts"])  # いちばん古い時刻。渡された発言は、それより後に PC に届く
+    for r, name, pc in talks:
+        places = (name.removesuffix("（PC）"), PROJECT_CHAT) if name.endswith("（PC）") else (None,)
+        if pc and any(cloud.get((place, r["summary"]), float("inf")) < r["ts"] + CLOCK_GAP for place in places):
             continue
-        name = name_of(r, names)
-        same = (name.removesuffix("（PC）"), r["summary"])
-        if same in seen and seen[same][0] != r["source"] and r["ts"] - seen[same][1] < 120:
-            continue
-        seen[same] = (r["source"], r["ts"])
         out.append(dict(key=said_key(r), ts=r["ts"], name=name, text=r["summary"]))
     return out[::-1], unread
 
