@@ -3,7 +3,7 @@ name: "coordinator-projects"
 description: "コーディネーターの Claude Projects での手順。hook かプロジェクト指示に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。"
 ---
 
-# コーディネーターの Claude Projects の手順（版 0.55.0）
+# コーディネーターの Claude Projects の手順（版 0.55.1）
 
 ## 目的
 
