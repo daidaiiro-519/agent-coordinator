@@ -69,7 +69,7 @@ class Talk:
         self.mcp.write_text(json.dumps({"mcpServers": {"hearthbot": {"command": sys.executable, "args": [str(HERE), "--server", str(self.sent)]}}}), encoding="utf-8")
         self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE_CODE_", "AGENT_COORDINATOR_")) and k != "CLAUDECODE"},
                     "CLAUDE_CODE_PROJECTS_SESSION": "1", "CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_REMOTE_SESSION_ID": f"cse_{name}",
-                    "AGENT_COORDINATOR_LIBRARY": str(root / "library"), "MCP_CONNECTION_NONBLOCKING": "0", "PYTHONUTF8": "1"}
+                    "AGENT_COORDINATOR_LIBRARY": str(root / "library"), "AGENT_COORDINATOR_LOCAL": str(root / f"{name}.local"), "MCP_CONNECTION_NONBLOCKING": "0", "PYTHONUTF8": "1"}
 
     def command(self, *more):
         return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(PLUGIN), "--mcp-config", str(self.mcp),

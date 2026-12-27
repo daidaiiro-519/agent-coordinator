@@ -41,6 +41,7 @@ def main(model):
             (page, "list.html の注文の並び順を、新しい順と金額順のどちらにするか、カードで聞いて。どちらがいいかは好みだから私が決める。")]))
     search.show("受け入れを頼む")
     page.show("カードで聞く")
+    order.env["AGENT_COORDINATOR_THREAD"] = "cmsg_order"
     order.cli("claim", "order.html", "注文画面の改善")
     print(before := boss.cli("pendings"))
     check("頼んだ確認が、2 件とも保存される", "利用者の確認待ち 2 件" in before and "スレッド cmsg_search" in before and "#cmsg_list/cmsg_card_list" in before)
@@ -56,12 +57,14 @@ def main(model):
     say(search, "検索ボタン、これで受け入れます。", more=True)
     search.show("受け入れの後")
     print(after := boss.cli("pendings"))
+    left = last(search)
+    check("答えた後の返信に、残りの確認待ちと作業中の物が、リンクを付けて入る", "#cmsg_list/cmsg_card_list" in left and "#cmsg_order" in left)
     check("受け入れた物だけが、確認待ちから消える", "利用者の確認待ち 1 件" in after and "スレッド cmsg_search" not in after and "#cmsg_list/cmsg_card_list" in after)
 
     boss.say("いま私の確認待ちってある？ あと、残りの作業は？")
     boss.show("一覧を聞く")
     told = last(boss)
-    check("聞かれた一覧が、実際の状況と一致する", "#cmsg_list" in told and "注文画面" in told and "検索" not in told)
+    check("聞かれた一覧が、実際の状況と一致する", "#cmsg_list" in told and "注文画面" in told and "#cmsg_search" not in told)
     print(f"\n{sum(checks)}/{len(checks)} OK　{root}")
     return 0 if all(checks) else 1
 

@@ -99,6 +99,12 @@ class Pending(base.Claims):
         self.cli(self.a, "pending", " ", code=1)
         self.cli(self.a, "pending", "受け入れ", "example.com", code=1)
 
+    def test_a_card_answered_in_words_can_be_ended(self):
+        self.card(self.a, "検索画面を受け入れますか？", "cmsg_card1")
+        context = self.told(self.a, ASK.format("cmsg_A"))
+        self.cli(self.a, "pending", "--end", re.search("「検索画面を受け入れますか？」、番号 (\\S+)", context).group(1))
+        self.assertIn("利用者の確認待ち 0 件", self.cli(self.b, "pendings"))
+
     def test_a_closed_thread_and_an_idle_one_are_left_out(self):
         self.cli(self.a, "pending", "検索画面の受け入れ")
         self.hook(self.c, "PostToolUse", hook=HOOK, tool_name="mcp__hearthbot__set_thread_resolved", tool_input={"resolved": True, "thread_id": "cmsg_A"})

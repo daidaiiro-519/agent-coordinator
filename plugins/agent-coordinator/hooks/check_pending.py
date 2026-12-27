@@ -29,7 +29,7 @@ LEAD = "この投稿は止めたので、まだ届いていない。ユーザー
 SAVE = "この投稿で頼む確認を、1 件ずつツール pending で保存し、保存した名前を投稿に書く。確認を頼んでいない投稿なら、保存しない。ツールが使えないときも、保存せずに送る。"
 OWN = "この会話の確認待ちを見直す。答えを受けた物は、ツール pending に end と key を渡して終える。待っている物は、名前を変えずに投稿に書く。\n{list}"
 ADD = "投稿の最後に、次の一覧を付ける。リンクと確認待ちの名前は変えない。作業中の内容は、ユーザーに分かる短い言葉に直してよい。件数を書くなら、この一覧に合わせる。\n\n{list}"
-LEFT = "この会話の確認待ち（答えを受けた物は、ツール pending に end と key を渡して終える）：\n{list}"
+LEFT = "この会話の確認待ち。答えを文章で受けた物（カードで聞いた物も含む）は、返信の前に、ツール pending に end と key を渡して終える：\n{list}"
 
 
 def others(path, repo, session, now):
@@ -109,7 +109,7 @@ def answer(data):
             pending.end(repo, session, card=card)
     if not events.said_in(text):
         return None
-    own = [p for p in pending.pendings(events.db_path(), repo, session)[0] if p["mine"] and not p["card"]]
+    own = [p for p in pending.pendings(events.db_path(), repo, session)[0] if p["mine"]]
     return LEFT.format(list="\n".join(f"- 「{p['what']}」、番号 {p['key']}" for p in own[-LIST_MAX:])) if own else None
 
 

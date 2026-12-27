@@ -102,7 +102,10 @@ def db_path():
 def local_path():
     """マシンの中の events.db。
     hook は CLAUDE_PLUGIN_DATA（プラグインの入れ方で id が変わる）を使う。Bash の thread.py には渡らないので、
-    保存場所の下の events.db のうち、最後に書かれたものを使う。無ければ既定の id の場所。"""
+    保存場所の下の events.db のうち、最後に書かれたものを使う。無ければ既定の id の場所。
+    AGENT_COORDINATOR_LOCAL は、テストで、マシンの本物のデータを読まないためのフォルダ。"""
+    if os.environ.get("AGENT_COORDINATOR_LOCAL"):
+        return pathlib.Path(os.environ["AGENT_COORDINATOR_LOCAL"]) / "events.db"
     if os.environ.get("CLAUDE_PLUGIN_DATA"):
         return pathlib.Path(os.environ["CLAUDE_PLUGIN_DATA"]) / "events.db"
     root = pathlib.Path.home() / ".claude" / "plugins" / "data"
