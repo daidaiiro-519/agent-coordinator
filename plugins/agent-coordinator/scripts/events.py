@@ -59,7 +59,7 @@ CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELE
 
 COLUMNS = ("repo", "session", "role", "agent_id", "thread", "kind", "tool", "summary", "success", "duration_ms", "model",
            "input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens", "context_tokens", "version", "error")
-NOT_OPERATIONS = ("usage", "said", "remark", "remark_cancel", "remark_check")  # 操作ではない行。usage は別のスレッドのトークン、said は発言の本文（届いた知らせは prompt で数える）、remark… は利用者の指摘
+NOT_OPERATIONS = ("usage", "said", "remark", "remark_cancel", "remark_check", "claim", "claim_end", "claim_shown", "claim_check")  # 操作ではない行。usage は別のスレッドのトークン、said は発言の本文（届いた知らせは prompt で数える）、remark… は利用者の指摘、claim… はスレッドの担当
 ADDED = ("version", "error")  # 0.47.0 で足した列。前のバージョンのファイルには無い
 TOKENS = ("input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens")
 
@@ -494,6 +494,52 @@ def cancel_remark(repo, key):
         for r in read(path, "WHERE kind = 'remark' AND summary = ? AND tool = ?", [found["text"], found["scope"]]):
             record_here(repo=repo, session=os.environ.get("CLAUDE_CODE_SESSION_ID"), kind="remark_cancel", summary=said_key(r))
     return found
+
+
+# スレッドが担当している作業。始めるときに claim、終えるときに claim_end を足す。対象は tool 列、内容は summary 列に入れる。
+def mine(r, session):
+    """この会話の行か。クラウドのライブラリでは、1 つのファイルが 1 つの会話。"""
+    return r["source"] == cloud_session() if r["source"] is not None else bool(session) and r["session"] == session
+
+
+def claims(path, repo=None, session=None):
+    """担当中の作業。始めた順。戻り値: ([{key, ts, name（スレッド）, target, work, last（スレッドの最後の操作の時刻。マシンの中の記録では None）, mine}], 読めなかったスレッドの id)
+
+    終えた作業と、終わったローカルのスレッド（マージか片づけをした物）の作業は含まない。マシンの中の記録では、repo のリポジトリの分。"""
+    rows = read(path, "WHERE kind IN ('claim', 'claim_end', 'prompt', 'thread_end', 'thread_merge') OR id = (SELECT MAX(id) FROM events)", unread=(unread := []))
+    names, found, last = thread_names(rows), {}, {}
+    for r in rows:
+        if r["source"] is not None:
+            last[r["source"]] = r["ts"]
+        if r["kind"] == "claim" and not (r["source"] is None and repo and r["repo"] != repo):
+            found[said_key(r)] = dict(key=said_key(r), ts=r["ts"], name=name_of(r, names), target=r["tool"], work=r["summary"], source=r["source"], mine=mine(r, session))
+        elif r["kind"] == "claim_end":
+            found.pop(r["summary"], None)
+        elif r["kind"] in ("thread_end", "thread_merge") and r["thread"]:
+            found = {k: c for k, c in found.items() if c["name"] != r["thread"]}
+    return [{**c, "last": last.get(c.pop("source"))} for c in found.values()], unread
+
+
+def save_claim(repo, session, target, work):
+    """この会話の担当を保存する。同じ対象をもう担当していれば、足さずに False を返す。"""
+    target = clip(target)
+    if any(c["mine"] and c["target"] == target for c in claims(db_path(), repo, session)[0]):
+        return False
+    record_here(repo=repo, session=session, thread=os.environ.get("AGENT_COORDINATOR_THREAD"), kind="claim", tool=target, summary=work)
+    return True
+
+
+def end_claims(repo, session, key=None, name=None):
+    """担当を終える。key があればその番号、name があればそのスレッドの全部、どちらも無ければこの会話の全部。戻り値: 終えた担当"""
+    ended = [c for c in claims(db_path(), repo, session)[0] if (c["key"] == key if key else c["name"] == name if name else c["mine"])]
+    for c in ended:
+        record_here(repo=repo, session=session, kind="claim_end", summary=c["key"])
+    return ended
+
+
+def claim_line(c):
+    when = lambda ts: datetime.datetime.fromtimestamp(ts).astimezone().strftime("%m-%d %H:%M %Z")
+    return f"対象「{c['target']}」、内容「{c['work']}」、スレッド {c['name']}、開始 {when(c['ts'])}" + (f"、最後の操作 {when(c['last'])}" if c["last"] else "")
 
 
 def usage_totals(transcript):

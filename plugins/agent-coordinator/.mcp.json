@@ -331,6 +331,50 @@
           }
         },
         {
+          "name": "claim",
+          "description": "この会話が担当する作業（変更する対象）を保存し、ほかのスレッドが担当中の作業を返す。作業を終えたら end で終える",
+          "inputSchema": {
+            "properties": {
+              "target": {
+                "type": "string",
+                "description": "変更する対象（画面 ・ 機能 ・ ファイルなど）。ほかのスレッドが、重なるかを判断できる名前"
+              },
+              "work": {
+                "type": "string",
+                "description": "変更の内容"
+              },
+              "end": {
+                "type": "boolean",
+                "description": "担当を終えるときに true"
+              },
+              "key": {
+                "type": "string",
+                "description": "end と渡す、終える担当の番号。渡さなければ、この会話の全部"
+              },
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
+            "required": [],
+            "type": "object"
+          }
+        },
+        {
+          "name": "claims",
+          "description": "全部のスレッドの、担当中の作業を、スレッド ・ 対象 ・ 開始日時を付けて返す。終えた作業は含まない",
+          "inputSchema": {
+            "properties": {
+              "repo": {
+                "type": "string",
+                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
+              }
+            },
+            "required": [],
+            "type": "object"
+          }
+        },
+        {
           "name": "totals",
           "description": "全部のリポジトリの実行ログを集計し、スレッドごとの件数 ・ 失敗 ・ 時間 ・ トークンと、バージョンごとの件数 ・ 失敗を返す。Claude Projects のクラウドでは、終わったスレッドと、ツール export で回収した PC のスレッドも含む",
           "inputSchema": {

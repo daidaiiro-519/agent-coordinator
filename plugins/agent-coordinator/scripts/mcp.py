@@ -57,6 +57,10 @@ TOOLS = {
         "text": {**TEXT, "description": "指摘の原文。言い換えない"}, "scope": {**TEXT, "description": "適用範囲。同じ指摘が当てはまる作業（例：すべての文章、画面の変更、確認の依頼）"},
         "date": {**TEXT, "description": "指摘を受けた日時。時差を付ける（例 2026-01-31T18:00+09:00）。渡さなければ今"}, "cancel": {**TEXT, "description": "取り消す指摘の番号（ツール remarks が返す）"}}),
     "remarks": spec("保存した利用者の指摘の原文を、番号 ・ 適用範囲 ・ スレッド ・ 日時を付けて、新しい順に返す。取り消した指摘は含まない", {"count": {"type": "integer", "minimum": 1, "description": "件数。既定は全部"}}),
+    "claim": spec("この会話が担当する作業（変更する対象）を保存し、ほかのスレッドが担当中の作業を返す。作業を終えたら end で終える", {
+        "target": {**TEXT, "description": "変更する対象（画面 ・ 機能 ・ ファイルなど）。ほかのスレッドが、重なるかを判断できる名前"}, "work": {**TEXT, "description": "変更の内容"},
+        "end": {"type": "boolean", "description": "担当を終えるときに true"}, "key": {**TEXT, "description": "end と渡す、終える担当の番号。渡さなければ、この会話の全部"}}),
+    "claims": spec("全部のスレッドの、担当中の作業を、スレッド ・ 対象 ・ 開始日時を付けて返す。終えた作業は含まない"),
     "totals": spec("全部のリポジトリの実行ログを集計し、スレッドごとの件数 ・ 失敗 ・ 時間 ・ トークンと、バージョンごとの件数 ・ 失敗を返す。Claude Projects のクラウドでは、終わったスレッドと、ツール export で回収した PC のスレッドも含む"),
     "export": spec("PC で使う。プロジェクトから PC で動かしたスレッドの実行ログだけを返す。クラウドの会話から呼ぶと、hook が結果をライブラリに保存する", {
         "project": {**TEXT, "description": "プロジェクトの id（chan_…）"}, "after": {"type": "integer", "minimum": 0, "description": "前回までに回収した番号。既定は 0"}}, ["project"]),
@@ -85,6 +89,10 @@ def command(name, a, on_codex=False):
         if ("note" in a) == ("done" in a):
             return "note か done の、どちらか 1 つを渡す", env
         return ["accept", a["name"], *([a["note"]] if "note" in a else ["--done", str(int(a["done"]))])], env
+    if name == "claim":
+        if a.get("end"):
+            return ["claim", "--end", *([a["key"]] if a.get("key") else [])], env
+        return ["claim", a["target"], a["work"]] if a.get("target") and a.get("work") else "target と work を渡す。終えるときは end を渡す", env
     if name == "remark":
         if ("cancel" in a) == ("text" in a) or ("text" in a) != ("scope" in a):
             return "保存するなら text と scope を、取り消すなら cancel だけを渡す", env
@@ -146,7 +154,7 @@ def call(name, arguments, meta, run=subprocess.run):
     args, env = command(name, arguments, bool(session))
     if isinstance(args, str):
         return failure(args)
-    folders = [folder(meta)] if name in ("totals", "failures", "said", "remark", "remarks", "export") else choose(name, arguments, folder(meta))  # これらは、リポジトリを分けない
+    folders = [folder(meta)] if name in ("totals", "failures", "said", "remark", "remarks", "claim", "claims", "export") else choose(name, arguments, folder(meta))  # これらは、リポジトリを分けない
     if isinstance(folders, str):
         return failure(folders)
     note = None

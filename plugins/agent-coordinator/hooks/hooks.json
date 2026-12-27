@@ -24,11 +24,24 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/record_event.py\""
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check_claims.py\""
           }
         ]
       }
     ],
     "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|mcp__.*__(publish_files|publish_version|edit_version)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check_claims.py\""
+          }
+        ]
+      },
       {
         "matcher": "Artifact",
         "hooks": [
@@ -90,6 +103,15 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/record_event.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*__set_thread_resolved",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check_claims.py\""
           }
         ]
       },
