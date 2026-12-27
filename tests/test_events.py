@@ -507,16 +507,45 @@ class Library(unittest.TestCase):
         self.assertIn("次の発言までの操作 2 件（古い順）", run("--after", found[1]["key"]).stdout)
         self.assertNotEqual(run("--after", "cse_a:0").returncode, 0)
 
+    def on_pc(self, session, later, text, thread="cmsg_A"):
+        """PC のスレッドが、クラウドの発言の later 秒後に受け取った発言。thread が None なら、どのスレッドの物か分からない。"""
+        path = self.library / events.LOGS / f"pc-0123abcd-{session}--cse_a.db"
+        with mock.patch.object(events.time, "time", return_value=events.time.time() + later):
+            if thread:
+                events.record(path, kind="prompt", summary=f'<wake reason="mention"> <project id="chan_1"> <thread ts="{thread}">', session=session)
+            events.record(path, kind="said", summary=text, session=session)
+
+    def listed(self, env):
+        with mock.patch.dict(os.environ, env, clear=True):
+            return [(s["name"], s["text"]) for s in reversed(events.said(events.db_path())[0])]
+
     def test_a_message_that_also_reached_the_pc_is_listed_once(self):
         a = self.machine("cse_a")
         self.wake(a, ("true", "human", "principal", "1", "続けて"))
-        shared = self.library / events.LOGS
-        with mock.patch.object(events.time, "time", return_value=events.time.time() + 1):
-            for kind, text in (("prompt", '<wake reason="mention"> <project id="chan_1"> <thread ts="cmsg_A">'), ("said", "続けて")):
-                events.record(shared / "pc-0123abcd-s1--cse_a.db", kind=kind, summary=text, session="s1")
+        self.on_pc("s1", 1, "続けて")
+        self.on_pc("s2", 5 * 3600, "続けて")  # 数時間後に始めた PC の作業にも、同じ発言が渡される
+        self.on_pc("s3", 6 * 3600, "続けて", thread=None)
+        self.assertEqual(self.listed(a), [("cmsg_A", "続けて")])
         self.wake(a, ("true", "human", "principal", "2", "続けて"))  # 同じ会話で、もう一度書いた分は残す
-        with mock.patch.dict(os.environ, a, clear=True):
-            self.assertEqual([s["text"] for s in events.said(events.db_path())[0]], ["続けて", "続けて"])
+        self.assertEqual(self.listed(a), [("cmsg_A", "続けて")] * 2)
+
+    def test_a_message_of_the_project_chat_that_reached_the_pc_is_listed_once(self):
+        a, c = self.machine("cse_a"), self.machine("cse_c")
+        with mock.patch.dict(os.environ, c, clear=True):
+            events.record_here(kind="prompt", summary='<wake reason="thread-activity"> <thread ts="cmsg_A">')
+            events.record_here(kind="said", summary="画面を直して")
+        self.on_pc("s1", 600, "画面を直して")
+        self.assertEqual([text for _, text in self.listed(a)], ["画面を直して"])
+
+    def test_a_message_only_the_pc_has_is_listed(self):
+        a = self.machine("cse_a")
+        self.on_pc("s1", 60, "PCだけの発言")
+        self.on_pc("s2", 60, "お願い")
+        with mock.patch.dict(os.environ, self.machine("cse_b"), clear=True):
+            events.record_here(kind="said", summary="お願い", thread="cmsg_B")  # ほかのスレッドの、短い同じ文
+        self.on_pc("s3", -600, "後で書いた文")
+        self.wake(a, ("true", "human", "principal", "1", "後で書いた文"))  # PC より後の発言は、PC に渡された物ではない
+        self.assertEqual(sorted(self.listed(a)), sorted([("cmsg_A（PC）", "PCだけの発言"), ("cmsg_A（PC）", "お願い"), ("cmsg_B", "お願い"), ("cmsg_A（PC）", "後で書いた文"), ("cmsg_A", "後で書いた文")]))
 
     def session_log(self, *entries):
         data = [{"created_at": at, "result": {"internal_anthropic_catchall": {"modelUsage": {m: dict(inputTokens=n, cacheReadInputTokens=n * 10, cacheCreationInputTokens=n * 2, outputTokens=n * 3) for m, n in used.items()}, "result": "秘密の会話"}}} for at, used in entries]
