@@ -148,6 +148,32 @@ class LocalCodex(WithFakeCodex):
         self.assertIn("id を返しませんでした", why)
         self.assertEqual(codex.rows(self.root), [])
 
+    def test_start_succeeds_while_codex_still_holds_its_output(self):
+        """Windows では、codex が動いている間、出力のファイルを消せない（WinError 32）。それでも、スレッドは立ったと返す。"""
+        held = PermissionError(13, "別のプロセスが使用中です")
+        with mock.patch.object(tempfile, "tempdir", str(self.base)):
+            with mock.patch.object(codex.os, "unlink", side_effect=held):
+                self.assertEqual(codex.start(self.root, "csv", "-", "default", "依頼"), ("t-1", None))
+            self.assertEqual(self.row(codex, "csv")["state"], "done")
+            left, = self.base.glob("agent-coordinator-csv-*.jsonl")
+            codex.start(self.root, "web", "-", "default", "依頼")
+            self.assertTrue(left.exists())  # 新しい物は、ほかの起動が使っているかもしれないので残す
+            os.utime(left, (1, 1))
+            codex.start(self.root, "doc", "-", "default", "依頼")
+        self.assertEqual(list(self.base.glob("agent-coordinator-*.jsonl")), [])
+
+    def test_start_without_a_thread_id_gives_the_reason_while_the_output_is_held(self):
+        with mock.patch.dict(os.environ, {"FAKE_CODEX_TREES": str(self.calls)}), mock.patch.object(tempfile, "tempdir", str(self.base)), \
+                mock.patch.object(codex.os, "unlink", side_effect=PermissionError(13, "使用中")):
+            self.assertIn("id を返しませんでした", codex.start(self.root, "csv", "-", "default", "依頼")[1])
+
+    def test_start_stops_the_process_when_the_thread_cannot_be_named(self):
+        with mock.patch.object(codex, "rpc", return_value=[None]), mock.patch.object(codex.time, "sleep"), mock.patch.object(codex, "stop") as stopped:
+            found, why = codex.start(self.root, "csv", "-", "default", "依頼")
+        self.assertIsNone(found)
+        self.assertIn("名前を付けられませんでした", why)
+        self.assertIsInstance(stopped.call_args.args[0], int)
+
     def test_rows_keep_only_named_threads_of_this_repository(self):
         codex.start(self.root, "csv", "-", "default", "依頼")
         state = json.loads((self.base / "state.json").read_text())

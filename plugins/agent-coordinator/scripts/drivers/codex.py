@@ -137,25 +137,44 @@ def started_id(path, process, seconds=90):
     return None
 
 
+def discard(path):
+    """読み終えた出力を消す。Windows では、codex が動いている間は、出力のファイルを消せない。残した物は、後で立てるときに消す。"""
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+def discard_old(hours=24):
+    """前に消せなかった出力を消す。まだ codex が使っている物は、discard がそのまま残す。"""
+    for old in pathlib.Path(tempfile.gettempdir()).glob("agent-coordinator-*.jsonl"):
+        try:
+            if old.stat().st_mtime < time.time() - hours * 3600:
+                discard(old)
+        except OSError:
+            pass
+
+
 def start(root, name, agent, model, body):
     """スレッドを立てる。agent は使わない（Codex には、Agent の定義が無い）。"""
     model_flags = [] if model in ("", "-", "default") else ["-m", model]
     env = {**os.environ, "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}  # hook が、スレッドの役割と名前を見分ける
+    discard_old()
     fd, path = tempfile.mkstemp(prefix=f"agent-coordinator-{name}-", suffix=".jsonl")
     try:
         with os.fdopen(fd, "w") as out:
             process = subprocess.Popen(["codex", "exec", *FLAGS, *model_flags, first_line(name) + "\n\n" + body], cwd=str(root), env=env,
                                        stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
     except OSError as e:
-        os.unlink(path)
+        discard(path)
         return None, f"スレッド「{name}」を立てられませんでした。codex を起動できません（{e}）。"
     found = started_id(path, process)
     if not found:
         tail = pathlib.Path(path).read_text(encoding="utf-8", errors="replace")[-600:]
         stop(process.pid)
-        os.unlink(path)
+        discard(path)
         return None, f"スレッド「{name}」を立てられませんでした。codex exec が、スレッドの id を返しませんでした。\n{tail}"
-    os.unlink(path)  # 出力は、もう読まない（状態と返事は、Codex から読む）
+    discard(path)  # 出力は、もう読まない（状態と返事は、Codex から読む）
     role.remember_thread(found)  # 続きは Codex の常駐プロセスが動かし、環境変数が無いので、id でスレッドと見分ける
     for _ in range(5):
         if rpc(root, [("thread/name/set", {"threadId": found, "name": name})])[0] is not None:
@@ -165,7 +184,7 @@ def start(root, name, agent, model, body):
                 time.sleep(1)
             return found, None
         time.sleep(1)
-    stop(process)
+    stop(process.pid)
     return None, f"スレッド「{name}」を立てられませんでした。Codex のスレッド {found} に、名前を付けられませんでした（スレッドは止めました）。"
 
 

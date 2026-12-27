@@ -182,7 +182,7 @@ def show_effects(hook=None, limit=20):
         count = lambda *results: sum(t["result"] in results for t in told)
         print("\n操作を止めない案内\t促した回数\t連絡した\t連絡に失敗した\t連絡していない\tまだ（1 時間以内）\tプロジェクトの会話に表示した")
         print(f"{effects.PROGRESS}（30 分を超える作業の、進捗の連絡）\t{len(told)}\t{count('sent')}\t{count('failed')}\t{count('none')}\t{count('waiting')}\t{sum(bool(t['shown']) for t in told)}")
-        print("前の連絡から進んでいないとき、作業が全部終わったときは、連絡しないのが正しい。0.59.0 より前の案内は含まない")
+        print("前の連絡から進んでいないとき、作業が全部終わったときは、連絡しないのが正しい。0.59.1 より前の案内は含まない")
     elif hook == effects.PROGRESS:
         found, unread = effects.progress(events.db_path())
         when = lambda ts: datetime.datetime.fromtimestamp(ts).astimezone().strftime("%m-%d %H:%M:%S %Z")
