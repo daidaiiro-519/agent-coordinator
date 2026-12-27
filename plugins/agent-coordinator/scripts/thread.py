@@ -23,7 +23,7 @@ thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェッ�
 thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
 thread.py cost    このリポジトリのスレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
 thread.py failures [件数]    全部のリポジトリの記録の、失敗した操作を、エラーの内容ごとに新しい順で出す（既定 20）
-thread.py effects [<hook の名前> [件数]]    hook ごとの、操作を止めた回数と、止めた後の結果（直した ・ 同じ内容で送り直したなど）と時間を出す。<hook の名前> を渡すと、その hook が止めた 1 件ずつの前後を、新しい順で出す（既定 20）
+thread.py effects [<hook の名前> [件数]]    hook ごとの、操作を止めた回数と、止めた後の結果（直した ・ 同じ内容で送り直したなど）と時間を出す。<hook の名前> を渡すと、その hook が止めた 1 件ずつの前後を、新しい順で出す（既定 20）。進捗の連絡を促した回数と結果も出し、1 件ずつの時刻は progress を渡す
 thread.py said [件数]    Claude Projects で利用者が書いた発言の本文を、番号 ・ スレッド ・ 日時を付けて新しい順で出す（既定 20）
 thread.py said --after <番号> [件数]    その発言の後、次の発言までの操作を、古い順で出す（既定 30）
 thread.py remarks [件数]    保存した利用者の指摘の原文を、番号 ・ 適用範囲 ・ スレッド ・ 日時を付けて新しい順で出す（既定は全部）
@@ -167,6 +167,9 @@ def show_failures(limit):
 RESULTS = dict(changed="内容を直して送り直した", same="同じ内容で送り直した", none="1 時間以内に送り直していない", waiting="まだ送り直していない（止めてから 1 時間以内）")
 
 
+TOLD = dict(failed="失敗", none="なし", waiting="まだ（促してから 1 時間以内）")
+
+
 def show_effects(hook=None, limit=20):
     seconds = lambda ms: "-" if ms is None else f"{ms / 1000:.0f}"
     if hook is None:
@@ -175,10 +178,23 @@ def show_effects(hook=None, limit=20):
         for r in found:
             print(f"{r['hook']}\t{effects.HOOKS.get(r['hook'], '-')}\t{r['stops']}\t{r['changed']}\t{r['same']}\t{r['none']}\t{r['waiting']}\t{'-' if r['asked'] is None else r['asked']}\t{seconds(r['ms'])}\t{seconds(r['middle'])}")
         print("1 回の送信を、いくつもの hook が止めることがある。「求めた操作をした」は、内容の修正ではなく、先に別の操作（担当の保存、コメントの確認）を求める hook だけで数える。0.56.0 より前の停止は含まない")
+        told, _ = effects.progress(events.db_path())
+        count = lambda *results: sum(t["result"] in results for t in told)
+        print("\n操作を止めない案内\t促した回数\t連絡した\t連絡に失敗した\t連絡していない\tまだ（1 時間以内）\tプロジェクトの会話に表示した")
+        print(f"{effects.PROGRESS}（30 分を超える作業の、進捗の連絡）\t{len(told)}\t{count('sent')}\t{count('failed')}\t{count('none')}\t{count('waiting')}\t{sum(bool(t['shown']) for t in told)}")
+        print("前の連絡から進んでいないとき、作業が全部終わったときは、連絡しないのが正しい。0.59.0 より前の案内は含まない")
+    elif hook == effects.PROGRESS:
+        found, unread = effects.progress(events.db_path())
+        when = lambda ts: datetime.datetime.fromtimestamp(ts).astimezone().strftime("%m-%d %H:%M:%S %Z")
+        print(f"進捗の連絡を促した {len(found)} 件" + (f"（新しい順に {limit} 件）" if len(found) > limit else "（新しい順）" if found else ""))
+        for t in found[:limit]:
+            print(f"\n{when(t['ts'])}\tスレッド {t['name']}\t依頼から {t['minutes']} 分\n連絡：{when(t['sent']) if t['sent'] else TOLD[t['result']]}")
+            if t["sent"]:
+                print(f"プロジェクトの会話への表示：{when(t['shown']) if t['shown'] else 'なし'}")
     else:
         found, unread = effects.details(events.db_path(), hook)
         if not found and hook not in effects.HOOKS:
-            fail(f"hook「{hook}」が無い。あるのは {'、'.join(effects.HOOKS)}")
+            fail(f"hook「{hook}」が無い。あるのは {'、'.join([*effects.HOOKS, effects.PROGRESS])}")
         print(f"{hook} が止めた操作 {len(found)} 件" + (f"（新しい順に {limit} 件）" if len(found) > limit else "（新しい順）" if found else ""))
         for d in found[:limit]:
             when = datetime.datetime.fromtimestamp(d["ts"]).astimezone().strftime("%m-%d %H:%M:%S %Z")

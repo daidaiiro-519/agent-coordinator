@@ -3,6 +3,7 @@
 - stopped：操作を止める hook が、止めるときに呼ぶ。ログに kind = hook_stop の行を足し、比べるための文を、マシンの中のファイルに置く。
 - after：hooks/record_event.py が、操作の終わりに呼ぶ。止めた操作の送り直しなら、kind = hook_after の行を足し、ファイルを消す。止めた操作が無ければ、フォルダを見るだけで終わる。
 - report・details：保存した行を読み、hook ごとの件数と、1 件ずつの前後を返す。
+- progress：操作を止めない案内（進捗の連絡を促す文）の、1 回ずつの結果を返す。連絡したかと、プロジェクトの会話に表示したかは、ログの操作の行から求める。
 
 内容が変わったかだけを保存し、直し方の良し悪しは判断しない。ファイルを書くツール、公開するページ、シェルのヒアドキュメントの本文は保存せず、変わったかだけをハッシュで比べる。読み書きの失敗では、作業を止めない。
 """
@@ -174,3 +175,38 @@ def report(path):
         out.append(dict(hook=hook, stops=len(mine), **{k: sum(d["result"] == k for d in mine) for k in ("changed", "same", "none", "waiting")},
                         asked=sum(bool(d["asked"]) for d in mine) if hook in ASKED else None, ms=sum(times), middle=times[len(times) // 2] if times else None))
     return sorted(out, key=lambda r: -r["stops"]), unread
+
+
+PROGRESS = "progress"  # 一覧と詳細での、進捗の案内の名前
+SENT, POSTED = "%\\_\\_message\\_coordinator", "%\\_\\_post\\_message"
+
+
+def progress(path):
+    """進捗の連絡を促した 1 回ずつの結果。新しい順。戻り値: ([{ts, name, minutes, result, sent, shown}], 読めなかったスレッドの id)
+
+    result は sent（連絡した）・ failed（連絡に失敗した）・ none（次の案内か 1 時間後までに、連絡していない）・ waiting（まだ 1 時間以内）。sent は連絡した時刻。
+    shown は、プロジェクトの会話に表示した時刻。その連絡で始まったコーディネーターの応答の中で、進捗を投稿したか。応答の始まりは、連絡の後の最初の、そのスレッドからの知らせ。"""
+    rows = events.read(path, "WHERE kind IN ('progress_ask', 'prompt', 'stop') OR kind = 'tool' AND summary = 'progress' AND (tool LIKE ? ESCAPE '\\' OR tool LIKE ? ESCAPE '\\')", [SENT, POSTED], unread=(unread := []))
+    names, now, out = events.thread_names(rows), time.time(), []
+    where = lambda r: (r["source"], r["session"], r["agent_id"])
+    is_tool = lambda r, name: r["kind"] == "tool" and r["tool"].endswith(name)
+    for i, r in enumerate(rows):
+        if r["kind"] != "progress_ask":
+            continue
+        later = [x for x in rows[i + 1:] if where(x) == where(r) and x["ts"] <= r["ts"] + WINDOW]
+        ended = next((k for k, x in enumerate(later) if x["kind"] == "progress_ask"), None)
+        tries = [x for x in later[:ended] if is_tool(x, "__message_coordinator")]
+        sent = next((x for x in tries if x["success"] == 1), None)
+        out.append(dict(ts=r["ts"], name=(name := events.name_of(r, names)), minutes=int(r["summary"]), sent=sent and sent["ts"], shown=sent and shown(rows, sent["ts"], name),
+                        result="sent" if sent else "failed" if tries else "waiting" if ended is None and now - r["ts"] < WINDOW else "none"))
+    return out[::-1], unread
+
+
+def shown(rows, sent, thread):
+    """thread が sent に送った連絡を、コーディネーターがプロジェクトの会話に投稿した時刻。投稿していなければ None。"""
+    for i, r in enumerate(rows):
+        if sent - 5 <= r["ts"] <= sent + WINDOW and r["kind"] == "prompt" and str(r["summary"]).lstrip().startswith('<wake reason="thread-message"') and f'<thread ts="{thread}"' in r["summary"]:
+            turn = [x for x in rows[i + 1:] if (x["source"], x["session"]) == (r["source"], r["session"])]
+            end = next((k for k, x in enumerate(turn) if x["kind"] == "stop"), None)
+            return next((x["ts"] for x in turn[:end] if x["kind"] == "tool" and x["tool"].endswith("__post_message") and x["success"] == 1), None)
+    return None
