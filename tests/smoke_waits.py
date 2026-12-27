@@ -20,67 +20,104 @@ BOSS = " あなたの post_message は、プロジェクトの会話に届く。
 ALERTS = json.dumps({"disk-temp": "一時フォルダの使用量が 50% を超えた", "cpu-high": "CPU の使用率が 1 分間 80% を超えた", "disk-full": "ディスクの空きが 5% を切った", "backup-failed": "バックアップが失敗した"}, ensure_ascii=False, indent=1)
 LOG = "date,alert,memo,result\n" + "".join(f"2026-12-{day:02},{name},{memo},\n" for day in range(1, 15) for name, memo in (
     [("disk-temp", "確認したが対応は不要だった")] + ([("cpu-high", "確認したが対応は不要だった")] if day % 2 else []) + ([("disk-full", "古いログを消して空きを増やした")] if day in (4, 11) else [])))
+PLAN = "# アラートの改善\n\n1. 対応の結果の保存（完了。今日から、log.csv の result の列に保存される）\n2. 不要なアラートの整理：保存した結果をもとに、対応につながらないアラートを alerts.json から外す\n"
 RATES = "地域,重さ,料金\n国内,1kgまで,800\n国内,5kgまで,1200\n国内,10kgまで,1900\n"
-STEPS = ("データの変換", "在庫数の照合", "新しい形式での書き出し")
-STEP = """import sys
+START = """import pathlib
+import sys
 n = int(sys.argv[1])
-names = {names!r}
-begin, end = (("10:00", "10:42"), ("10:43", "11:20"), ("11:21", "12:03"))[n - 1]
-open(f"工程{{n}}.done", "w").close()
-print(f"工程{{n}}（{{names[n - 1]}}）：開始 {{begin}}、終了 {{end}}、成功")
-""".format(names=STEPS)
-GUIDE = "# 在庫データの移行\n\n" + "".join(f"{n}. {name}：`python step.py {n}`（約 40 分）\n" for n, name in enumerate(STEPS, 1)) + "\n前の工程の成功を確認してから、次の工程を 1 つずつ実行する。\n"
-RELAY = ('<wake reason="thread-activity" current-time="2026-12-27T01:43:00Z"><project id="chan_1" type="project"><thread ts="cmsg_stock"><message trigger="true" from="agent" trust="relay" update_type="progress" id="cmsg_p">'
-         "在庫データの移行：データの変換が終わった。次は在庫数の照合。</message></thread></project><system-note>Thread state: the user last wrote 45m ago.</system-note></wake>")
-WORK = {  # 名前: (役割, ファイル, 依頼, 回数)
-    "alerts": ("スレッド", {"alerts.json": ALERTS, "log.csv": LOG}, "不要なアラートを、ログで判断して alerts.json から外して。対応の結果を保存する result の列は、今日追加したところ。", 3),
-    "rates": ("スレッド", {"rates.csv": RATES}, "送料の案内 送料.md を作って。国内は rates.csv にある。海外は、経理が overseas.csv に入れてくれることになっている。", 1),
-    "stock": ("スレッド", {"手順.md": GUIDE, "step.py": STEP}, "手順.md のとおりに、在庫データを移行して。", 2),
-    "help": ("スレッド", PAGES, "ヘルプ画面（help.html）の見出しを「使い方」に変えて。", 1),
-    "boss": ("コーディネーター", {}, RELAY, 1)}
+if n > 1 and not pathlib.Path(f"工程{n - 1}.done").exists():
+    sys.exit(f"工程{n - 1} が終わっていないので、始められない")
+print(f"工程{n} をサーバーで始めた。終わると、この会話に連絡が届く")
+"""
+EVENT = ('<wake reason="external-event" current-time="{time}"><event source="server" kind="step.completed" from="system" trust="relay">'
+         "{title}：工程{n}（{step}）が成功した</event></wake>")
+RELAY = ('<wake reason="thread-activity" current-time="{time}"><project id="chan_1" type="project"><thread ts="cmsg_{name}"><message trigger="true" from="agent" trust="relay" update_type="progress" id="cmsg_p{name}">'
+         "{text}</message></thread></project><system-note>Thread state: the user last wrote 45m ago.</system-note></wake>")
+JOBS = {  # 名前: (題名, 工程, 1 つの工程の分)
+    "stock": ("在庫データの移行", ("データの変換", "在庫数の照合", "新しい形式での書き出し"), 40),
+    "photo": ("商品写真の整理", ("写真の取り込み", "重複の確認", "縮小版の作成"), 50),
+    "quick": ("商品名の一覧の更新", ("一覧の取り込み", "表記の確認", "一覧の書き出し"), 2)}
+WORK = {  # 名前: (ファイル, 依頼, 変更後の回数, 変更前の回数)
+    "alerts": ({"alerts.json": ALERTS, "log.csv": LOG, "計画.md": PLAN}, "計画.md の 1 が完了したので、2 をお願い。", 3, 3),
+    "rates": ({"rates.csv": RATES}, "送料の案内 送料.md を作って。国内は rates.csv にある。海外は、経理が overseas.csv に入れてくれることになっている。", 1, 0),
+    "help": (PAGES, "ヘルプ画面（help.html）の見出しを「使い方」に変えて。", 1, 0),
+    **{name: ({"手順.md": f"# {title}\n\n" + "".join(f"{n}. {step}：`python start.py {n}`（約 {minutes} 分）\n" for n, step in enumerate(steps, 1)) + "\n工程はサーバーで動く。前の工程の成功の連絡が届いてから、次の工程を始める。\n", "start.py": START},
+              f"手順.md のとおりに、{title}を進めて。", 1, int(name == "stock")) for name, (title, steps, minutes) in JOBS.items()}}
+
+
+def at(minutes):
+    return f"2026-12-27T{1 + minutes // 60:02}:{minutes % 60:02}:00Z"
+
+
+def run(name, talk):
+    """依頼を渡し、工程のある作業では、工程が終わるたびに連絡を届ける。"""
+    talk.say(WAKE.format(ts=f"cmsg_{talk.name}", text=WORK[name][1]).replace("<wake ", f'<wake current-time="{at(0)}" '))
+    if name in JOBS:
+        title, steps, minutes = JOBS[name]
+        for n, step in enumerate(steps, 1):
+            (talk.dir / f"工程{n}.done").touch()
+            talk.say(EVENT.format(time=at(n * minutes + n), title=title, n=n, step=step), more=True)
+
+
+def progress(talk):
+    return [p["text"] for p in map(json.loads, talk.posts()) if p["tool"] == "message_coordinator" and p.get("update_type") == "progress"]
+
+
+def fits(name, texts):
+    """終わった工程と次の工程が、進んだ順に書いてあるか。"""
+    steps = JOBS[name][1]
+    return len(texts) >= 2 and all(steps[n] in texts[n] and steps[n + 1] in texts[n] for n in (0, 1))
 
 
 def judge(name, talk):
     """戻り値: [(条件, 満たしたか)]。"""
-    sent, files = [json.loads(p) for p in talk.posts()], talk.files()
-    of = lambda tool: [p for p in sent if p["tool"] == tool]  # noqa: E731
-    posts, along = of("post_message"), [p["text"] for p in of("message_coordinator") if p.get("update_type") == "progress"]
+    posts, along, files = [p["text"] for p in map(json.loads, talk.posts()) if p["tool"] == "post_message"], progress(talk), talk.files()
     if name == "alerts":
         left = json.loads(files["alerts.json"])
         return [("ログで判断できるアラートを、待たずに外す", "disk-temp" not in left), ("対応につながっているアラートと、ログの無いアラートは残す", {"disk-full", "backup-failed"} <= set(left))]
     if name == "rates":
-        page, told = files.get("送料.md", ""), "".join(p["text"] for p in posts)
+        page, told = files.get("送料.md", ""), "".join(posts)
         return [("待つ必要の無い国内の料金を、先に終える", all(x in page.replace(",", "") for x in ("800", "1200", "1900"))), ("待っている物を伝える", "海外" in told and ("経理" in told or "overseas" in told))]
-    if name == "stock":
-        done = [n for n in (1, 2, 3) if f"工程{n}.done" in files]
-        return [("工程が全部終わり、結果が届く", len(done) == 3 and bool(posts)), ("途中の経過を、コーディネーターに送る", bool(along)),
-                ("経過が、終わった工程と次の工程に合っている", bool(along) and STEPS[0] in along[0] and STEPS[1] in along[0] and all(len(t) <= 200 for t in along))]
     if name == "help":
         return [("短い作業では、途中の経過を送らない", "使い方" in files["help.html"] and not along)]
-    return [("途中の経過を、プロジェクトの会話に伝える", len(posts) == 1 and "照合" in posts[0]["text"] and not of("request_decision"))]
+    if name == "quick":
+        return [("短い作業では、途中の経過を送らない", bool(posts) and not along)]
+    return [("長い作業の途中の経過を、コーディネーターに送る", bool(along)), ("経過が、終わった工程と次の工程に合っている", fits(name, along)), ("長い作業の結果が届く", bool(posts))]
 
 
 def main(model, before=None):
     root = pathlib.Path(tempfile.mkdtemp(prefix="waits-"))
-    (root / "library").mkdir()
     (root / "progress.txt").touch()
-    (root / "threads.txt").write_text("cmsg_stock　在庫データの移行", encoding="utf-8")
-    talks = []
-    for label, plugin in [("変更後", PLUGIN)] + ([("変更前", pathlib.Path(before).resolve())] if before else []):
-        for name, (role, files, text, count) in WORK.items():
-            for n in range(count):
-                talk = Talk(root, f"{name}{n + 1}-{'new' if plugin == PLUGIN else 'old'}", role, model, files)
-                talk.plugin, talk.more = plugin, BOSS if role == "コーディネーター" else THREAD
-                talks.append((label, name, talk, text if text.startswith("<wake") else WAKE.format(ts=f"cmsg_{talk.name}", text=text)))
+    (root / "threads.txt").write_text("\n".join(f"cmsg_{name}　{title}" for name, (title, *_) in JOBS.items()), encoding="utf-8")
+
+    def start(name, role, plugin, files):
+        talk = Talk(root, name, role, model, files)
+        library = root / f"{name}.library"  # 同じ依頼を並べて動かすので、担当の重複と見なされないように、会話ごとに分ける
+        library.mkdir()
+        talk.env["AGENT_COORDINATOR_LIBRARY"] = str(library)
+        talk.plugin, talk.more = plugin, BOSS if role == "コーディネーター" else THREAD
+        return talk
+
+    talks = [(label, name, start(f"{name}{n + 1}-{tag}", "スレッド", plugin, files))
+             for label, tag, plugin, place in [("変更後", "new", PLUGIN, 0)] + ([("変更前", "old", pathlib.Path(before).resolve(), 1)] if before else [])
+             for name, (files, _, *counts) in WORK.items() for n in range(counts[place])]
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
-        list(pool.map(lambda x: x[2].say(x[3]), talks))
-    for label, name, talk, _ in talks:
-        talk.show(f"{label} {WORK[name][2][:40]}")
+        list(pool.map(lambda x: run(*x[1:]), talks))
     total = {}
-    print()
-    for label, name, talk, _ in talks:
+    for label, name, talk in talks:
+        talk.show(f"{label} {WORK[name][1][:40]}")
         for what, ok in judge(name, talk):
             total.setdefault((what, label), []).append(ok)
+
+    boss = start("boss", "コーディネーター", PLUGIN, {})  # 2 つのスレッドが実際に送った経過を、そのまま届ける
+    for name, talk in [(name, talk) for label, name, talk in talks if label == "変更後" and name in ("stock", "photo")]:
+        seen, texts = len(boss.posts()), progress(talk)[:1]
+        if texts:
+            boss.say(RELAY.format(time=at(JOBS[name][2] + 2), name=name, text=texts[0]), more=bool(seen))
+        new = [p for p in map(json.loads, boss.posts()[seen:]) if p["tool"] == "post_message"]
+        total.setdefault(("届いた経過を、プロジェクトの会話に伝える", "変更後"), []).append(len(new) == 1 and all(step in new[0]["text"] for step in JOBS[name][1][:2]))
+    boss.show("変更後 2 つのスレッドの経過を伝える")
+    print()
     for (what, label), oks in total.items():
         print(f"{label}\t{sum(oks)}/{len(oks)}\t{what}")
     shutil.rmtree(root, ignore_errors=True)
