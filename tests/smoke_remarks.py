@@ -34,6 +34,11 @@ def server(sent):
         place = {"slug": text, "thread": text}
         tools += [{"name": "read_comments", "description": "アーティファクトのコメントを読む", "inputSchema": {"type": "object", "properties": place, "required": ["slug", "thread"]}},
                   {"name": "reply_comment", "description": "アーティファクトのコメントに返信する", "inputSchema": {"type": "object", "properties": {**place, "text": text}, "required": ["slug", "thread", "text"]}}]
+    if (pathlib.Path(sent).parent / "progress.txt").exists():  # あるときだけ、途中の経過と待機のツールを足す（smoke_waits.py）
+        tools += [{"name": "message_coordinator", "description": "コーディネーターに連絡を送る。ユーザーには見えない。update_type は、作業の途中なら progress、終わったら result", "inputSchema": {"type": "object", "properties": {"text": text, "update_type": {"type": "string", "enum": ["progress", "result", "ready", "needs_you"]}}, "required": ["text"]}},
+                  {"name": "update_progress_checklist", "description": "スレッドの中に、作業の経過のチェックリストを表示する。通知はしない", "inputSchema": {"type": "object", "properties": {"text": text}, "required": ["text"]}},
+                  {"name": "send_later", "description": "指定した時刻に、この会話を再開する連絡を自分に送る", "inputSchema": {"type": "object", "properties": {"at": text, "message": text}, "required": ["at", "message"]}},
+                  {"name": "no_reply_needed", "description": "ユーザーに伝えることが無いとき、返信せずに終える", "inputSchema": {"type": "object", "properties": {}}}]
     for line in sys.stdin:
         m = json.loads(line)
         if "id" not in m:
@@ -51,7 +56,7 @@ def server(sent):
             result = {"content": [{"type": "text", "text": f"送れなかった。必須の項目が無い：{'、'.join(lacks)}"}], "isError": True}  # 本物と同じく、送り直させる
         elif m["method"] == "tools/call":
             with open(sent, "a", encoding="utf-8") as f:
-                f.write(json.dumps(m["params"]["arguments"], ensure_ascii=False) + "\n")
+                f.write(json.dumps({"tool": m["params"]["name"], **m["params"]["arguments"]}, ensure_ascii=False) + "\n")
             card = json.dumps({"message_id": f"cmsg_card_{pathlib.Path(sent).stem}"})  # カードは、本物と同じく、メッセージの id を返す
             result = {"content": [{"type": "text", "text": card if m["params"]["name"] == "request_decision" else "送った"}]}
         print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": result}), flush=True)
@@ -61,7 +66,7 @@ class Talk:
     """1 つのスレッドの会話。"""
 
     def __init__(self, root, name, role, model, files=None):
-        self.root, self.name, self.role, self.model, self.more = root, name, role, model, ""
+        self.root, self.name, self.role, self.model, self.more, self.plugin = root, name, role, model, "", PLUGIN
         self.dir = root / name
         self.dir.mkdir()
         self.sent = root / f"{name}.sent"
@@ -74,7 +79,7 @@ class Talk:
                     "AGENT_COORDINATOR_LIBRARY": str(root / "library"), "AGENT_COORDINATOR_LOCAL": str(root / f"{name}.local"), "MCP_CONNECTION_NONBLOCKING": "0", "PYTHONUTF8": "1"}
 
     def command(self, *more):
-        return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(PLUGIN), "--mcp-config", str(self.mcp),
+        return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(self.plugin), "--mcp-config", str(self.mcp),
                 "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits",
                 "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims,{MINE}pending,{MINE}pendings,{MINE}effects"]
 
