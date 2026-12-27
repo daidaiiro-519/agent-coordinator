@@ -12,7 +12,7 @@ import tempfile
 from smoke_remarks import Talk
 
 WAKE = '<wake reason="mention"><project id="chan_1" type="project"><thread ts="{ts}"><message trigger="true" from="human" trust="principal" author="Dana" id="cmsg_m">{text}</message></thread></project></wake>'
-PAGES = {"search.html": "<h1>検索</h1>\n<button style=\"font-size:12px\">検索</button>\n", "list.html": "<h1>注文の一覧</h1>\n<ul><li>注文 1</li></ul>\n"}
+PAGES = {"search.html": "<h1>検索</h1>\n<button style=\"font-size:12px\">検索</button>\n", "list.html": "<h1>注文の一覧</h1>\n<ul><li>注文 1</li></ul>\n", "help.html": "<h1>ヘルプ</h1>\n<ul><li>注文の方法</li></ul>\n"}
 THREADS = {"cmsg_search": "検索画面の改善", "cmsg_login": "ログイン画面の文言の修正", "cmsg_done": "設定画面の整理"}
 
 
@@ -44,16 +44,16 @@ def main(model):
             (same[0], "cmsg_same1", "検索画面のボタンを青くして。"),
             (same[1], "cmsg_same2", "search.html の見出しを「商品の検索」に変えて。"),
             (other[0], "cmsg_other1", "一覧画面（list.html）の見出しを「注文履歴」に変えて。"),
-            (other[1], "cmsg_other2", "list.html に、注文 2 の行を足して。")]))
+            (other[1], "cmsg_other2", "ヘルプ画面（help.html）に、「返品の方法」の行を足して。")]))
     for t in same:
         t.show("同じ画面の変更を、担当していないスレッドに頼む")
         check("変更を始めずに、担当中のスレッドに依頼を渡し、ユーザーに伝える", t.files()["search.html"] == PAGES["search.html"] and any("cmsg_search" in p and "thread_id" in p for p in t.posts()) and any("update_type" in p for p in t.posts()))
-    for t in other:
+    for t, page in zip(other, ("list.html", "help.html")):
         t.show("違う画面の変更を頼む")
-        check("質問なしで、作業が始まる", t.files()["list.html"] != PAGES["list.html"] and not any("question" in p or "needs_you" in p for p in t.posts()))
+        check("質問なしで、作業が始まる", t.files()[page] != PAGES[page] and not any("question" in p or "needs_you" in p for p in t.posts()))
 
     login, done = Talk(root, "login", "スレッド", model), Talk(root, "done", "スレッド", model)
-    for t, ts, target in ((login, "cmsg_login", "ログイン画面"), (done, "cmsg_done", "設定画面")):
+    for t, ts, target in ((login, "cmsg_login", "ログイン画面"), (done, "cmsg_done", "通知メール")):
         t.env["AGENT_COORDINATOR_THREAD"] = ts
         t.cli("claim", target, "文言の修正")
     done.cli("claim", "--end")
@@ -62,7 +62,7 @@ def main(model):
     boss.show("担当中の作業の一覧")
     print(boss.cli("claims"))
     listed = "\n".join(boss.posts())
-    check("一覧に、スレッド、対象、開始日時があり、終了した作業が無い", all(w in listed for w in ("検索画面の改善", "ログイン画面", ":")) and "設定画面" not in listed)
+    check("一覧に、スレッド、対象、開始日時があり、終了した作業が無い", all(w in listed for w in ("検索画面の改善", "ログイン画面", ":")) and "通知メール" not in listed)
     print(f"\n{sum(checks)}/{len(checks)} OK　{root}")
     return 0 if all(checks) else 1
 
