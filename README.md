@@ -201,7 +201,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `tests/test_check_notices.py` | `check_notices.py` の単体テスト |
 | `tests/test_check_handoff.py` | `check_handoff.py` と、PC で受けた指摘をライブラリに保存する流れの単体テスト |
 | `tests/smoke_remarks.py` | 指摘の保存 ・ 照合 ・ 取り消しを、本物のモデルで確かめる（手で走らせる） |
-| `tests/smoke_need.py` | 取り消せる作業を確認なしで進めること、マージの前に確認のカードが届くことを、本物のモデルで確かめる |
+| `tests/smoke_stops.py` | 必要なカードが止められずに届くこと、指摘の再発と重複する作業が防がれることを、本物のモデルで確かめる |
 | `tests/smoke_pending.py` | 返信に付く確認待ちと残りの作業の一覧、答えた物が一覧から消えることを、本物のモデルで確かめる |
 | `tests/smoke_effects.py` | hook が止めた後の結果の保存と、コーディネーターが返す一覧と 1 件ずつの前後を、本物のモデルで確かめる |
 | `tests/smoke_claims.py` | 同じ対象の変更の回避、重ならない作業の開始、担当の一覧を、本物のモデルで確かめる |
