@@ -74,6 +74,11 @@ def repo_root(cwd):
     return str(pathlib.Path(r.stdout.strip()).parent) if r.returncode == 0 and r.stdout.strip() else str(pathlib.Path(cwd).resolve())
 
 
+def session_id():
+    """この会話の id。Claude Code が CLAUDE_CODE_SESSION_ID で渡す。"""
+    return os.environ.get("CLAUDE_CODE_SESSION_ID")
+
+
 LIBRARY = "/mnt/project-files"  # Claude Projects のクラウドのスレッドが共有する、プロジェクトのファイルの保存場所
 LOGS = "agent-coordinator-logs"
 
@@ -189,11 +194,11 @@ def sources(path):
     return found + ([(cloud_session(), local_path())] if local_path().exists() else [])
 
 
-def read(path, where="", args=(), limit=None, unread=None):
+def read(path, where="", args=(), limit=None, unread=None, own=False):
     """記録の行を、古い順に返す（limit があれば、新しい方からその件数）。source は、スレッドの id（ライブラリのとき）。
 
-    ほかのスレッドが書いている最中のファイルは、読めないことがある。そのファイルは飛ばして、id を unread に足す（ファイルが 1 つのときは、失敗をそのまま上げる）。"""
-    files, rows = sources(path), []
+    ほかのスレッドが書いている最中のファイルは、読めないことがある。そのファイルは飛ばして、id を unread に足す（ファイルが 1 つのときは、失敗をそのまま上げる）。own なら、この会話のファイルだけを読む。"""
+    files, rows = [f for f in sources(path) if not own or f[0] in (None, cloud_session())], []
     for source, file in files:
         sql = f"SELECT * FROM events {where} ORDER BY id DESC" + (" LIMIT ?" if limit else "")
         for left in (1, 0):
@@ -482,6 +487,37 @@ def remarks(path, repo=None, session=None):
     return out[::-1], unread
 
 
+def rules_read(path, session):
+    """この会話で呼んだ、agent-coordinator の Skill の名前。サブエージェントが呼んだ物は含まない。"""
+    rows = read(path, "WHERE kind = 'tool' AND tool = 'Skill' AND success = 1 AND agent_id IS NULL AND summary LIKE 'agent-coordinator:%'", own=True)
+    return {r["summary"].split(":", 1)[1] for r in rows if mine(r, session)}
+
+
+def new_remarks(repo, session):
+    """この会話にまだ渡していない指摘。新しい順。返した物は、渡した物として保存する。
+
+    渡した指摘と、この会話で保存した指摘は、会話の中に残っている。要約（compact）の後は残っていないことがあるので、もう一度、全部を返す。"""
+    path = db_path()
+    mark = lambda r: hashlib.sha256(f"{r['scope']}\n{r['text']}".encode()).hexdigest()[:8]
+    rows = [r for r in read(path, "WHERE kind IN ('remark_check', 'compact')", own=True) if mine(r, session)]
+    since = max((r["ts"] for r in rows if r["kind"] == "compact"), default=0)
+    known = {m for r in rows if r["kind"] == "remark_check" and r["ts"] >= since for m in (r["summary"] or "").split()}
+    found = [r for r in remarks(path, repo, session)[0] if mark(r) not in known and not (r["mine"] and r["ts"] >= since)]
+    if found:
+        record_here(repo=repo, session=session, kind="remark_check", summary=" ".join([f"指摘 {len(found)} 件を提示", *map(mark, found)]))
+    return found
+
+
+def remark_lines(found, room):
+    """指摘の一覧の行。room 文字を超えるときは、古い物を省く。"""
+    lines = []
+    for n, r in enumerate(found):
+        lines.append(f"- 適用範囲「{r['scope']}」：{r['text']}")
+        if sum(map(len, lines)) > room:
+            return [*lines[:-1], f"- ほか {len(found) - n} 件は、ツール remarks で読む"]
+    return lines
+
+
 def save_remark(repo, scope, text, ts=None):
     """指摘を保存する。同じ原文と範囲の指摘がもうあれば、足さずに False を返す。"""
     path = db_path()
@@ -492,7 +528,7 @@ def save_remark(repo, scope, text, ts=None):
     used = {int(r["ts"] * 1000) for r in read(path, "WHERE kind = 'remark'")}
     while int(ts * 1000) in used:  # 番号は時刻で決まるので、同じ時刻の指摘をずらす
         ts += 0.001
-    record_here(repo=repo, session=os.environ.get("CLAUDE_CODE_SESSION_ID"), kind="remark", tool=scope, summary=text, ts=ts)
+    record_here(repo=repo, session=session_id(), kind="remark", tool=scope, summary=text, ts=ts)
     return True
 
 
@@ -502,7 +538,7 @@ def cancel_remark(repo, key):
     found = next((r for r in remarks(path, repo)[0] if r["key"] == key), None)
     if found:
         for r in read(path, "WHERE kind = 'remark' AND summary = ? AND tool = ?", [found["text"], found["scope"]]):
-            record_here(repo=repo, session=os.environ.get("CLAUDE_CODE_SESSION_ID"), kind="remark_cancel", summary=said_key(r))
+            record_here(repo=repo, session=session_id(), kind="remark_cancel", summary=said_key(r))
     return found
 
 
@@ -766,7 +802,7 @@ def cost_report(path, repo, reuse_window=3600, projects=None):
                 th["first_write"] = (th["first_write"] or 0.0) + written * COST_WEIGHT["write"]
                 th["first_base"] += _cost(*vals)
     for name, where in tools.items():
-        # トークンの記録が無いスレッド（Codex のクラウドなど）も、実行環境 ・ マージ ・ 受け入れの指摘を数える行を足す
+        # トークンの記録が無いスレッド（0.60.0 より前の、Codex のスレッドなど）も、実行環境 ・ マージ ・ 受け入れの指摘を数える行を足す
         if where != "claude" and name not in threads:
             threads[name] = dict(_thread_row(name, tools), tokens_known=False)
     for r in rows:

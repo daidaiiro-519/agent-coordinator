@@ -134,7 +134,7 @@ class InjectRules(unittest.TestCase):
         self.assertIn(THREAD_BODY, json.loads(out)["hookSpecificOutput"]["additionalContext"])
 
     def test_all_four_skills_are_inserted(self):
-        names = ("coordinator-rules", "coordinator-local", "coordinator-projects", "coordinator-codex", "thread-rules")
+        names = ("coordinator-rules", "coordinator-local", "coordinator-projects", "thread-rules")
         self.assertEqual(hook.SKILLS, names)
         for name in names:
             with self.subTest(name=name):
@@ -582,3 +582,63 @@ class CompactBoundaryNotYetWritten(unittest.TestCase):
         path = transcript(self, [text_line(m) for m in self.markers])
         text = self.context("resume", path)
         self.assertNotIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], text)
+
+
+class ProjectsLog(unittest.TestCase):
+    """Claude Projects のクラウド。transcript が無く、ルールを呼んだかをログで判断する。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        (pathlib.Path(tmp.name) / "library").mkdir()
+        self.env = {**PROJECTS_ENV, "CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_REMOTE_SESSION_ID": "cse_a", "AGENT_COORDINATOR_LIBRARY": f"{tmp.name}/library",
+                    "AGENT_COORDINATOR_LOCAL": f"{tmp.name}/local", "TMPDIR": tmp.name, "HOME": tmp.name, "PATH": os.environ["PATH"]}
+        patcher = mock.patch.dict(os.environ, self.env, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def read(self, name="thread-rules", **more):
+        import events
+        events.record_here(**{**dict(session="s", kind="tool", tool="Skill", summary=f"agent-coordinator:{name}", success=1), **more})
+
+    def told(self, name="UserPromptSubmit", **more):
+        out = run(self.env, json.dumps({"hook_event_name": name, "session_id": "s", "cwd": self.env["HOME"], **more}))[1]
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
+
+    def test_the_message_ends_when_the_rules_were_read(self):
+        self.assertEqual(self.told(), hook.START_MESSAGE)
+        self.read(success=0)
+        self.read(agent_id="sub")
+        self.read("reviewer")
+        self.assertEqual(self.told(), hook.START_MESSAGE)  # 失敗、サブエージェント、ルールでない skill
+        self.read()
+        self.assertIsNone(self.told())
+        self.assertIsNone(self.told(session_id="再開した会話"))
+        self.assertIsNone(self.told("SessionStart", source="resume"))
+        self.assertEqual(self.told("SessionStart", source="clear"), hook.START_MESSAGE)
+
+    def test_every_compact_brings_the_present_rules(self):
+        self.assertEqual(self.told("SessionStart", source="compact"), hook.COMPACT_MESSAGE)
+        self.read(version="0.1.0")
+        for _ in range(2):
+            text = self.told("SessionStart", source="compact")
+            self.assertIn(THREAD_BODY, text)
+            self.assertNotIn("coordinator-rules", text)
+            self.assertIsNone(self.told())
+
+    def test_the_coordinator_gets_both_rules(self):
+        self.read("coordinator-rules")
+        self.read("coordinator-projects")
+        text = self.told("SessionStart", source="compact")
+        for name in ("coordinator-rules", "coordinator-projects"):
+            self.assertIn(hook.skill_body(PLUGIN, name)[0], text)
+        self.assertLess(len(text), hook.HOOK_LIMIT)
+
+    def test_a_log_of_another_thread_does_not_count(self):
+        self.read()
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_REMOTE_SESSION_ID": "cse_b"}):
+            self.assertEqual(self.told(), hook.START_MESSAGE)
+
+
+if __name__ == "__main__":
+    unittest.main()

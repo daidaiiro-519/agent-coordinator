@@ -8,7 +8,7 @@ PLUGIN = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinato
 # compact 後に Skill が付け直される上限は 1 つにつき 5,000 トークン（先頭を残して切られる）。実測では、日本語の本文は 1 バイトあたり約 0.35 トークン
 # （8,700 バイトで約 3,100 トークン）なので、9000 バイト以下なら、1.5 倍以上の余裕がある。hook が返す文脈の上限（10,000 文字）は、test_restore_rules の HookLimit が見る。
 MAX_BYTES = 9000
-SKILLS = ("coordinator-rules", "coordinator-local", "coordinator-projects", "coordinator-codex", "thread-rules")
+SKILLS = ("coordinator-rules", "coordinator-local", "coordinator-projects", "thread-rules")
 
 
 def body(path):
@@ -32,6 +32,12 @@ class SkillSizeTest(unittest.TestCase):
             path = PLUGIN / "skills" / name / "SKILL.md"
             heading = next(l for l in body(path).splitlines() if l.startswith("# "))
             self.assertRegex(heading, rf"（版 {re.escape(version)}）$", path)
+
+    def test_readme_explains_every_hook_skill_and_agent(self):
+        text = (PLUGIN.parents[1] / "README.md").read_text(encoding="utf-8")
+        hooks = set(re.findall(r"hooks/(\w+\.py)", (PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8")))
+        names = {("hook", n) for n in hooks} | {("Skill", p.parent.name) for p in PLUGIN.glob("skills/*/SKILL.md")} | {("Agent", p.stem) for p in PLUGIN.glob("agents/*.md")}
+        self.assertEqual(set(re.findall(r"^\| (hook|Skill|Agent) `([^`]+)` \| \S", text, re.M)), names)
 
     def test_agent_body_calls_existing_skill(self):
         names = {p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md")}

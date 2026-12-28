@@ -13,7 +13,7 @@ __import__("os").environ["AGENT_COORDINATOR_LIBRARY"] = ""  # 本物のライブ
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from test_thread import thread
 
-CLOUD = {"CLAUDE_CODE_PROJECTS_SESSION": "1", "CLAUDE_CODE_REMOTE": "true", "AGENT_COORDINATOR_TOOL": "", "CODEX_THREAD_ID": ""}
+CLOUD = {"CLAUDE_CODE_PROJECTS_SESSION": "1", "CLAUDE_CODE_REMOTE": "true", "AGENT_COORDINATOR_TOOL": ""}
 BODY = "## 結果\n### 分かったこと\nx\n### 人の承認が要るか\n要らない\n"
 
 
@@ -125,12 +125,6 @@ class Cloud(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("利用者に", err)
             self.assertEqual(self.writes(), [])
-
-    def test_key_points_are_in_the_project_instructions(self):
-        for args in (("keypoints",), ("keypoints", "/tmp/x.md")):
-            code, _, err = self.main(*args)
-            self.assertEqual(code, 1)
-            self.assertIn("プロジェクトの指示", err)
 
     def test_a_refused_merge_fails_and_keeps_the_branch(self):
         self.refused = ("/merge",)

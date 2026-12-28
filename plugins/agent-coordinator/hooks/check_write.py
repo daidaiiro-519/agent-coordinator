@@ -26,24 +26,6 @@ MESSAGE = (
 )
 
 
-PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$", re.M)
-
-
-def targets(data):
-    """書き込む先のファイル。Claude Code は file_path、Codex の apply_patch は、パッチの文（tool_input.command）の中のファイルの行。"""
-    tool_input = data.get("tool_input")
-    if not isinstance(tool_input, dict):
-        return []
-    target = tool_input.get("file_path") or tool_input.get("notebook_path")
-    if isinstance(target, str):
-        return [target]
-    patch = tool_input.get("command")
-    if not isinstance(patch, str):
-        return []
-    cwd = data.get("cwd") if isinstance(data.get("cwd"), str) else ""
-    return [os.path.join(cwd, (a or b).strip()) for a, b in PATCH_FILE.findall(patch)]
-
-
 def decide(raw_input, env=None):
     """止めるときは、PreToolUse の deny を表す辞書を返す。止めないときは None。"""
     env = os.environ if env is None else env
@@ -56,7 +38,9 @@ def decide(raw_input, env=None):
     who = role.of(data, env)
     if not who:
         return None
-    for target in targets(data):
+    tool_input = data.get("tool_input")
+    target = (tool_input.get("file_path") or tool_input.get("notebook_path")) if isinstance(tool_input, dict) else None
+    if isinstance(target, str):
         path = os.path.normpath(target).replace("\\", "/")
         memory = bool(MEMORY_PATH.search(path))
         if who == "coordinator":
