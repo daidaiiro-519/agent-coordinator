@@ -409,27 +409,29 @@ class Library(unittest.TestCase):
         self.hook(a, hook_event_name="UserPromptSubmit", prompt=ask(thread))
         self.hook(b, hook_event_name="UserPromptSubmit", prompt=ask("cmsg_B"))
         self.checklist(b, 10)  # 短い作業は、数えない
-        self.send(b, "post_message")  # 促していない連絡も、数えない
         self.assertEqual(self.outcome(c), [])
+        self.send(b, "post_message")  # 促す前に、自分から表示した
+        self.assertEqual(self.outcome(c), [("cmsg_B", "own", True, True)])
         self.checklist(a, 30)
-        self.assertEqual(self.outcome(c), [(thread, "waiting", False, False)])
+        self.assertEqual(self.outcome(c)[1:], [(thread, "waiting", False, False)])
         self.send(a, "post_message", "needs_you")  # 進捗ではない
         self.checklist(a)
-        self.assertEqual(self.outcome(c), [(thread, "none", False, False), (thread, "waiting", False, False)])
+        self.assertEqual(self.outcome(c)[1:], [(thread, "none", False, False), (thread, "waiting", False, False)])
         self.send(a, "post_message", event="PostToolUseFailure")
         self.assertEqual(self.outcome(c)[-1], (thread, "failed", False, False))
         self.send(a, "post_message", text="依頼を確認しました。途中経過も送ります")  # 依頼への返事も progress だが、途中経過ではない
-        self.send(b, "post_message")  # ほかのスレッドの表示は、数えない
-        self.assertEqual(self.outcome(c)[-1], (thread, "failed", False, False))
+        self.send(b, "post_message")  # ほかのスレッドの表示は、このスレッドを促した結果にしない
+        self.assertEqual(self.outcome(c)[-2:], [(thread, "failed", False, False), ("cmsg_B", "own", True, True)])
         self.send(a, "post_message")
-        self.assertEqual(self.outcome(c), [(thread, "none", False, False), (thread, "sent", True, True)])
+        self.assertEqual([t for t in self.outcome(c) if t[0] == thread], [(thread, "none", False, False), (thread, "sent", True, True)])
         self.checklist(a)
         self.send(a, "message_coordinator")  # 0.63.0 より前の連絡は、表示に数えない
         self.assertEqual(self.outcome(c)[-1], (thread, "sent", True, False))
         run = lambda *args: subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "effects", *args], cwd=self.root, env=c, capture_output=True, text=True, encoding="utf-8")
-        self.assertIn("進捗の連絡）\t3\t2\t0\t1\t0\t1\n", run().stdout)
+        self.assertIn("進捗の連絡）\t3\t2\t0\t1\t0\t3\n", run().stdout)
         out = run("progress")
-        self.assertIn("進捗の連絡を促した 3 件", out.stdout, out.stderr)
+        self.assertIn("進捗の連絡を促した件と、自分から表示した件 5 件", out.stdout, out.stderr)
+        self.assertEqual(out.stdout.count("スレッド cmsg_B\t促す前に表示した"), 2)
         self.assertEqual((out.stdout.count("連絡：なし"), out.stdout.count("作業中のスレッドへの表示：")), (1, 2))
         with mock.patch.dict(os.environ, c, clear=True):
             self.assertFalse([r for r in events.read(events.db_path()) if "秘密" in str(r["summary"])])  # 本文は保存しない
