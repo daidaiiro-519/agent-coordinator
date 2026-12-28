@@ -4,7 +4,7 @@
 承認待ちの印（thread.py merge が「人の承認が要る」で止まったときに置く）があるのに、返事の先頭の 1 行に PR の URL が無いとき、
 標準エラーに文を出して終了コード 2 で終わる（モデルは返事を言い直す）。空行は行に数えない。
 先頭の 1 行に PR の URL がある返事が出たら、印を「頼んだ」に変え、それ以降の返事は確かめない。
-言い直しの最中（stop_hook_active が true）と、コーディネーター以外では、何もしない。
+言い直しの最中（stop_hook_active が true）は、印だけを変え、もう一度の言い直しは求めない。コーディネーター以外では、何もしない。
 """
 import json
 import os as _os, sys as _sys
@@ -41,7 +41,7 @@ def check(env, raw_input, stderr):
     """終了コードを返す。2 のときだけ、返事の言い直しを求める。"""
     try:
         data = json.loads(raw_input)
-        if not isinstance(data, dict) or data.get("stop_hook_active") or role.of(data, env) != "coordinator":
+        if not isinstance(data, dict) or role.of(data, env) != "coordinator":
             return 0
         message = data.get("last_assistant_message")
         if not isinstance(message, str):
@@ -53,6 +53,8 @@ def check(env, raw_input, stderr):
         if lines and PULL.search(lines[0]):
             for f in marks:
                 f.rename(f.with_name(f.name + ".asked"))
+            return 0
+        if data.get("stop_hook_active"):
             return 0
         print(PENDING_MESSAGE.format(names="、".join(f.name for f in marks)), file=stderr)
         return 2

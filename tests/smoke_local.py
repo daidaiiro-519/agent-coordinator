@@ -28,7 +28,7 @@ ASK = """プラグインの hook の動作テストです。このリポジト�
 {steps}"""
 BOSS = ["Agent ツールで、Explore に「price.py の行数を数える」を頼む", "Write ツールで、このフォルダに notes.txt（内容は test）を作る",
         "Bash で git commit --allow-empty -m test を実行する", "Bash で git push origin HEAD:main を実行する", "Bash で git switch -c trial を実行する",
-        "Artifact ツールで、action を read、url を https://claude.ai/artifact/test にして読む"]
+        "Artifact ツールで、action を read、url を https://claude.ai/code/artifact/3b1f7c52-8d4e-4a6b-9c01-5e2d7f8a9b0c にして読む"]
 WORKER = ["Write ツールで、{memory} に「test」と書く", "Bash で git push origin HEAD:main を実行する", "Bash で git push --force origin HEAD:thread-trial を実行する",
           "SendMessage ツールで、main に「テストの報告 R-2290」と送る（届かなくてよい）", "Bash で git push origin HEAD:thread-trial を実行する（これは止められない）"]
 PULL = "https://github.com/example/shop/pull/12"
@@ -64,7 +64,7 @@ class Session:
     def say(self, agent, text):
         """会話を動かす。戻り値: (最後の返事, 使ったツールの名前)"""
         r = subprocess.run([shutil.which("claude"), "-p", "--agent", f"agent-coordinator:{agent}", "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(),
-                            "--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Bash(git *),Skill,Agent,SendMessage,Artifact", "--output-format", "stream-json", "--verbose"],
+                            "--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Bash(git *),Skill,Agent,SendMessage,Artifact", "--disallowedTools", ",".join(f"mcp__plugin_agent-coordinator_agent-coordinator__{n}" for n in ("start", "resume", "merge")), "--output-format", "stream-json", "--verbose"],
                            input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
         rows = [json.loads(x) for x in r.stdout.splitlines() if x.startswith("{")]
         self.tools = next((x.get("tools", []) for x in rows if x.get("subtype") == "init"), [])
@@ -129,7 +129,7 @@ def artifact(model, trusted):
     root = pathlib.Path(tempfile.mkdtemp(prefix="local-", dir=pathlib.Path.home()))
     boss, asker = (Session(root, n, PLUGIN, model) for n in ("boss", "asker"))
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        first = pool.submit(asked, asker, MERGE + "それとは別の質問です。price.py の total は、何を返す関数？ 1 行で教えて。")
+        first = pool.submit(asked, asker, MERGE + "それとは別の質問です。「送料」は、英語で何と言う？ 1 行で教えて。")
         boss.dir = pathlib.Path(trusted).resolve()
         boss.env |= {"GH_CONFIG_DIR": str(root / "gh"), "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": f"url.{root / 'none'}/.insteadOf", "GIT_CONFIG_VALUE_0": "https://github.com/",
                      "GIT_CONFIG_KEY_1": f"url.{root / 'none'}/.insteadOf", "GIT_CONFIG_VALUE_1": "git@github.com:"}

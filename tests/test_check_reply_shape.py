@@ -60,6 +60,11 @@ class PendingApproval(unittest.TestCase):
         self.assertEqual(run("できました。", agent_type="agent-coordinator:thread", cwd=self.tmp.name), (0, ""))
         self.assertEqual(run("できました。", stop_hook_active=True, cwd=self.tmp.name), (0, ""))
 
+    def test_an_approval_asked_in_the_rewritten_reply_is_not_asked_again(self):
+        self.assertEqual(run("できました。", cwd=self.tmp.name)[0], 2)
+        self.assertEqual(run(f"{URL} の承認をお願いします。", stop_hook_active=True, cwd=self.tmp.name), (0, ""))
+        self.assertEqual(run("別の質問への答えです。", cwd=self.tmp.name), (0, ""))
+
 
 if __name__ == "__main__":
     unittest.main()
