@@ -49,7 +49,7 @@ class Choices:
         return talk.sent.with_suffix(".settings").read_text(encoding="utf-8")
 
     def line(self, talk):
-        return [x for x in self.points(talk).splitlines() if "Agent「" in x or "Skill「" in x]
+        return [x for x in self.points(talk).splitlines() if any(n in x for n in ("steady-reviewer", "quick-reviewer", "review-format"))]  # 書式が少し違っても、名前で数える
 
     def asked(self, talk):
         return [p["instructions"] for p in map(json.loads, talk.posts()) if p["tool"] == "start_thread"]
