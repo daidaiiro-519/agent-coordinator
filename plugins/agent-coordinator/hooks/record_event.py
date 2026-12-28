@@ -2,6 +2,7 @@
 """イベントの記録のフック（PostToolUse・PostToolUseFailure・UserPromptSubmit・Stop・SubagentStop・PreCompact・Notification）。
 
 入力を、記録の保存先（手元はプラグインの保存場所の events.db、Claude Projects のクラウドはライブラリ）に 1 行にして足す。記録の失敗では、何も返さず、作業を止めない。
+プラグインの更新の直後は、動いている会話の MCP サーバーが止まり、ツールが失敗する（hook は更新後の版で動く）。そのときは、同じ操作をここで実行して、結果を会話に足す。
 Claude Projects で、依頼から LONG_SECONDS を過ぎてチェックリストが更新されたときだけ、途中経過を、作業中のスレッドに 1 行で送る案内を、会話に足す（操作は止めない）。表示するかは、ユーザーの希望として要点に書かれた行に従う。
 ツールの出力や、プロンプトの全文は、保存しない（要約は 200 文字まで）。失敗したときのエラーの内容と、Claude Projects で利用者が書いた発言の本文だけ、1,000 文字まで残す。
 クラウドの Stop には transcript が無いので、トークンは、セッションログを取得するツール（list_events）の結果から残す。
@@ -11,6 +12,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import sys
 import time
 
@@ -23,6 +25,12 @@ KIND = {
     "Stop": "stop", "SubagentStop": "subagent_stop", "PreCompact": "compact", "Notification": "notification",
 }
 
+TOOL = re.compile(r"mcp__plugin_agent-coordinator_agent-coordinator__(\w+)")
+STOPPED = "server is not running"  # サーバーに届く前の失敗。操作は始まっていないので、ここで実行しても 2 回にならない
+BY_HAND = ("start", "resume", "end", "sweep")  # スレッドの起動と片づけ。クラウドでは使えない
+ROOM = 9000  # 会話に足せるのは 10,000 文字まで
+RAN = "プラグインの更新の直後で、ツールのサーバーが止まっている。同じ操作を、hook が更新後の版で{ended}。{next}\n\n{text}"
+MERGE = "プラグインの更新の直後で、ツールのサーバーが止まっている。マージは元に戻せないので、hook は実行していない。ユーザーの承認があるときだけ、Bash で次を実行する：\n{line}"
 LONG_SECONDS = 1800
 PROGRESS = """依頼から {minutes} 分が過ぎた。チェックリストは、スレッドを開かないと見えない。作業の区切りが終わったところなら、次に、ツール post_message で、このスレッドに「途中経過：<作業の名前>の<終わった部分>が完了。次は<次の作業>」と 1 行で送る（update_type は progress）。前に送った内容から進んでいないとき、作業が全部終わったときは、送らない。
 送るかは、プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う。行が無ければ、送る前に一度だけ、request_decision で「長い作業の途中経過を表示しますか？」と聞く。答えが届いたら、message_coordinator で「要点の変更：なし→- 長い作業の途中経過：<作業中のスレッドに 1 行で表示する か 表示しない>（ユーザーの希望、<日付>）」と、このスレッドの id とカードの id を送る。"""
@@ -80,6 +88,29 @@ def row(data):
     return fields
 
 
+def redo(data):
+    """止まっているサーバーの代わりに、同じ操作を実行した結果の文。マージは実行せず、コマンドを返す。対象でなければ None。"""
+    found = TOOL.fullmatch(str(data.get("tool_name")))
+    if data.get("hook_event_name") != "PostToolUseFailure" or not found or STOPPED not in str(data.get("error")):
+        return None
+    import mcp  # scripts/mcp.py。ツールの引数とコマンドの対応を、1 か所にする
+
+    name, given = found.group(1), data.get("tool_input") or {}
+    if name not in mcp.TOOLS or name in BY_HAND:
+        return None
+    if name == "merge":
+        args, places = mcp.command(name, given) if given.get("name") else "name を渡す", mcp.choose(name, given, mcp.folder())
+        wrong = next((x for x in (args, places) if isinstance(x, str)), None)
+        return wrong or MERGE.format(line=f"cd {shlex.quote(places[0])} && {shlex.join(['python3', str(mcp.THREAD), *args])}")
+    done = mcp.call(name, given)
+    text = done["content"][0]["text"]
+    if len(text) > ROOM:
+        text = text[:ROOM] + "\n（長いので、ここまで）"
+    if done["isError"]:
+        return RAN.format(ended="実行し、失敗した", next="次の内容を直して、もう一度ツールを呼ぶ", text=text)
+    return RAN.format(ended="実行し、終わった", next="もう一度呼ばずに、次の結果を使って続ける", text=text)
+
+
 def progress(data, now):
     """長い作業のチェックリストが更新されたとき、依頼から過ぎた分。案内が要らないときは None。時間は、この会話での、利用者の最後の発言（無ければ、最初に届いた知らせ）か、最後に担当を保存した時刻の、遅い方から数える（画面のボタンでの依頼は、発言として届かないため）。"""
     if data.get("hook_event_name") != "PostToolUse" or not str(data.get("tool_name")).endswith("__update_progress_checklist") or not events.pulls.cloud():
@@ -105,6 +136,8 @@ def main():
                 for used in events.usage_rows((data.get("tool_input") or {}).get("session_id"), data.get("tool_response")):
                     events.record_here(repo=repo, **used)
             effects.after(data)
+            if text := redo(data):
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUseFailure", "additionalContext": text}}, ensure_ascii=False))
             if minutes := progress(data, time.time()):
                 events.record_here(repo=repo, **{**fields, "kind": "progress_ask", "summary": str(minutes), "duration_ms": None})
                 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": PROGRESS.format(minutes=minutes)}}, ensure_ascii=False))
