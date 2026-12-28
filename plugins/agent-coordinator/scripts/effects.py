@@ -184,11 +184,12 @@ SENT, LINE = "%\\_\\_message\\_coordinator", "progress_line"  # LINE は、ス�
 def progress(path):
     """進捗の連絡を促した 1 回ずつの結果。新しい順。戻り値: ([{ts, name, minutes, result, sent, shown}], 読めなかったスレッドの id)
 
-    result は sent（連絡した）・ failed（連絡に失敗した）・ none（次の案内か 1 時間後までに、連絡していない）・ waiting（まだ 1 時間以内）。sent は連絡した時刻。
+    result は sent（連絡した）・ failed（連絡に失敗した）・ none（次の案内か 1 時間後までに、連絡していない）・ waiting（まだ 1 時間以内）・ own（促す前に、自分から表示した。minutes は None）。sent は連絡した時刻。
     shown は、作業中のスレッドに表示した時刻。0.63.0 より前の、コーディネーターへの連絡では None。"""
     rows = events.read(path, "WHERE kind IN ('progress_ask', 'prompt') OR kind = 'tool' AND (summary = ? OR summary = 'progress' AND tool LIKE ? ESCAPE '\\')", [LINE, SENT], unread=(unread := []))
     names, now, out = events.thread_names(rows), time.time(), []
     where = lambda r: (r["source"], r["session"], r["agent_id"])
+    used = set()
     for i, r in enumerate(rows):
         if r["kind"] != "progress_ask":
             continue
@@ -196,6 +197,9 @@ def progress(path):
         ended = next((k for k, x in enumerate(later) if x["kind"] == "progress_ask"), None)
         tries = [x for x in later[:ended] if x["kind"] == "tool"]
         sent = next((x for x in tries if x["success"] == 1), None)
+        used.add(sent and (where(sent), sent["ts"]))
         out.append(dict(ts=r["ts"], name=events.name_of(r, names), minutes=int(r["summary"]), sent=sent and sent["ts"], shown=sent and sent["summary"] == LINE and sent["ts"] or None,
                         result="sent" if sent else "failed" if tries else "waiting" if ended is None and now - r["ts"] < WINDOW else "none"))
-    return out[::-1], unread
+    out += [dict(ts=r["ts"], name=events.name_of(r, names), minutes=None, sent=r["ts"], shown=r["ts"], result="own")
+            for r in rows if r["summary"] == LINE and r["success"] == 1 and (where(r), r["ts"]) not in used]
+    return sorted(out, key=lambda t: -t["ts"]), unread
