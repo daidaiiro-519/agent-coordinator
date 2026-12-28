@@ -399,6 +399,25 @@ class Library(unittest.TestCase):
             self.assertEqual([t["wait"] for t in effects.progress(events.db_path())[0]], [True, True])
             self.assertFalse([r for r in events.read(events.db_path()) if "検証" in str(r["summary"])])  # チェックリストの本文は保存しない
 
+    def test_the_state_of_all_work_is_asked_for_in_the_chat_when_threads_moved_on(self):
+        chat, b = self.machine("cse_chat"), self.machine("cse_b")
+        self.hook(chat, hook_event_name="UserPromptSubmit", prompt=self.ASK)
+        self.hook(b, hook_event_name="UserPromptSubmit", prompt=self.ASK)
+        self.send(chat, "post_message", "result")
+        self.hook(chat, hook_event_name="UserPromptSubmit", prompt='<wake reason="thread-activity"><thread ts="cmsg_B"></thread></wake>')
+        self.assertEqual(self.wait(chat, 40), "")  # どの作業も進んでいない
+        self.send(chat, "post_message", "result")
+        self.checklist(b, text="✓ 実装\n✱ 検証")
+        self.assertEqual(self.wait(chat, 20), "")  # 会話から 30 分以内
+        out = self.wait(chat, 15)["additionalContext"]
+        self.assertEqual([x in out for x in ("35 分", "「今の状況」", "「チャットでの作業の状況」の行", "不在の間も", "このスレッドに")], [True, True, True, True, False])
+        self.assertEqual(self.wait(chat, 10), "")  # 案内は、30 分に 1 回まで
+        self.send(chat, "post_message", text="**今の状況**\n検索画面：検証中")
+        self.assertEqual(self.wait(chat, 40), "")  # 投稿の後に、進んでいない
+        with mock.patch.dict(os.environ, chat, clear=True):
+            self.assertEqual([(t["chat"], t["result"], bool(t["shown"])) for t in effects.progress(events.db_path())[0] if t["chat"]], [(True, "sent", True)])
+            self.assertIn("チャットへの状況の投稿、35 分", subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "effects", "progress"], cwd=self.root, env=chat, capture_output=True, text=True, encoding="utf-8").stdout)
+
     def test_progress_is_counted_from_the_first_notice_without_a_message_of_the_user(self):
         a = self.machine("cse_a")
         self.hook(a, hook_event_name="UserPromptSubmit", prompt="<coordinator-relay>移行して</coordinator-relay>")
@@ -466,7 +485,7 @@ class Library(unittest.TestCase):
         out = run("progress")
         self.assertIn("進捗の連絡を促した件と、自分から表示した件 5 件", out.stdout, out.stderr)
         self.assertEqual(out.stdout.count("スレッド cmsg_B\t促す前に表示した"), 2)
-        self.assertEqual((out.stdout.count("連絡：なし"), out.stdout.count("作業中のスレッドへの表示：")), (1, 2))
+        self.assertEqual((out.stdout.count("連絡：なし"), out.stdout.count("作業中のスレッドかチャットへの表示：")), (1, 2))
         with mock.patch.dict(os.environ, c, clear=True):
             self.assertFalse([r for r in events.read(events.db_path()) if "秘密" in str(r["summary"])])  # 本文は保存しない
             self.assertEqual({t["name"]: t["count"] for t in events.totals(events.db_path())["threads"]}[thread], 9)  # 届いた依頼 1 件と、操作 8 件。促した行は、操作の件数に足さない

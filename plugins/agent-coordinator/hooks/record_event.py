@@ -4,6 +4,7 @@
 入力を、記録の保存先（手元はプラグインの保存場所の events.db、Claude Projects のクラウドはライブラリ）に 1 行にして足す。記録の失敗では、何も返さず、作業を止めない。
 プラグインの更新の直後は、動いている会話の MCP サーバーが止まり、ツールが失敗する（hook は更新後の版で動く）。そのときは、同じ操作をここで実行して、結果を会話に足す。
 Claude Projects で、途中経過を、作業中のスレッドに 1 行で送る案内を、会話に足す（操作は止めない）。足すのは、最後の連絡から STEP_SECONDS を過ぎてチェックリストが更新されたときと、終わっていない作業を残して、連絡せずに待機に入り、最後の連絡から WAIT_SECONDS を過ぎているとき。表示するかは、ユーザーの希望として要点に書かれた行に従う。
+プロジェクトの会話（コーディネーター）では、チャットの最後の投稿から BOARD_SECONDS を過ぎ、その間にほかのスレッドの作業が進んでいて、投稿せずに応答を終えたときに、全部の作業の今の状況を 1 つにまとめて投稿する案内を足す。
 ツールの出力や、プロンプトの全文は、保存しない（要約は 200 文字まで）。失敗したときのエラーの内容と、Claude Projects で利用者が書いた発言の本文だけ、1,000 文字まで残す。
 クラウドの Stop には transcript が無いので、トークンは、セッションログを取得するツール（list_events）の結果から残す。
 Stop と SubagentStop では、transcript の usage から、その時点までのトークンの合計と文脈の大きさを足す（合計は累積で、差を取って使う）。
@@ -31,15 +32,18 @@ BY_HAND = ("start", "resume", "end", "sweep")  # スレッドの起動と片づ�
 ROOM = 9000  # 会話に足せるのは 10,000 文字まで
 RAN = "プラグインの更新の直後で、ツールのサーバーが止まっている。同じ操作を、hook が更新後の版で{ended}。{next}\n\n{text}"
 MERGE = "プラグインの更新の直後で、ツールのサーバーが止まっている。マージは元に戻せないので、hook は実行していない。ユーザーの承認があるときだけ、Bash で次を実行する：\n{line}"
-STEP_SECONDS, WAIT_SECONDS = 900, 300
+STEP_SECONDS, WAIT_SECONDS, BOARD_SECONDS = 900, 300, 1800
 CHECKLIST, SILENT = "__update_progress_checklist", "__no_reply_needed"  # 作業の区切り ・ 連絡せずに応答を終えるツール
 SPOKE = ("__post_message", "__request_decision")
 UNFINISHED = re.compile(r"^\s*[✱○]", re.M)
+SHOWN = ("途中経過", "今の状況")  # 途中経過の投稿の書き出し。スレッド ・ プロジェクトの会話
 LEFT = "残り "  # チェックリストの要約。終わっていない行の数だけを残す
 STEP = "最後の連絡から {minutes} 分が過ぎた。チェックリストは、スレッドを開かないと見えない。作業の区切りが終わったところなら、次に、ツール post_message で、このスレッドに「途中経過：<作業の名前>の<終わった部分>が完了。次は<次の作業>」と 1 行で送る（update_type は progress）。前に送った内容から進んでいないとき、作業が全部終わったときは、送らない。"
 WAIT = "最後の連絡から {minutes} 分が過ぎ、チェックリストに終わっていない作業がある。このまま待機に入ると、ユーザーには、作業が止まったように見える。次に、ツール post_message で、このスレッドに「途中経過：<終わった部分>が完了。<待っている物>を待っていて、<再開の時期かきっかけ>に再開」と 1 行で送る（update_type は progress）。待っている物がユーザーの答えだけのとき、前に送った内容から変わっていないときは、送らずに終える。"
 WISH = """
 送るかは、プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う。行が無ければ、送る前に一度だけ、request_decision で「長い作業の途中経過を表示しますか？」と聞く。答えが届いたら、message_coordinator で「要点の変更：なし→- 長い作業の途中経過：<作業中のスレッドに 1 行で表示する か 表示しない>（ユーザーの希望、<日付>）」と、このスレッドの id とカードの id を送る。"""
+BOARD = """チャットの最後の投稿から {minutes} 分が過ぎ、その間にスレッドの作業が進んだ。チャットには、まだ表示されていない。次に、list_threads と、進んだスレッドの最後の返信で今の段階を確認し、ツール post_message で、チャットに 1 つの投稿で送る（update_type は progress）。1 行目は「今の状況」。続けて、終わっていない作業ごとに 1 行で「<作業の名前>：<今の段階>」と書き、ユーザーの判断が必要な作業には、頼むこととリンクを書く。前に伝えた内容から変わっていないとき、終わっていない作業が無いときは、送らずに終える。
+送るかは、プロジェクトの要点の「チャットでの作業の状況」の行（ユーザーの希望）に従う。「投稿する」なら、ユーザーが不在の間も送る。行が無ければ、送る前に一度だけ、request_decision で「チャットに、作業の状況を30分ごとにまとめて投稿しますか？」と聞き、答えを、要点に「- チャットでの作業の状況：<30分ごとに、ユーザーが不在の間も投稿する か 投稿しない>（ユーザーの希望、<日付>）」と書く。"""
 
 
 def summarize(data):
@@ -53,7 +57,7 @@ def summarize(data):
         return f"{ti.get('subagent_type') or ''} {ti.get('description') or ''}"
     if tool == "SendMessage":
         return f"to {ti.get('to')}"
-    if str(tool).endswith("__post_message") and ti.get("update_type") == "progress" and str(ti.get("text")).lstrip("*# \n").startswith("途中経過"):
+    if str(tool).endswith("__post_message") and ti.get("update_type") == "progress" and str(ti.get("text")).lstrip("*# \n").startswith(SHOWN):
         return effects.LINE  # 質問への答えや、依頼を受けた返事も progress なので、分けて数える
     if str(tool).endswith(CHECKLIST):
         return f"{LEFT}{len(UNFINISHED.findall(str(ti.get('text'))))}"
@@ -119,8 +123,14 @@ def redo(data):
     return RAN.format(ended="実行し、終わった", next="もう一度呼ばずに、次の結果を使って続ける", text=text)
 
 
+def moved(since):
+    """since の後に、ほかのスレッドが、チェックリストを更新したか、返信したか。"""
+    rows = events.read(events.db_path(), "WHERE kind = 'tool' AND success = 1 AND agent_id IS NULL AND ts > ?", [since], unread=[])
+    return any(r["source"] != events.cloud_session() and r["tool"].endswith((CHECKLIST, *SPOKE)) for r in rows)
+
+
 def progress(data, now):
-    """途中経過を送る案内。要らないときは None。戻り値: (最後の連絡から過ぎた分, 案内の文)
+    """途中経過を送る案内。要らないときは None。戻り値: (最後の連絡から過ぎた分, 案内の文, 役割（プロジェクトの会話なら coordinator）)
 
     最後の連絡は、この会話での、返信 ・ 確認のカード ・ 利用者の発言 ・ 前の案内（どれも無ければ、最初に届いた知らせ）のうち、いちばん新しい物。区切りでは、担当を保存した時刻も含める（始めたばかりの作業では、案内しない）。
     待機の前では、チェックリストに終わっていない行があり、最後の連絡の後に作業をしたときだけ。同じ内容の連絡を、繰り返さないため。"""
@@ -131,15 +141,18 @@ def progress(data, now):
     spoke = lambda r: r["kind"] in ("said", "progress_ask") or r["kind"] == "tool" and r["success"] == 1 and r["tool"].endswith(SPOKE)
     step = tool.endswith(CHECKLIST)
     told = [r["ts"] for r in rows if spoke(r) or step and r["kind"] == "claim"] or [r["ts"] for r in rows if r["kind"] == "prompt"][:1]
-    if not told or now - max(told) <= (STEP_SECONDS if step else WAIT_SECONDS):
+    board = not step and any(r["kind"] == "prompt" and events.from_other_thread(r["summary"]) for r in rows)  # プロジェクトの会話
+    if not told or now - max(told) <= (STEP_SECONDS if step else BOARD_SECONDS if board else WAIT_SECONDS):
         return None
+    minutes = int((now - max(told)) // 60)
+    if board:
+        return (minutes, BOARD.format(minutes=minutes), "coordinator") if moved(max(told)) else None
     if not step:
         lists = [r["summary"] for r in rows if r["kind"] == "tool" and r["tool"].endswith(CHECKLIST)]
         worked = any(r["ts"] > max(told) and r["kind"] == "tool" and not re.search(r"__hearthbot__|^(ToolSearch|ReadNotifications)$", r["tool"]) for r in rows)
         if not lists or not str(lists[-1]).startswith(LEFT) or lists[-1] == f"{LEFT}0" or not worked:  # 0.67.0 より前の行には、数が無い
             return None
-    minutes = int((now - max(told)) // 60)
-    return minutes, (STEP if step else WAIT).format(minutes=minutes) + WISH
+    return minutes, (STEP if step else WAIT).format(minutes=minutes) + WISH, None
 
 
 def main():
@@ -159,7 +172,7 @@ def main():
             if text := redo(data):
                 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUseFailure", "additionalContext": text}}, ensure_ascii=False))
             if told := progress(data, time.time()):
-                events.record_here(repo=repo, **{**fields, "kind": "progress_ask", "summary": str(told[0]), "duration_ms": None})
+                events.record_here(repo=repo, **{**fields, "kind": "progress_ask", "summary": str(told[0]), "role": told[2] or fields["role"], "duration_ms": None})
                 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": told[1]}}, ensure_ascii=False))
     except Exception:
         pass

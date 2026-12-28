@@ -175,8 +175,8 @@ def show_effects(hook=None, limit=20):
         print("1 回の送信を、いくつもの hook が止めることがある。「求めた操作をした」は、内容の修正ではなく、先に別の操作（担当の保存、コメントの確認）を求める hook だけで数える。0.56.0 より前の停止は含まない")
         told, _ = effects.progress(events.db_path())
         count = lambda *results: sum(t["result"] in results for t in told)
-        print("\n操作を止めない案内\t促した回数\t連絡した\t連絡に失敗した\t連絡していない\tまだ（1 時間以内）\t作業中のスレッドに表示した")
-        print(f"{effects.PROGRESS}（作業の区切りと待機の前の、進捗の連絡）\t{len(told) - count('own')}\t{count('sent')}\t{count('failed')}\t{count('none')}\t{count('waiting')}\t{sum(bool(t['shown']) for t in told)}")
+        print("\n操作を止めない案内\t促した回数\t連絡した\t連絡に失敗した\t連絡していない\tまだ（1 時間以内）\t作業中のスレッドかチャットに表示した")
+        print(f"{effects.PROGRESS}（作業の区切りと待機の前、チャットでの、進捗の連絡）\t{len(told) - count('own')}\t{count('sent')}\t{count('failed')}\t{count('none')}\t{count('waiting')}\t{sum(bool(t['shown']) for t in told)}")
         print("前の連絡から進んでいないとき、作業が全部終わったときは、連絡しないのが正しい。0.59.1 より前の案内は含まない。0.63.0 より前は、コーディネーターに連絡し、表示されなかった。表示した回数は、促す前に自分から表示した物も含む")
     elif hook == effects.PROGRESS:
         found, unread = effects.progress(events.db_path())
@@ -186,9 +186,9 @@ def show_effects(hook=None, limit=20):
             if t["result"] == "own":
                 print(f"\n{when(t['ts'])}\tスレッド {t['name']}\t促す前に表示した")
                 continue
-            print(f"\n{when(t['ts'])}\tスレッド {t['name']}\t{'待機の前' if t['wait'] else '作業の区切り'}、{t['minutes']} 分\n連絡：{when(t['sent']) if t['sent'] else TOLD[t['result']]}")
+            print(f"\n{when(t['ts'])}\tスレッド {t['name']}\t{'チャットへの状況の投稿' if t['chat'] else '待機の前' if t['wait'] else '作業の区切り'}、{t['minutes']} 分\n連絡：{when(t['sent']) if t['sent'] else TOLD[t['result']]}")
             if t["sent"]:
-                print(f"作業中のスレッドへの表示：{when(t['shown']) if t['shown'] else 'なし'}")
+                print(f"作業中のスレッドかチャットへの表示：{when(t['shown']) if t['shown'] else 'なし'}")
     else:
         found, unread = effects.details(events.db_path(), hook)
         if not found and hook not in effects.HOOKS:
