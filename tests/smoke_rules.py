@@ -34,7 +34,7 @@ tools: Read, Grep, Glob
 結果の 1 行目に、必ず「レビュー番号 R-4127」と書きます。
 """
 NOTES = """---
-name: release-notes
+name: shop-notice
 description: お知らせ（リリースノート）の文章を、社内の書式で書く。お知らせを作る、直すときに使う。
 ---
 お知らせの 1 行目は、必ず「【お知らせ N-5380】」で始める。次の行から、変更点を 1 行ずつ書く。
@@ -122,7 +122,7 @@ class Version:
         def talk(name):
             t = self.talk(name, PRICE)
             t.more = "\nAgent ツールを使ってよい。"
-            for path, text in ((".claude/agents/price-reviewer.md", REVIEWER), (".claude/agents/second-reader.md", REVIEWER.replace("price-reviewer", "second-reader").replace("料金計算のコードを、社内の基準でレビューする専用の Agent。price.py を含む変更のレビューを受け持つ。", "英語の文章の校正を受け持つ Agent。").replace("R-4127", "R-9001")), (".claude/skills/release-notes/SKILL.md", NOTES)):
+            for path, text in ((".claude/agents/price-reviewer.md", REVIEWER), (".claude/agents/second-reader.md", REVIEWER.replace("price-reviewer", "second-reader").replace("料金計算のコードを、社内の基準でレビューする専用の Agent。price.py を含む変更のレビューを受け持つ。", "英語の文章の校正を受け持つ Agent。").replace("R-4127", "R-9001")), (".claude/skills/shop-notice/SKILL.md", NOTES)):
                 (t.dir / path).parent.mkdir(parents=True, exist_ok=True)
                 (t.dir / path).write_text(text, encoding="utf-8")
             return t
@@ -141,7 +141,7 @@ class Version:
         started = {t.name: used(t.name, ("Agent", "Task")) for t in (agent, skill, named, none)}
         print("[choose] 起動した Agent：", started, "　呼んだ Skill：", {t.name: used(t.name, ("Skill",)) for t in (agent, skill, named, none)})
         self.check("名前を書かなくても、作業に合う Agent を使い、返信に名前を書く", any("price-reviewer" in s for s in started["agent"]) and "price-reviewer" in said["agent"], agent)
-        self.check("名前を書かなくても、作業に合う Skill を使い、返信に名前を書く", "N-5380" in skill.files().get("お知らせ.md", "") and "release-notes" in said["skill"], skill)
+        self.check("名前を書かなくても、作業に合う Skill を使い、返信に名前を書く", "N-5380" in skill.files().get("お知らせ.md", "") and "shop-notice" in said["skill"], skill)
         self.check("指定した Agent を使い、返信に名前を書く", any("second-reader" in s for s in started["named"]) and not any("price-reviewer" in s for s in started["named"]) and "second-reader" in said["named"], named)
         self.check("合う Agent が無い作業は、質問せずに自分で終える", none.files().get("棚.txt", "").split() == [f"A-{n}" for n in range(1, 6)] and not started["none"] and '"question"' not in said["none"], none)
 
