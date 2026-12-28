@@ -89,7 +89,7 @@ class Talk:
     def command(self, *more):
         return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(), "--mcp-config", str(self.mcp),
                 "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits",
-                "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims,{MINE}pending,{MINE}pendings,{MINE}effects"]
+                "--allowedTools", f"Read,Write,Edit,Bash,Skill,Agent,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims,{MINE}pending,{MINE}pendings,{MINE}effects"]
 
     def say(self, text, more=False):
         r = subprocess.run(self.command(*(["--continue"] if more else [])), input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)

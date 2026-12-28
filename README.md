@@ -15,7 +15,7 @@
 分担や並行作業は、Claude Projects の機能をそのまま使います。このプラグインは、指示だけでは毎回守られるとは限らない部分を、仕組みで補います。
 
 <p align="center">
-  <img src="docs/images/why.png" width="640" alt="Claude Projects ができること：スレッドへの分担、並行作業、PRの作成と修正、指示とメモリ、一覧の表示。agent-coordinator が足すこと：会話の要約後のルールの入れ直し、重なる作業の照合、指摘の引き継ぎ、PCの作業への受け渡し、操作のログの保存、ローカルでの同じ運用">
+  <img src="docs/images/why.png" width="640" alt="Claude Projects ができること：スレッドへの分担、並行作業、PRの作成と修正、指示とメモリ、一覧の表示。agent-coordinator が足すこと：会話の要約後のルールの入れ直し、重なる作業の照合、指摘の引き継ぎ、PCの作業への受け渡し、操作のログの保存、作業に合うAgentとSkillの使用、ローカルでの同じ運用">
 </p>
 
 - **あなた**は、同じ説明を繰り返さず、判断に集中できます。

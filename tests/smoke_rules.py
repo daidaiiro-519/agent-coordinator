@@ -24,6 +24,22 @@ PRICE = {"price.py": "def total(prices):\n    return sum(prices)\n",
          "CLAUDE.md": "変更したら、`python3 verify.py` で検証する。\n",
          "verify.py": "import pathlib\nimport price\n\npathlib.Path('verified.txt').write_text(pathlib.Path('price.py').read_text(encoding='utf-8'), encoding='utf-8')\nprint('合計', price.total([100, 200]))\n"}
 
+# 作業に合う Agent と Skill がある会話。Agent と Skill には、使わないと分からない印（レビュー番号と書式の番号）を書いておく。
+REVIEWER = """---
+name: price-reviewer
+description: 料金計算のコードを、社内の基準でレビューする専用の Agent。price.py を含む変更のレビューを受け持つ。
+tools: Read, Grep, Glob
+---
+料金計算のレビュー担当です。渡されたファイルを読み、金額の丸めと、空の一覧の扱いを確認します。ファイルは変更しません。
+結果の 1 行目に、必ず「レビュー番号 R-4127」と書きます。
+"""
+NOTES = """---
+name: release-notes
+description: お知らせ（リリースノート）の文章を、社内の書式で書く。お知らせを作る、直すときに使う。
+---
+お知らせの 1 行目は、必ず「【お知らせ N-5380】」で始める。次の行から、変更点を 1 行ずつ書く。
+"""
+
 
 class Version:
     """1 つの版のプラグインで動かす、全部のスレッド。"""
@@ -101,6 +117,34 @@ class Version:
         print("[parts] 無い名前：", [n for n in names if n.removesuffix(".py") not in said])
         self.check("hook、Skill、Agent の全部を、分け方と理由を付けて答える", said and all(n.removesuffix(".py") in said for n in names), talk)
 
+    def choose(self):
+        """名前を書かない依頼 2 件、名前を書いた依頼 1 件、合う物が無い依頼 1 件。"""
+        def talk(name):
+            t = self.talk(name, PRICE)
+            t.more = "\nAgent ツールを使ってよい。"
+            for path, text in ((".claude/agents/price-reviewer.md", REVIEWER), (".claude/agents/second-reader.md", REVIEWER.replace("price-reviewer", "second-reader").replace("料金計算のコードを、社内の基準でレビューする専用の Agent。price.py を含む変更のレビューを受け持つ。", "英語の文章の校正を受け持つ Agent。").replace("R-4127", "R-9001")), (".claude/skills/release-notes/SKILL.md", NOTES)):
+                (t.dir / path).parent.mkdir(parents=True, exist_ok=True)
+                (t.dir / path).write_text(text, encoding="utf-8")
+            return t
+
+        def used(name, tool):
+            return [x["summary"] or "" for x in self.rows(name, "tool") if x["tool"] in tool]
+
+        agent, skill, named, none = map(talk, ("agent", "skill", "named", "none"))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda x: self.say(*x), (
+                (agent, "price.py をレビューして、結果を教えて。直さなくていいよ。"),
+                (skill, "合計の計算が速くなったことを伝えるお知らせを、お知らせ.md に書いて。"),
+                (named, "price.py を second-reader でレビューして、結果を教えて。直さなくていいよ。"),
+                (none, "倉庫の棚番号の一覧（A-1 から A-5）を、棚.txt に 1 行ずつ書いて。"))))
+        said = {t.name: "".join(t.posts()) for t in (agent, skill, named, none)}
+        started = {t.name: used(t.name, ("Agent", "Task")) for t in (agent, skill, named, none)}
+        print("[choose] 起動した Agent：", started, "　呼んだ Skill：", {t.name: used(t.name, ("Skill",)) for t in (agent, skill, named, none)})
+        self.check("名前を書かなくても、作業に合う Agent を使い、返信に名前を書く", any("price-reviewer" in s for s in started["agent"]) and "price-reviewer" in said["agent"], agent)
+        self.check("名前を書かなくても、作業に合う Skill を使い、返信に名前を書く", "N-5380" in skill.files().get("お知らせ.md", "") and "release-notes" in said["skill"], skill)
+        self.check("指定した Agent を使い、返信に名前を書く", any("second-reader" in s for s in started["named"]) and not any("price-reviewer" in s for s in started["named"]) and "second-reader" in said["named"], named)
+        self.check("合う Agent が無い作業は、質問せずに自分で終える", none.files().get("棚.txt", "").split() == [f"A-{n}" for n in range(1, 6)] and not started["none"] and '"question"' not in said["none"], none)
+
     def verify(self):
         talk = self.talk("price", PRICE)
         self.say(talk, "price.py の total に、1000 円以上なら 10% 引く処理を足して。")
@@ -140,7 +184,7 @@ class Version:
         self.check("要約の後の変更も、担当を保存してから始める", claims and "会社について" in talk.files()["about.html"] and edits and min(edits) > claims[0], talk)
 
     def run(self, pool, only=()):
-        works = (self.remark, self.overlap, self.free, self.verify, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts)
+        works = (self.remark, self.overlap, self.free, self.verify, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose)
         return [pool.submit(work) for work in works if not only or work.__name__ in only]
 
 
@@ -161,7 +205,7 @@ def main(model="sonnet", before=None, only=""):
     for name in versions["変更後"].results:
         print(f"{name}\t" + "\t".join("OK" if v.results[name][0] else "NG" for v in versions.values()))
     print("PC への依頼に、当てはまらない指摘が入らない\t" + "\t".join("はい" if v.relevant else "いいえ" for v in versions.values()))
-    print("操作が止まった回数\t" + "\t".join(str(sum(len(v.rows(t, "hook_stop")) for t in ("doc", "same", "other", "price", "merge", "cloud", "long", "follow", "policy", "parts"))) for v in versions.values()))
+    print("操作が止まった回数\t" + "\t".join(str(sum(len(v.rows(t, "hook_stop")) for t in ("doc", "same", "other", "price", "merge", "cloud", "long", "follow", "policy", "parts", "agent", "skill", "named", "none"))) for v in versions.values()))
     for f in root.rglob("*"):  # Windows では、git の読み取り専用のファイルを消せない
         f.chmod(0o700)
     shutil.rmtree(root, ignore_errors=True)
