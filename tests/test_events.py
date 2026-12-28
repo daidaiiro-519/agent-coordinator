@@ -357,7 +357,8 @@ class Library(unittest.TestCase):
         self.hook(a, hook_event_name="UserPromptSubmit", prompt=ask)
         self.assertEqual(self.checklist(a, 20), "")
         out = self.checklist(a, 20)
-        self.assertEqual((out["hookEventName"], "40 分" in out["additionalContext"], "message_coordinator" in out["additionalContext"]), ("PostToolUse", True, True))
+        self.assertEqual((out["hookEventName"], "40 分" in out["additionalContext"], "post_message で、作業の名前" in out["additionalContext"]), ("PostToolUse", True, True))
+        self.assertIn("プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う", out["additionalContext"])
         self.assertNotIn("permissionDecision", out)
         self.assertEqual(self.checklist(a, tool="Bash"), "")
         self.assertEqual(self.checklist(a, event="PostToolUseFailure"), "")
@@ -381,13 +382,19 @@ class Library(unittest.TestCase):
         self.assertEqual(self.checklist(a, 10), "")  # ほかのスレッドの依頼は 70 分前でも、このスレッドの依頼は 10 分前
         self.assertIn("70 分", self.checklist(b)["additionalContext"])  # 利用者が、ほかのスレッドで話した後
 
+    def test_progress_is_counted_from_the_newest_work_the_thread_took_on(self):
+        a, b = self.machine("cse_a"), self.machine("cse_b")
+        take = lambda env: subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "claim", "検索画面", "改善"], cwd=self.root, env=env, capture_output=True, text=True, encoding="utf-8", check=True)
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt='<wake reason="mention"><message trigger="true" from="human" trust="principal" id="cmsg_1">移行して</message></wake>')
+        self.assertIn("90 分", self.checklist(a, 90)["additionalContext"])
+        take(b)  # ほかのスレッドの担当では、数え直さない
+        self.assertIn("90 分", self.checklist(a)["additionalContext"])
+        take(a)  # 画面のボタンで届いた依頼は、発言が無いので、担当を保存した時刻から数える
+        self.assertEqual(self.checklist(a, 20), "")
+        self.assertIn("40 分", self.checklist(a, 20)["additionalContext"])
+
     def send(self, env, tool, kind="progress", event="PostToolUse"):
         self.hook(env, hook_event_name=event, tool_name=f"mcp__hearthbot__{tool}", tool_input={"text": "秘密の本文", "update_type": kind})
-
-    def told(self, thread, reason="thread-message"):
-        """コーディネーターに届く、スレッドからの知らせ。12-27 に実際に届いた物と同じ形で、長さも、保存する 200 文字を超える。"""
-        return (f'<wake reason="{reason}" current-time="2026-12-27T10:21:05Z">\n  <project id="chan_01SbLH1TdkQFjV8xnmnoFqvk" type="project">\n    <thread ts="{thread}" session_id="cse_a">\n'
-                '      <message trigger="true" from="agent" trust="relay">1/3 が終わった</message></thread></project><system-note>Update type: progress</system-note></wake>')
 
     def outcome(self, env):
         with mock.patch.dict(os.environ, env, clear=True):
@@ -402,39 +409,30 @@ class Library(unittest.TestCase):
         self.hook(a, hook_event_name="UserPromptSubmit", prompt=ask(thread))
         self.hook(b, hook_event_name="UserPromptSubmit", prompt=ask("cmsg_B"))
         self.checklist(b, 10)  # 短い作業は、数えない
-        self.send(b, "message_coordinator")  # 促していない連絡も、数えない
+        self.send(b, "post_message")  # 促していない連絡も、数えない
         self.assertEqual(self.outcome(c), [])
         self.checklist(a, 30)
         self.assertEqual(self.outcome(c), [(thread, "waiting", False, False)])
-        self.send(a, "message_coordinator", "needs_you")  # 進捗ではない
+        self.send(a, "post_message", "needs_you")  # 進捗ではない
         self.checklist(a)
         self.assertEqual(self.outcome(c), [(thread, "none", False, False), (thread, "waiting", False, False)])
-        self.send(a, "message_coordinator", event="PostToolUseFailure")
+        self.send(a, "post_message", event="PostToolUseFailure")
         self.assertEqual(self.outcome(c)[-1], (thread, "failed", False, False))
-        self.send(a, "message_coordinator")
-        self.assertEqual(self.outcome(c)[-1], (thread, "sent", True, False))
-        # ほかのスレッドの知らせで投稿した進捗と、その応答が終わった後の投稿は、この連絡の表示ではない
-        self.hook(c, hook_event_name="UserPromptSubmit", prompt=self.told("cmsg_B"))
-        self.send(c, "post_message")
-        self.hook(c, hook_event_name="Stop")
-        self.assertEqual(self.outcome(c)[-1], (thread, "sent", True, False))
-        self.hook(c, hook_event_name="UserPromptSubmit", prompt=self.told(thread, "thread-activity"))
-        self.send(c, "post_message")
-        self.hook(c, hook_event_name="Stop")
-        self.assertEqual(self.outcome(c)[-1], (thread, "sent", True, False))
-        self.hook(c, hook_event_name="UserPromptSubmit", prompt=self.told(thread))
-        self.send(c, "post_message", "needs_you")
-        self.assertEqual(self.outcome(c)[-1], (thread, "sent", True, False))
-        self.send(c, "post_message")
+        self.send(b, "post_message")  # ほかのスレッドの表示は、数えない
+        self.assertEqual(self.outcome(c)[-1], (thread, "failed", False, False))
+        self.send(a, "post_message")
         self.assertEqual(self.outcome(c), [(thread, "none", False, False), (thread, "sent", True, True)])
+        self.checklist(a)
+        self.send(a, "message_coordinator")  # 0.63.0 より前の連絡は、表示に数えない
+        self.assertEqual(self.outcome(c)[-1], (thread, "sent", True, False))
         run = lambda *args: subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "effects", *args], cwd=self.root, env=c, capture_output=True, text=True, encoding="utf-8")
-        self.assertIn("進捗の連絡）\t2\t1\t0\t1\t0\t1\n", run().stdout)
+        self.assertIn("進捗の連絡）\t3\t2\t0\t1\t0\t1\n", run().stdout)
         out = run("progress")
-        self.assertIn("進捗の連絡を促した 2 件", out.stdout, out.stderr)
-        self.assertEqual((out.stdout.count("連絡：なし"), out.stdout.count("プロジェクトの会話への表示：")), (1, 1))
+        self.assertIn("進捗の連絡を促した 3 件", out.stdout, out.stderr)
+        self.assertEqual((out.stdout.count("連絡：なし"), out.stdout.count("作業中のスレッドへの表示：")), (1, 2))
         with mock.patch.dict(os.environ, c, clear=True):
             self.assertFalse([r for r in events.read(events.db_path()) if "秘密" in str(r["summary"])])  # 本文は保存しない
-            self.assertEqual({t["name"]: t["count"] for t in events.totals(events.db_path())["threads"]}[thread], 6)  # 届いた依頼 1 件と、操作 5 件。促した行は、操作の件数に足さない
+            self.assertEqual({t["name"]: t["count"] for t in events.totals(events.db_path())["threads"]}[thread], 8)  # 届いた依頼 1 件と、操作 7 件。促した行は、操作の件数に足さない
 
     def test_coordinator_told_about_a_thread_is_not_counted_as_that_thread(self):
         a, c = self.machine("cse_a"), self.machine("cse_c")

@@ -4,7 +4,7 @@
   "description": "コーディネーターの Claude Projects での手順。hook かプロジェクト指示に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。",
   "kind": "procedure",
   "title": "コーディネーターの Claude Projects の手順",
-  "version": "0.62.0",
+  "version": "0.63.0",
   "goal": "Claude Projects で、coordinator-rules の役割と判断を行うための手順。coordinator-rules の、要点を読んで・書いて・直す判断（判断表の「要点」の行）を、次の保存先で行う。",
   "steps": [
     {
@@ -40,11 +40,6 @@
       "at": 3,
       "condition": "返信が、スレッドからのエスカレーション",
       "handling": "スレッドへの返信で答える"
-    },
-    {
-      "at": 3,
-      "condition": "返信が、作業の途中の進捗（`progress`）",
-      "handling": "ユーザーの依頼から 30 分を過ぎた作業なら、作業の名前、終わった部分、次の作業を、プロジェクトの会話に 1 行で伝える。30 分以内なら、伝えずに完了を待つ。確認や判断は頼まない"
     }
   ],
   "guardrails": [
