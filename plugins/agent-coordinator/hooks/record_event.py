@@ -3,7 +3,7 @@
 
 入力を、記録の保存先（手元はプラグインの保存場所の events.db、Claude Projects のクラウドはライブラリ）に 1 行にして足す。記録の失敗では、何も返さず、作業を止めない。
 プラグインの更新の直後は、動いている会話の MCP サーバーが止まり、ツールが失敗する（hook は更新後の版で動く）。そのときは、同じ操作をここで実行して、結果を会話に足す。
-Claude Projects で、依頼から LONG_SECONDS を過ぎてチェックリストが更新されたときだけ、途中経過を、作業中のスレッドに 1 行で送る案内を、会話に足す（操作は止めない）。表示するかは、ユーザーの希望として要点に書かれた行に従う。
+Claude Projects で、途中経過を、作業中のスレッドに 1 行で送る案内を、会話に足す（操作は止めない）。足すのは、最後の連絡から STEP_SECONDS を過ぎてチェックリストが更新されたときと、終わっていない作業を残して、連絡せずに待機に入り、最後の連絡から WAIT_SECONDS を過ぎているとき。表示するかは、ユーザーの希望として要点に書かれた行に従う。
 ツールの出力や、プロンプトの全文は、保存しない（要約は 200 文字まで）。失敗したときのエラーの内容と、Claude Projects で利用者が書いた発言の本文だけ、1,000 文字まで残す。
 クラウドの Stop には transcript が無いので、トークンは、セッションログを取得するツール（list_events）の結果から残す。
 Stop と SubagentStop では、transcript の usage から、その時点までのトークンの合計と文脈の大きさを足す（合計は累積で、差を取って使う）。
@@ -31,9 +31,16 @@ BY_HAND = ("start", "resume", "end", "sweep")  # スレッドの起動と片づ�
 ROOM = 9000  # 会話に足せるのは 10,000 文字まで
 RAN = "プラグインの更新の直後で、ツールのサーバーが止まっている。同じ操作を、hook が更新後の版で{ended}。{next}\n\n{text}"
 MERGE = "プラグインの更新の直後で、ツールのサーバーが止まっている。マージは元に戻せないので、hook は実行していない。ユーザーの承認があるときだけ、Bash で次を実行する：\n{line}"
-LONG_SECONDS = 1800
-PROGRESS = """依頼から {minutes} 分が過ぎた。チェックリストは、スレッドを開かないと見えない。作業の区切りが終わったところなら、次に、ツール post_message で、このスレッドに「途中経過：<作業の名前>の<終わった部分>が完了。次は<次の作業>」と 1 行で送る（update_type は progress）。前に送った内容から進んでいないとき、作業が全部終わったときは、送らない。
-送るかは、プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う。行が無ければ、送る前に一度だけ、request_decision で「長い作業の途中経過を表示しますか？」と聞く。答えが届いたら、message_coordinator で「要点の変更：なし→- 長い作業の途中経過：<作業中のスレッドに 1 行で表示する か 表示しない>（ユーザーの希望、<日付>）」と、このスレッドの id とカードの id を送る。"""
+STEP_SECONDS, WAIT_SECONDS = 900, 300
+CHECKLIST, SILENT = "__update_progress_checklist", "__no_reply_needed"  # 作業の区切り ・ 連絡せずに応答を終えるツール
+SPOKE = ("__post_message", "__request_decision")
+UNFINISHED = re.compile(r"^\s*[✱○]", re.M)
+LEFT = "残り "  # チェックリストの要約。終わっていない行の数だけを残す
+# 時間を計るのは hook。送るか、何を書くかは、Claude が決める。
+STEP = "最後の連絡から {minutes} 分が過ぎ、チェックリストが更新された。"
+WAIT = "最後の連絡から {minutes} 分が過ぎ、終わっていない作業を残して待機に入る。"
+TELL = """チェックリストは、スレッドを開かないと見えない。進んだことか、待っている物があれば、次に、ツール post_message で、このスレッドに「途中経過：」から始まる短い投稿を送る（update_type は progress）。前に送った内容から変わっていないとき、待っている物がユーザーの答えだけのときは、送らない。
+プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う。行に、ここに表示するかが書かれていなければ、送る前に一度だけ request_decision で聞き、答えを要点に書く（スレッドは、「要点の変更」として、カードの id を添えて message_coordinator で頼む）。"""
 
 
 def summarize(data):
@@ -49,6 +56,8 @@ def summarize(data):
         return f"to {ti.get('to')}"
     if str(tool).endswith("__post_message") and ti.get("update_type") == "progress" and str(ti.get("text")).lstrip("*# \n").startswith("途中経過"):
         return effects.LINE  # 質問への答えや、依頼を受けた返事も progress なので、分けて数える
+    if str(tool).endswith(CHECKLIST):
+        return f"{LEFT}{len(UNFINISHED.findall(str(ti.get('text'))))}"
     if tool:
         return ti.get("file_path") or ti.get("path") or ti.get("pattern") or ti.get("action") or ti.get("update_type") or ""
     if data.get("hook_event_name") == "UserPromptSubmit":
@@ -112,14 +121,26 @@ def redo(data):
 
 
 def progress(data, now):
-    """長い作業のチェックリストが更新されたとき、依頼から過ぎた分。案内が要らないときは None。時間は、この会話での、利用者の最後の発言（無ければ、最初に届いた知らせ）か、最後に担当を保存した時刻の、遅い方から数える（画面のボタンでの依頼は、発言として届かないため）。"""
-    if data.get("hook_event_name") != "PostToolUse" or not str(data.get("tool_name")).endswith("__update_progress_checklist") or not events.pulls.cloud():
+    """途中経過を送る案内。要らないときは None。戻り値: (最後の連絡から過ぎた分, 案内の文)
+
+    最後の連絡は、この会話での、返信 ・ 確認のカード ・ 利用者の発言 ・ 前の案内（どれも無ければ、最初に届いた知らせ）のうち、いちばん新しい物。区切りでは、担当を保存した時刻も含める（始めたばかりの作業では、案内しない）。
+    待機の前では、チェックリストに終わっていない行があり、最後の連絡の後に作業をしたときだけ。同じ内容の連絡を、繰り返さないため。"""
+    tool = str(data.get("tool_name"))
+    if data.get("hook_event_name") != "PostToolUse" or not tool.endswith((CHECKLIST, SILENT)) or not events.pulls.cloud():
         return None
-    path = events.db_path()
-    mine = lambda kind: [r for r in events.read(path, "WHERE kind = ?", [kind]) if r["source"] in (None, events.cloud_session())]  # ログは、全部のスレッドの分が読める
-    asked = (mine("said")[-1:] or mine("prompt")[:1]) + mine("claim")[-1:]
-    passed = now - max(r["ts"] for r in asked) if asked else 0
-    return int(passed // 60) if passed > LONG_SECONDS else None
+    rows = [r for r in events.read(events.db_path(), "WHERE kind IN ('said', 'prompt', 'progress_ask', 'claim', 'tool') AND agent_id IS NULL", own=True) if r["source"] in (None, events.cloud_session())]
+    spoke = lambda r: r["kind"] in ("said", "progress_ask") or r["kind"] == "tool" and r["success"] == 1 and r["tool"].endswith(SPOKE)
+    step = tool.endswith(CHECKLIST)
+    told = [r["ts"] for r in rows if spoke(r) or step and r["kind"] == "claim"] or [r["ts"] for r in rows if r["kind"] == "prompt"][:1]
+    if not told or now - max(told) <= (STEP_SECONDS if step else WAIT_SECONDS):
+        return None
+    if not step:
+        lists = [r["summary"] for r in rows if r["kind"] == "tool" and r["tool"].endswith(CHECKLIST)]
+        worked = any(r["ts"] > max(told) and r["kind"] == "tool" and not re.search(r"__hearthbot__|^(ToolSearch|ReadNotifications)$", r["tool"]) for r in rows)
+        if not lists or not str(lists[-1]).startswith(LEFT) or lists[-1] == f"{LEFT}0" or not worked:  # 0.67.0 より前の行には、数が無い
+            return None
+    minutes = int((now - max(told)) // 60)
+    return minutes, (STEP if step else WAIT).format(minutes=minutes) + TELL
 
 
 def main():
@@ -138,9 +159,9 @@ def main():
             effects.after(data)
             if text := redo(data):
                 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUseFailure", "additionalContext": text}}, ensure_ascii=False))
-            if minutes := progress(data, time.time()):
-                events.record_here(repo=repo, **{**fields, "kind": "progress_ask", "summary": str(minutes), "duration_ms": None})
-                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": PROGRESS.format(minutes=minutes)}}, ensure_ascii=False))
+            if told := progress(data, time.time()):
+                events.record_here(repo=repo, **{**fields, "kind": "progress_ask", "summary": str(told[0]), "duration_ms": None})
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": told[1]}}, ensure_ascii=False))
     except Exception:
         pass
     return 0

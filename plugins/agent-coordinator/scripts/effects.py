@@ -182,7 +182,7 @@ SENT, LINE = "%\\_\\_message\\_coordinator", "progress_line"  # LINE は、ス�
 
 
 def progress(path):
-    """進捗の連絡を促した 1 回ずつの結果。新しい順。戻り値: ([{ts, name, minutes, result, sent, shown}], 読めなかったスレッドの id)
+    """進捗の連絡を促した 1 回ずつの結果。新しい順。戻り値: ([{ts, name, minutes（最後の連絡から過ぎた分。0.67.0 より前は、依頼から）, wait（待機の前の案内か）, result, sent, shown}], 読めなかったスレッドの id)
 
     result は sent（連絡した）・ failed（連絡に失敗した）・ none（次の案内か 1 時間後までに、連絡していない）・ waiting（まだ 1 時間以内）・ own（促す前に、自分から表示した。minutes は None）。sent は連絡した時刻。
     shown は、作業中のスレッドに表示した時刻。0.63.0 より前の、コーディネーターへの連絡では None。"""
@@ -198,7 +198,7 @@ def progress(path):
         tries = [x for x in later[:ended] if x["kind"] == "tool"]
         sent = next((x for x in tries if x["success"] == 1), None)
         used.add(sent and (where(sent), sent["ts"]))
-        out.append(dict(ts=r["ts"], name=events.name_of(r, names), minutes=int(r["summary"]), sent=sent and sent["ts"], shown=sent and sent["summary"] == LINE and sent["ts"] or None,
+        out.append(dict(ts=r["ts"], name=events.name_of(r, names), minutes=int(r["summary"]), wait=str(r["tool"]).endswith("__no_reply_needed"), sent=sent and sent["ts"], shown=sent and sent["summary"] == LINE and sent["ts"] or None,
                         result="sent" if sent else "failed" if tries else "waiting" if ended is None and now - r["ts"] < WINDOW else "none"))
     out += [dict(ts=r["ts"], name=events.name_of(r, names), minutes=None, sent=r["ts"], shown=r["ts"], result="own")
             for r in rows if r["summary"] == LINE and r["success"] == 1 and (where(r), r["ts"]) not in used]
