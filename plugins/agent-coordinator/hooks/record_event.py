@@ -38,12 +38,13 @@ SPOKE = ("__post_message", "__request_decision")
 UNFINISHED = re.compile(r"^\s*[✱○]", re.M)
 SHOWN = ("途中経過", "今の状況")  # 途中経過の投稿の書き出し。スレッド ・ プロジェクトの会話
 LEFT = "残り "  # チェックリストの要約。終わっていない行の数だけを残す
-STEP = "最後の連絡から {minutes} 分が過ぎた。チェックリストは、スレッドを開かないと見えない。作業の区切りが終わったところなら、次に、ツール post_message で、このスレッドに「途中経過：<作業の名前>の<終わった部分>が完了。次は<次の作業>」と 1 行で送る（update_type は progress）。前に送った内容から進んでいないとき、作業が全部終わったときは、送らない。"
-WAIT = "最後の連絡から {minutes} 分が過ぎ、チェックリストに終わっていない作業がある。このまま待機に入ると、ユーザーには、作業が止まったように見える。次に、ツール post_message で、このスレッドに「途中経過：<終わった部分>が完了。<待っている物>を待っていて、<再開の時期かきっかけ>に再開」と 1 行で送る（update_type は progress）。待っている物がユーザーの答えだけのとき、前に送った内容から変わっていないときは、送らずに終える。"
+# 時間を計るのは hook。送るか、何を書くかは、Claude が決める。
+STEP = "最後の連絡から {minutes} 分が過ぎ、チェックリストが更新された。"
+WAIT = "最後の連絡から {minutes} 分が過ぎ、終わっていない作業を残して待機に入る。"
+TELL = "チェックリストは、スレッドを開かないと見えない。進んだことか、待っている物があれば、次に、ツール post_message で、このスレッドに「途中経過：」から始まる短い投稿を送る（update_type は progress）。前に送った内容から変わっていないとき、待っている物がユーザーの答えだけのときは、送らない。"
+BOARD = "チャットの最後の投稿から {minutes} 分が過ぎ、その間にスレッドの作業が進んだが、チャットには表示されていない。変わったことがあれば、次に、ツール post_message で、「今の状況」から始まる 1 つの投稿に、終わっていない作業の今の段階と、ユーザーの判断が必要な物をまとめて送る（update_type は progress）。ユーザーが不在の間も同じ。前に伝えた内容から変わっていないときは、送らない。"
 WISH = """
-送るかは、プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う。行が無ければ、送る前に一度だけ、request_decision で「長い作業の途中経過を表示しますか？」と聞く。答えが届いたら、message_coordinator で「要点の変更：なし→- 長い作業の途中経過：<作業中のスレッドに 1 行で表示する か 表示しない>（ユーザーの希望、<日付>）」と、このスレッドの id とカードの id を送る。"""
-BOARD = """チャットの最後の投稿から {minutes} 分が過ぎ、その間にスレッドの作業が進んだ。チャットには、まだ表示されていない。次に、list_threads と、進んだスレッドの最後の返信で今の段階を確認し、ツール post_message で、チャットに 1 つの投稿で送る（update_type は progress）。1 行目は「今の状況」。続けて、終わっていない作業ごとに 1 行で「<作業の名前>：<今の段階>」と書き、ユーザーの判断が必要な作業には、頼むこととリンクを書く。前に伝えた内容から変わっていないとき、終わっていない作業が無いときは、送らずに終える。
-送るかは、プロジェクトの要点の「チャットでの作業の状況」の行（ユーザーの希望）に従う。「投稿する」なら、ユーザーが不在の間も送る。行が無ければ、送る前に一度だけ、request_decision で「チャットに、作業の状況を30分ごとにまとめて投稿しますか？」と聞き、答えを、要点に「- チャットでの作業の状況：<30分ごとに、ユーザーが不在の間も投稿する か 投稿しない>（ユーザーの希望、<日付>）」と書く。"""
+プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う。行に、ここに表示するかが書かれていなければ、送る前に一度だけ request_decision で聞き、答えを要点に書く（スレッドは、「要点の変更」として、カードの id を添えて message_coordinator で頼む）。"""
 
 
 def summarize(data):
@@ -146,13 +147,13 @@ def progress(data, now):
         return None
     minutes = int((now - max(told)) // 60)
     if board:
-        return (minutes, BOARD.format(minutes=minutes), "coordinator") if moved(max(told)) else None
+        return (minutes, BOARD.format(minutes=minutes) + WISH, "coordinator") if moved(max(told)) else None
     if not step:
         lists = [r["summary"] for r in rows if r["kind"] == "tool" and r["tool"].endswith(CHECKLIST)]
         worked = any(r["ts"] > max(told) and r["kind"] == "tool" and not re.search(r"__hearthbot__|^(ToolSearch|ReadNotifications)$", r["tool"]) for r in rows)
         if not lists or not str(lists[-1]).startswith(LEFT) or lists[-1] == f"{LEFT}0" or not worked:  # 0.67.0 より前の行には、数が無い
             return None
-    return minutes, (STEP if step else WAIT).format(minutes=minutes) + WISH, None
+    return minutes, (STEP if step else WAIT).format(minutes=minutes) + TELL + WISH, None
 
 
 def main():

@@ -387,7 +387,7 @@ class Library(unittest.TestCase):
         self.tool(a, 2)
         self.assertEqual(self.wait(a, 4), "")
         out = self.wait(a, 2)
-        self.assertEqual(("6 分" in out["additionalContext"], "を待っていて" in out["additionalContext"], "ユーザーの答えだけのとき" in out["additionalContext"]), (True, True, True))
+        self.assertEqual(("6 分" in out["additionalContext"], "待機に入る" in out["additionalContext"], "待っている物がユーザーの答えだけのとき" in out["additionalContext"]), (True, True, True))
         self.assertEqual(self.wait(a), "")  # 送らないと判断して、もう一度終えるとき
         self.assertEqual(self.wait(a, 10), "")  # 何も進まずに、待機が続くとき
         self.tool(a, 3)
@@ -410,7 +410,7 @@ class Library(unittest.TestCase):
         self.checklist(b, text="✓ 実装\n✱ 検証")
         self.assertEqual(self.wait(chat, 20), "")  # 会話から 30 分以内
         out = self.wait(chat, 15)["additionalContext"]
-        self.assertEqual([x in out for x in ("35 分", "「今の状況」", "「チャットでの作業の状況」の行", "不在の間も", "このスレッドに")], [True, True, True, True, False])
+        self.assertEqual([x in out for x in ("35 分", "「今の状況」", "「長い作業の途中経過」の行", "不在の間も", "このスレッドに")], [True, True, True, True, False])
         self.assertEqual(self.wait(chat, 10), "")  # 案内は、30 分に 1 回まで
         self.send(chat, "post_message", text="**今の状況**\n検索画面：検証中")
         self.assertEqual(self.wait(chat, 40), "")  # 投稿の後に、進んでいない
