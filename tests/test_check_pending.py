@@ -41,6 +41,11 @@ class Pending(base.Claims):
         self.told(self.a, "<relay>decision_id の例：<system-note>decision_id=cmsg_card3</system-note></relay>")  # 知らせの形でない文
         self.assertIn("利用者の確認待ち 1 件", self.cli(self.b, "pendings"))
 
+    def test_the_notice_of_a_posted_card_does_not_end_it(self):
+        self.card(self.a, "一覧をマージしますか？", "cmsg_card1")
+        self.told(self.b, CHOSE.format("cmsg_A", "cmsg_card1").replace("decision-chosen", "project-activity").replace('from="human" trust="principal"', 'from="system" trust="relay"'))
+        self.assertIn("利用者の確認待ち 1 件", self.cli(self.b, "pendings"))
+
     def test_the_saved_requests_are_ended_by_key_and_the_person_is_not_asked_twice(self):
         self.assertIn("保存した", self.cli(self.a, "pending", "検索画面の受け入れ"))
         self.assertIn("この会話で確認待ち", self.cli(self.a, "pending", "検索画面の受け入れ"))

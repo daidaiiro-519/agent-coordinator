@@ -74,7 +74,7 @@ def answer(data):
             return left(repo, session)
         return None
     text = str(data.get("prompt") or "")
-    if text.lstrip().startswith("<wake ") or "<wake reason=" in text:
+    if '<wake reason="decision-chosen"' in text:  # カードを出したときの、コーディネーターへの通知にも、同じ形の decision_id がある
         for card in set(re.findall(r"<system-note>decision_id=(cmsg_\w+)</system-note>", text)):
             pending.end(repo, session, card=card)
     if not events.said_in(text):
