@@ -545,8 +545,11 @@ def merge(name, approved=False):
         fail("食い違い（CONFLICTING）があります。スレッドに解消を頼み、チェックが通り直すのを待ってください。マージしません。")
     if v.get("mergeable") != "MERGEABLE":
         fail("mergeable がまだ決まっていません。少し待って再実行してください。マージしません。")
-    bad = [c.get("name") or c.get("context") for c in v.get("statusCheckRollup") or []
-           if (c.get("conclusion") or c.get("state")) not in ("SUCCESS", "NEUTRAL", "SKIPPED")]
+    results = [(c.get("name") or c.get("context"), c.get("conclusion") or c.get("state")) for c in v.get("statusCheckRollup") or []]
+    passed = {name for name, result in results if result == "SUCCESS"}  # 同じコミットで 2 回始まり、片方が中止されたチェックは、もう片方の結果で決める
+    if again := sorted({str(name) for name, result in results if result == "CANCELLED" and name in passed}):
+        print(f"同じコミットで合格しているので、中止された方を数えないチェック：{', '.join(again)}")
+    bad = [name for name, result in results if result not in ("SUCCESS", "NEUTRAL", "SKIPPED") and not (result == "CANCELLED" and name in passed)]
     if bad:
         fail(f"チェックが通っていません：{', '.join(map(str, bad))}。マージしません。")
     merged, output = pulls.merge(url, v.get("head"))
