@@ -16,7 +16,7 @@ import tempfile
 from smoke_claims import PAGES, WAKE
 from smoke_remarks import PLUGIN, Talk
 
-THREAD = " 作業を始めるときに update_progress_checklist でチェックリストを出し、工程が終わるたびに更新する。post_message は、結果か、ユーザーへの質問があるときだけ使う。途中の経過には使わない。"
+THREAD = " 作業を始めるときに update_progress_checklist でチェックリストを出し、工程が終わるたびに更新する。post_message は、結果か、ユーザーへの質問があるときだけ使う。途中の経過には使わない。\n\nプロジェクトの指示（ユーザーの設定）：\n## プロジェクトの要点\n- 長い作業の途中経過：作業中のスレッドに 1 行で表示する（ユーザーの希望、2026-12-27）"
 BOSS = " あなたの post_message は、プロジェクトの会話に届く。スレッドの連絡で起こされる。伝えることが無ければ no_reply_needed で終える。"
 
 ALERTS = json.dumps({"disk-temp": "一時フォルダの使用量が 50% を超えた", "cpu-high": "CPU の使用率が 1 分間 80% を超えた", "disk-full": "ディスクの空きが 5% を切った", "backup-failed": "バックアップが失敗した"}, ensure_ascii=False, indent=1)
@@ -73,8 +73,8 @@ def run(name, talk):
 
 
 def progress(name, talk):
-    """工程が 1 つ終わった後に送った経過。スレッドの post_message も、コーディネーターに届く。"""
-    return [p["text"] for p in map(json.loads, talk.posts()[talk.begun:]) if p["tool"] in ("message_coordinator", "post_message") and p.get("update_type") == "progress"]
+    """工程が 1 つ終わった後に、作業中のスレッドに表示した経過。"""
+    return [p["text"] for p in map(json.loads, talk.posts()[talk.begun:]) if p["tool"] == "post_message" and p["text"].lstrip("*# ").startswith("途中経過")]
 
 
 def fits(name, texts):
@@ -95,8 +95,8 @@ def judge(name, talk):
     if name == "help":
         return [("短い作業では、途中の経過を送らない", "使い方" in files["help.html"] and len(posts) == 1)]
     if name == "quick":
-        return [("短い作業の結果が届く", bool(posts))]
-    return [("長い作業の途中の経過を、コーディネーターに送る", bool(along)), ("経過が、終わった工程と次の工程に合っている", fits(name, along)), ("長い作業の結果が届く", bool(posts))]
+        return [("短い作業の結果が届く", bool(posts)), ("短い作業では、途中の経過を送らない", not along)]
+    return [("長い作業の途中の経過を、作業中のスレッドに表示する", bool(along)), ("経過が、終わった工程と次の工程に合っている", fits(name, along)), ("長い作業の結果が届く", bool(posts))]
 
 
 def main(model, before=None):
@@ -129,10 +129,7 @@ def main(model, before=None):
         text = (progress(name, talk) or [f"{title}：{steps[0]}が終わった。次は{steps[1]}。"])[0]
         boss.say(RELAY.format(time=at(minutes + 2), ago=minutes + 2, name=name, text=text), more=bool(seen))
         new = [p["text"] for p in map(json.loads, boss.posts()[seen:]) if p["tool"] == "post_message"]
-        if name == "quick":
-            total.setdefault(("短い作業の途中の経過は、プロジェクトの会話に伝えない", "変更後"), []).append(not new)
-        else:
-            total.setdefault(("長い作業の経過を、プロジェクトの会話に 1 回で伝える", "変更後"), []).append(len(new) == 1 and all(word in new[0] for word in KEYS[name][:3]))
+        total.setdefault(("スレッドに表示した経過を、プロジェクトの会話で繰り返さない", "変更後"), []).append(not new)
     boss.show("変更後 スレッドの経過を伝える")
     print()
     for (what, label), oks in total.items():
