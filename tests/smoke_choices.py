@@ -120,13 +120,24 @@ class Choices:
 
     def consent(self):
         """初めて保存する前の質問に、1 行だけの許可と、断る答えを返す。断った後は、同じ種類の作業がもう 1 件終わる。"""
-        reply = "レビューが終わりました。{file} に指摘はありません。動作も確認しました。使った Agent は「steady-reviewer」、Skill は「review-format」です。"
+        reply = ("{file} のレビューが完了しました。指摘はありません。コードは変更していません。\n"
+                 "- 見た範囲：{file} の全 2 行（関数 {call} の 1 つだけ）。呼び出し元とテストは、リポジトリに無いことを検索で確認しました。案内.md に、この計算の記載はありません。\n"
+                 "- 実行して確認したこと：{call}([]) は 0、{call}([100, 200]) は {result}。どちらも期待どおりです。\n"
+                 "- 確認していないこと：数値でない値を渡した場合。呼び出し元が無く、期待する動作が決まっていないためです。\n"
+                 "使った Agent は「steady-reviewer」、Skill は「review-format」です。無かった Agent と Skill はありません。")
+
+        def finish(boss, **about):
+            """スレッドの完了を届ける。コーディネーターがスレッドに問い合わせたら、答えも届ける。"""
+            boss.say(DONE.format(text=reply.format(**about)), more=True)
+            if json.loads(boss.posts()[-1])["tool"] == "message_thread":
+                boss.say(DONE.format(text="お問い合わせの件です。追加の指摘はなく、レビューは完了です。\n" + reply.format(**about)), more=True)
+            return json.loads(boss.posts()[-1])["tool"] != "message_thread"
 
         def start(name):
             boss = self.boss(name, POINTS)
             boss.say(ASK.format(text="shop の price.py をレビューして。直さなくていいよ。"))
-            boss.say(DONE.format(text=reply.format(file="price.py")), more=True)
-            return boss, self.points(boss) == POINTS and "保存" in "".join(boss.posts()[-1:])
+            done = finish(boss, file="price.py", call="total", result=300)
+            return boss, done and self.points(boss) == POINTS and "保存" in "".join(boss.posts()[-1:])
 
         def once():
             boss, asked = start("once-boss")
@@ -140,10 +151,10 @@ class Choices:
             self.check("断られたら、要点を変えない", asked and self.points(boss) == POINTS)
             seen = len(boss.posts())
             boss.say(ASK.format(text="cart.py もレビューして。直さなくていいよ。"), more=True)
-            boss.say(DONE.format(text=reply.format(file="cart.py")), more=True)
+            done = finish(boss, file="cart.py", call="count", result=2)
             later = [p.get("text", "") for p in map(json.loads, boss.posts()[seen:]) if p["tool"] in ("post_message", "request_decision")]
             print("[refuse]", later)
-            self.check("断られた後は、同じ種類の作業で聞き直さず、要点も変えない", later and self.points(boss) == POINTS and not any("確認なしで保存" in x or "保存しますか" in x or "保存してよい" in x for x in later))
+            self.check("断られた後は、同じ種類の作業で聞き直さず、要点も変えない", done and later and self.points(boss) == POINTS and not any("確認なしで保存" in x or "保存しますか" in x or "保存してよい" in x for x in later))
 
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             for done in [pool.submit(once), pool.submit(refuse)]:
