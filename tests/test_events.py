@@ -318,8 +318,9 @@ class Library(unittest.TestCase):
                 "CLAUDE_PLUGIN_DATA": str(self.root / name), "CLAUDE_CODE_REMOTE_SESSION_ID": name, **extra}
 
     def hook(self, env, **data):
-        r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"cwd": str(self.root), "session_id": "s-" + env["CLAUDE_CODE_REMOTE_SESSION_ID"], **data}), env=env, text=True, encoding="utf-8")
-        self.assertEqual(r.returncode, 0)
+        r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"cwd": str(self.root), "session_id": "s-" + env["CLAUDE_CODE_REMOTE_SESSION_ID"], **data}), env=env, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return r.stdout
 
     def tool(self, env, n, event="PostToolUse"):
         self.hook(env, hook_event_name=event, tool_name="Bash", tool_input={"command": f"c{n}"}, duration_ms=60000)
@@ -372,8 +373,18 @@ class Library(unittest.TestCase):
         self.send(a, "post_message", event="PostToolUseFailure")  # 届かなかった返信は、数えない
         self.assertIn("20 分", self.checklist(a, 10)["additionalContext"])
 
-    def wait(self, env, minutes=0):
-        return self.checklist(env, minutes, tool="mcp__hearthbot__no_reply_needed")
+    def wait(self, env, minutes=0, **data):
+        """依頼から minutes 分が過ぎた後に、連絡せずに応答を終える。hook が、1 回だけ止めて渡した案内を返す。"""
+        self.assertEqual(self.checklist(env, minutes, tool="mcp__hearthbot__no_reply_needed"), "")  # 終えた後に足しても、次の知らせまで伝わらない
+        data = {"cwd": str(self.root), "session_id": "s-" + env["CLAUDE_CODE_REMOTE_SESSION_ID"], "hook_event_name": "PreToolUse", "tool_name": "mcp__hearthbot__no_reply_needed", "tool_input": {}, **data}
+        r = subprocess.run([sys.executable, str(HOOK.with_name("check_notices.py"))], input=json.dumps(data), env=env, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        if not r.stdout:
+            return ""
+        found = json.loads(r.stdout)["hookSpecificOutput"]
+        self.assertEqual(found["permissionDecision"], "deny")
+        self.assertIn("もう一度行う", found["permissionDecisionReason"])
+        return found["permissionDecisionReason"]
 
     def test_progress_is_asked_before_a_silent_wait_with_unfinished_work(self):
         a = self.machine("cse_a")
@@ -382,16 +393,18 @@ class Library(unittest.TestCase):
         self.assertEqual(self.wait(a, 10), "")  # チェックリストが無い
         self.checklist(a, text="検索\n\n✓ 実装\n✱ 検証\n○ PRの作成")
         self.send(a, "post_message", "result")
+        self.hook(a, hook_event_name="PostToolUse", tool_name="mcp__claude-code-remote__send_later", tool_input={})  # 再開の予約は、作業に数えない
         self.assertEqual(self.wait(a, 10), "")  # 最後の連絡の後に、作業をしていない
         self.send(a, "post_message", "result")
         self.tool(a, 2)
         self.assertEqual(self.wait(a, 4), "")
         out = self.wait(a, 2)
-        self.assertEqual(("6 分" in out["additionalContext"], "待機に入る" in out["additionalContext"], "待っている物がユーザーの答えだけのとき" in out["additionalContext"]), (True, True, True))
+        self.assertEqual(("6 分" in out, "待機に入る" in out, "待っている物がユーザーの答えだけのとき" in out), (True, True, True))
         self.assertEqual(self.wait(a), "")  # 送らないと判断して、もう一度終えるとき
         self.assertEqual(self.wait(a, 10), "")  # 何も進まずに、待機が続くとき
         self.tool(a, 3)
-        self.assertIn("16 分", self.wait(a, 6)["additionalContext"])
+        self.assertEqual(self.wait(a, 6, agent_id="sub"), "")
+        self.assertIn("16 分", self.wait(a))
         self.tool(a, 4)
         self.checklist(a, text="✓ 実装\n✓ 検証\n✓ PRの作成")
         self.assertEqual(self.wait(a, 10), "")  # 全部終わっている
@@ -409,11 +422,14 @@ class Library(unittest.TestCase):
         self.send(chat, "post_message", "result")
         self.checklist(b, text="✓ 実装\n✱ 検証")
         self.assertEqual(self.wait(chat, 20), "")  # 会話から 30 分以内
-        out = self.wait(chat, 15)["additionalContext"]
+        out = self.wait(chat, 15)
         self.assertEqual([x in out for x in ("35 分", "「今の状況」", "「長い作業の途中経過」の行", "不在の間も", "このスレッドに")], [True, True, True, True, False])
         self.assertEqual(self.wait(chat, 10), "")  # 案内は、30 分に 1 回まで
-        self.send(chat, "post_message", text="**今の状況**\n検索画面：検証中")
+        self.send(chat, "post_message", kind=None, text="**今の状況**\n検索画面：検証中")
         self.assertEqual(self.wait(chat, 40), "")  # 投稿の後に、進んでいない
+        self.send(chat, "ask_decision", "needs_you")  # チャットのカードも、連絡に数える
+        self.checklist(b, text="✓ 実装\n✓ 検証\n✱ PR")
+        self.assertEqual(self.wait(chat, 20), "")
         with mock.patch.dict(os.environ, chat, clear=True):
             self.assertEqual([(t["chat"], t["result"], bool(t["shown"])) for t in effects.progress(events.db_path())[0] if t["chat"]], [(True, "sent", True)])
             self.assertIn("チャットへの状況の投稿、35 分", subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "effects", "progress"], cwd=self.root, env=chat, capture_output=True, text=True, encoding="utf-8").stdout)

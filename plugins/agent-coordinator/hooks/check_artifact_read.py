@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse（Artifact）のフック。コーディネーターが Artifact の本文を読むのを止める。
 
-Artifact の本文は大きく（1 回に数万トークン）、コーディネーターの文脈を膨らませる。画面の確認は、スレッドの報告の欄（承認の証拠の URL）に頼る。
+Artifact の本文は大きく（1 回に数万トークン）、コーディネーターの文脈を膨らませる。画面の確認は、PR の説明文の「検証の結果」に頼る。
 止めるのは、役割がコーディネーター（入力の agent_type が agent-coordinator:coordinator）で、action が read のときだけ。
 """
 import json
@@ -13,7 +13,7 @@ import sys
 
 MESSAGE = (
     "コーディネーターは Artifact の本文を読みません（1 回に数万トークンで、文脈を膨らませるため）。"
-    "画面の確認はスレッドに頼み、報告の「承認の証拠」の URL を利用者に渡してください。"
+    "画面の確認はスレッドに頼み、PR の URL を利用者に渡してください。"
 )
 
 
