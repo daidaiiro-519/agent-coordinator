@@ -108,6 +108,17 @@ class Cloud(unittest.TestCase):
                 self.assertIn(word, err)
                 self.assertEqual(self.writes(), [])
 
+    def test_a_cancelled_check_counts_as_its_passed_twin_only(self):
+        run = lambda name, result: {"name": name, "status": "completed", "conclusion": result}
+        for twins, ok in (([run("test", "cancelled"), run("test", "success")], True), ([run("test", "cancelled")], False),
+                          ([run("test", "cancelled"), run("lint", "success")], False), ([run("test", "failure"), run("test", "success")], False)):
+            with self.subTest(twins):
+                self.calls.clear()
+                self.checks = twins
+                code, out, err = self.main("merge", "new", "--approved")
+                self.assertEqual((code, len(self.writes())), (0, 2) if ok else (1, 0), err)
+                self.assertIn("中止された方を数えないチェック：test" if ok else "test", out if ok else err)
+
     def test_an_approved_merge_does_not_need_the_headings(self):
         for body in ("## 変更\n見出しの無い説明文", "人の承認が要るか：要らない", None):
             with self.subTest(body):
