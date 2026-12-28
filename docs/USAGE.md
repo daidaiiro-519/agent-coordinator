@@ -21,6 +21,8 @@
 
 ## Claude Code（ローカル）
 
+[uv](https://docs.astral.sh/uv/)、Python 3.11以上、[GitHub CLI](https://cli.github.com/)（`gh`）を使います。
+
 1. Claude Code で、プラグインを入れる。
 
 ```

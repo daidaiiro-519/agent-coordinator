@@ -15,7 +15,7 @@
 分担や並行作業は、Claude Projects の機能をそのまま使います。このプラグインは、指示だけでは毎回守られるとは限らない部分を、仕組みで補います。
 
 <p align="center">
-  <img src="docs/images/why.png" width="640" alt="Claude Projects ができること：スレッドへの分担、並行作業、PRの作成と修正、指示とメモリ、一覧の表示。agent-coordinator が足すこと：会話の要約後のルールの入れ直し、重なる作業の照合、指摘の引き継ぎ、PCの作業への受け渡し、操作のログの保存、ローカルでの同じ運用">
+  <img src="docs/images/why.png" width="640" alt="Claude Projects ができること：スレッドへの分担、並行作業、PRの作成と修正、指示とメモリ、一覧の表示。agent-coordinator が足すこと：会話の要約後のルールの入れ直し、重なる作業の照合、指摘の引き継ぎ、PCの作業への受け渡し、操作のログの保存、作業に合うAgentとSkillの使用、ローカルでの同じ運用">
 </p>
 
 - **あなた**は、同じ説明を繰り返さず、判断に集中できます。
@@ -35,12 +35,20 @@
 
 **Claude Code（ローカル）**
 
+[uv](https://docs.astral.sh/uv/)、Python 3.11以上、[GitHub CLI](https://cli.github.com/)（`gh`）を使います。プラグインを入れます。
+
 ```
 /plugin marketplace add daidaiiro-519/agent-coordinator
 /plugin install agent-coordinator@agent-coordinator
 ```
 
-起動の方法と、リポジトリごとの設定は[使い方](docs/USAGE.md)にあります。
+コーディネーターを起動して、依頼します。`<一覧の名前>` は、スレッドと共有するタスク一覧の名前です。
+
+```
+CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claude --agent agent-coordinator:coordinator
+```
+
+起動コマンドの省略と、リポジトリごとの設定は[使い方](docs/USAGE.md)にあります。
 
 ## 責務の範囲
 
