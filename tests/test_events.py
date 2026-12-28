@@ -339,59 +339,93 @@ class Library(unittest.TestCase):
         out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "totals"], cwd=self.root, env=b, capture_output=True, text=True, encoding="utf-8")
         self.assertIn("合計 2 スレッド、4 件、失敗 1 件、ツールの実行時間 3.0 分", out.stdout, out.stderr)
 
-    def checklist(self, env, minutes=0, tool="mcp__hearthbot__update_progress_checklist", event="PostToolUse"):
+    def checklist(self, env, minutes=0, tool="mcp__hearthbot__update_progress_checklist", event="PostToolUse", text="✓ 変換"):
         """依頼から minutes 分が過ぎたことにして、ツールを使った後の hook の出力を返す。"""
         for file in self.library.rglob("*.db"):
             with contextlib.closing(sqlite3.connect(file)) as con, con:
                 con.execute("DROP TRIGGER IF EXISTS events_no_update")  # ログは追記だけなので、テストの間だけ外す
                 con.execute("UPDATE events SET ts = ts - ?", [minutes * 60])
-        data = {"cwd": str(self.root), "session_id": "s-" + env["CLAUDE_CODE_REMOTE_SESSION_ID"], "hook_event_name": event, "tool_name": tool, "tool_input": {"text": "✓ 変換"}}
+        data = {"cwd": str(self.root), "session_id": "s-" + env["CLAUDE_CODE_REMOTE_SESSION_ID"], "hook_event_name": event, "tool_name": tool, "tool_input": {"text": text}}
         r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(data), env=env, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         return r.stdout and json.loads(r.stdout)["hookSpecificOutput"]
 
-    def test_progress_is_asked_only_when_a_long_work_moves_on(self):
+    ASK = '<wake reason="mention"><message trigger="true" from="human" trust="principal" id="cmsg_1">移行して</message></wake>'
+
+    def test_progress_is_asked_when_a_work_moves_on_without_a_word(self):
         a = self.machine("cse_a")
-        ask = '<wake reason="mention"><message trigger="true" from="human" trust="principal" id="cmsg_1">移行して</message></wake>'
         self.assertEqual(self.checklist(a), "")  # 依頼がまだ無い
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt=ask)
-        self.assertEqual(self.checklist(a, 20), "")
-        out = self.checklist(a, 20)
-        self.assertEqual((out["hookEventName"], "40 分" in out["additionalContext"], "post_message で、このスレッドに「途中経過：" in out["additionalContext"]), ("PostToolUse", True, True))
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt=self.ASK)
+        self.assertEqual(self.checklist(a, 10), "")
+        out = self.checklist(a, 10)
+        self.assertEqual((out["hookEventName"], "20 分" in out["additionalContext"], "post_message で、このスレッドに「途中経過：" in out["additionalContext"]), ("PostToolUse", True, True))
         self.assertIn("プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う", out["additionalContext"])
         self.assertNotIn("permissionDecision", out)
-        self.assertEqual(self.checklist(a, tool="Bash"), "")
+        self.assertEqual(self.checklist(a), "")  # 案内した直後は、もう一度案内しない
+        self.assertEqual(self.checklist(a, 20, tool="Bash"), "")
         self.assertEqual(self.checklist(a, event="PostToolUseFailure"), "")
         self.assertEqual(self.checklist({**a, "CLAUDE_CODE_REMOTE": ""}), "")  # クラウドのスレッドだけ
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt=ask)  # 次の依頼からは、数え直す
-        self.assertEqual(self.checklist(a, 20), "")
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt=self.ASK)  # 次の依頼からは、数え直す
+        self.assertEqual(self.checklist(a, 10), "")
+        self.send(a, "post_message", "result")  # どの返信も、連絡に数える
+        self.assertEqual(self.checklist(a, 10), "")
+        self.send(a, "post_message", event="PostToolUseFailure")  # 届かなかった返信は、数えない
+        self.assertIn("20 分", self.checklist(a, 10)["additionalContext"])
+
+    def wait(self, env, minutes=0):
+        return self.checklist(env, minutes, tool="mcp__hearthbot__no_reply_needed")
+
+    def test_progress_is_asked_before_a_silent_wait_with_unfinished_work(self):
+        a = self.machine("cse_a")
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt=self.ASK)
+        self.tool(a, 1)
+        self.assertEqual(self.wait(a, 10), "")  # チェックリストが無い
+        self.checklist(a, text="検索\n\n✓ 実装\n✱ 検証\n○ PRの作成")
+        self.send(a, "post_message", "result")
+        self.assertEqual(self.wait(a, 10), "")  # 最後の連絡の後に、作業をしていない
+        self.send(a, "post_message", "result")
+        self.tool(a, 2)
+        self.assertEqual(self.wait(a, 4), "")
+        out = self.wait(a, 2)
+        self.assertEqual(("6 分" in out["additionalContext"], "を待っていて" in out["additionalContext"], "ユーザーの答えだけのとき" in out["additionalContext"]), (True, True, True))
+        self.assertEqual(self.wait(a), "")  # 送らないと判断して、もう一度終えるとき
+        self.assertEqual(self.wait(a, 10), "")  # 何も進まずに、待機が続くとき
+        self.tool(a, 3)
+        self.assertIn("16 分", self.wait(a, 6)["additionalContext"])
+        self.tool(a, 4)
+        self.checklist(a, text="✓ 実装\n✓ 検証\n✓ PRの作成")
+        self.assertEqual(self.wait(a, 10), "")  # 全部終わっている
+        with mock.patch.dict(os.environ, a, clear=True):
+            self.assertEqual([t["wait"] for t in effects.progress(events.db_path())[0]], [True, True])
+            self.assertFalse([r for r in events.read(events.db_path()) if "検証" in str(r["summary"])])  # チェックリストの本文は保存しない
 
     def test_progress_is_counted_from_the_first_notice_without_a_message_of_the_user(self):
         a = self.machine("cse_a")
         self.hook(a, hook_event_name="UserPromptSubmit", prompt="<coordinator-relay>移行して</coordinator-relay>")
-        self.assertEqual(self.checklist(a, 20), "")
+        self.assertEqual(self.checklist(a, 10), "")
         self.hook(a, hook_event_name="UserPromptSubmit", prompt="<system-reminder>通知</system-reminder>")
-        self.assertIn("40 分", self.checklist(a, 20)["additionalContext"])
+        self.assertIn("20 分", self.checklist(a, 10)["additionalContext"])
 
     def test_progress_is_counted_only_from_the_messages_of_the_same_thread(self):
         a, b = self.machine("cse_a"), self.machine("cse_b")
-        ask = '<wake reason="mention"><message trigger="true" from="human" trust="principal" id="cmsg_1">移行して</message></wake>'
-        self.hook(b, hook_event_name="UserPromptSubmit", prompt=ask)
-        self.assertEqual(self.checklist(b, 60)["hookEventName"], "PostToolUse")
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt=ask)
-        self.assertEqual(self.checklist(a, 10), "")  # ほかのスレッドの依頼は 70 分前でも、このスレッドの依頼は 10 分前
-        self.assertIn("70 分", self.checklist(b)["additionalContext"])  # 利用者が、ほかのスレッドで話した後
+        self.hook(b, hook_event_name="UserPromptSubmit", prompt=self.ASK)
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt=self.ASK)
+        self.checklist(b, 20)
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt=self.ASK)
+        self.send(a, "post_message")
+        self.assertEqual(self.checklist(a, 10), "")
+        self.assertIn("20 分", self.checklist(b, 10)["additionalContext"])  # 利用者が、ほかのスレッドで話した後
 
     def test_progress_is_counted_from_the_newest_work_the_thread_took_on(self):
         a, b = self.machine("cse_a"), self.machine("cse_b")
         take = lambda env: subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "claim", "検索画面", "改善"], cwd=self.root, env=env, capture_output=True, text=True, encoding="utf-8", check=True)
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt='<wake reason="mention"><message trigger="true" from="human" trust="principal" id="cmsg_1">移行して</message></wake>')
-        self.assertIn("90 分", self.checklist(a, 90)["additionalContext"])
+        self.hook(a, hook_event_name="UserPromptSubmit", prompt=self.ASK)
         take(b)  # ほかのスレッドの担当では、数え直さない
-        self.assertIn("90 分", self.checklist(a)["additionalContext"])
+        self.assertIn("90 分", self.checklist(a, 90)["additionalContext"])
+        self.checklist(a, 90)
         take(a)  # 画面のボタンで届いた依頼は、発言が無いので、担当を保存した時刻から数える
-        self.assertEqual(self.checklist(a, 20), "")
-        self.assertIn("40 分", self.checklist(a, 20)["additionalContext"])
+        self.assertEqual(self.checklist(a, 10), "")
+        self.assertIn("20 分", self.checklist(a, 10)["additionalContext"])
 
     def send(self, env, tool, kind="progress", event="PostToolUse", text="**途中経過**：秘密の本文が完了。次は検証"):
         self.hook(env, hook_event_name=event, tool_name=f"mcp__hearthbot__{tool}", tool_input={"text": text, "update_type": kind})
@@ -415,7 +449,7 @@ class Library(unittest.TestCase):
         self.checklist(a, 30)
         self.assertEqual(self.outcome(c)[1:], [(thread, "waiting", False, False)])
         self.send(a, "post_message", "needs_you")  # 進捗ではない
-        self.checklist(a)
+        self.checklist(a, 16)
         self.assertEqual(self.outcome(c)[1:], [(thread, "none", False, False), (thread, "waiting", False, False)])
         self.send(a, "post_message", event="PostToolUseFailure")
         self.assertEqual(self.outcome(c)[-1], (thread, "failed", False, False))
@@ -424,7 +458,7 @@ class Library(unittest.TestCase):
         self.assertEqual(self.outcome(c)[-2:], [(thread, "failed", False, False), ("cmsg_B", "own", True, True)])
         self.send(a, "post_message")
         self.assertEqual([t for t in self.outcome(c) if t[0] == thread], [(thread, "none", False, False), (thread, "sent", True, True)])
-        self.checklist(a)
+        self.checklist(a, 16)
         self.send(a, "message_coordinator")  # 0.63.0 より前の連絡は、表示に数えない
         self.assertEqual(self.outcome(c)[-1], (thread, "sent", True, False))
         run = lambda *args: subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "effects", *args], cwd=self.root, env=c, capture_output=True, text=True, encoding="utf-8")

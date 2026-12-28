@@ -176,7 +176,7 @@ def show_effects(hook=None, limit=20):
         told, _ = effects.progress(events.db_path())
         count = lambda *results: sum(t["result"] in results for t in told)
         print("\n操作を止めない案内\t促した回数\t連絡した\t連絡に失敗した\t連絡していない\tまだ（1 時間以内）\t作業中のスレッドに表示した")
-        print(f"{effects.PROGRESS}（30 分を超える作業の、進捗の連絡）\t{len(told) - count('own')}\t{count('sent')}\t{count('failed')}\t{count('none')}\t{count('waiting')}\t{sum(bool(t['shown']) for t in told)}")
+        print(f"{effects.PROGRESS}（作業の区切りと待機の前の、進捗の連絡）\t{len(told) - count('own')}\t{count('sent')}\t{count('failed')}\t{count('none')}\t{count('waiting')}\t{sum(bool(t['shown']) for t in told)}")
         print("前の連絡から進んでいないとき、作業が全部終わったときは、連絡しないのが正しい。0.59.1 より前の案内は含まない。0.63.0 より前は、コーディネーターに連絡し、表示されなかった。表示した回数は、促す前に自分から表示した物も含む")
     elif hook == effects.PROGRESS:
         found, unread = effects.progress(events.db_path())
@@ -186,7 +186,7 @@ def show_effects(hook=None, limit=20):
             if t["result"] == "own":
                 print(f"\n{when(t['ts'])}\tスレッド {t['name']}\t促す前に表示した")
                 continue
-            print(f"\n{when(t['ts'])}\tスレッド {t['name']}\t依頼から {t['minutes']} 分\n連絡：{when(t['sent']) if t['sent'] else TOLD[t['result']]}")
+            print(f"\n{when(t['ts'])}\tスレッド {t['name']}\t{'待機の前' if t['wait'] else '作業の区切り'}、{t['minutes']} 分\n連絡：{when(t['sent']) if t['sent'] else TOLD[t['result']]}")
             if t["sent"]:
                 print(f"作業中のスレッドへの表示：{when(t['shown']) if t['shown'] else 'なし'}")
     else:
