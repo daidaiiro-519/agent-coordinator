@@ -36,10 +36,11 @@ CHECKLIST, SILENT = "__update_progress_checklist", "__no_reply_needed"  # 作業
 SPOKE = ("__post_message", "__request_decision")
 UNFINISHED = re.compile(r"^\s*[✱○]", re.M)
 LEFT = "残り "  # チェックリストの要約。終わっていない行の数だけを残す
-STEP = "最後の連絡から {minutes} 分が過ぎた。チェックリストは、スレッドを開かないと見えない。作業の区切りが終わったところなら、次に、ツール post_message で、このスレッドに「途中経過：<作業の名前>の<終わった部分>が完了。次は<次の作業>」と 1 行で送る（update_type は progress）。前に送った内容から進んでいないとき、作業が全部終わったときは、送らない。"
-WAIT = "最後の連絡から {minutes} 分が過ぎ、チェックリストに終わっていない作業がある。このまま待機に入ると、ユーザーには、作業が止まったように見える。次に、ツール post_message で、このスレッドに「途中経過：<終わった部分>が完了。<待っている物>を待っていて、<再開の時期かきっかけ>に再開」と 1 行で送る（update_type は progress）。待っている物がユーザーの答えだけのとき、前に送った内容から変わっていないときは、送らずに終える。"
-WISH = """
-送るかは、プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う。行が無ければ、送る前に一度だけ、request_decision で「長い作業の途中経過を表示しますか？」と聞く。答えが届いたら、message_coordinator で「要点の変更：なし→- 長い作業の途中経過：<作業中のスレッドに 1 行で表示する か 表示しない>（ユーザーの希望、<日付>）」と、このスレッドの id とカードの id を送る。"""
+# 時間を計るのは hook。送るか、何を書くかは、Claude が決める。
+STEP = "最後の連絡から {minutes} 分が過ぎ、チェックリストが更新された。"
+WAIT = "最後の連絡から {minutes} 分が過ぎ、終わっていない作業を残して待機に入る。"
+TELL = """チェックリストは、スレッドを開かないと見えない。進んだことか、待っている物があれば、次に、ツール post_message で、このスレッドに「途中経過：」から始まる短い投稿を送る（update_type は progress）。前に送った内容から変わっていないとき、待っている物がユーザーの答えだけのときは、送らない。
+プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う。行に、ここに表示するかが書かれていなければ、送る前に一度だけ request_decision で聞き、答えを要点に書く（スレッドは、「要点の変更」として、カードの id を添えて message_coordinator で頼む）。"""
 
 
 def summarize(data):
@@ -139,7 +140,7 @@ def progress(data, now):
         if not lists or not str(lists[-1]).startswith(LEFT) or lists[-1] == f"{LEFT}0" or not worked:  # 0.67.0 より前の行には、数が無い
             return None
     minutes = int((now - max(told)) // 60)
-    return minutes, (STEP if step else WAIT).format(minutes=minutes) + WISH
+    return minutes, (STEP if step else WAIT).format(minutes=minutes) + TELL
 
 
 def main():

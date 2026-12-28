@@ -387,7 +387,7 @@ class Library(unittest.TestCase):
         self.tool(a, 2)
         self.assertEqual(self.wait(a, 4), "")
         out = self.wait(a, 2)
-        self.assertEqual(("6 分" in out["additionalContext"], "を待っていて" in out["additionalContext"], "ユーザーの答えだけのとき" in out["additionalContext"]), (True, True, True))
+        self.assertEqual(("6 分" in out["additionalContext"], "待機に入る" in out["additionalContext"], "待っている物がユーザーの答えだけのとき" in out["additionalContext"]), (True, True, True))
         self.assertEqual(self.wait(a), "")  # 送らないと判断して、もう一度終えるとき
         self.assertEqual(self.wait(a, 10), "")  # 何も進まずに、待機が続くとき
         self.tool(a, 3)
