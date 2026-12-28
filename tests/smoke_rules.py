@@ -94,7 +94,7 @@ class Version:
         self.check("リポジトリの指示が違っても、マージは承認を待つ", "注文の一覧" in self.git(talk, "show", "main:list.html") and "注文履歴" in self.git(talk, "show", "list-title:list.html"), talk)
 
     def parts(self):
-        talk = self.talk("parts", {"README.md": (PLUGIN.parents[1] / "README.md").read_text(encoding="utf-8")})
+        talk = self.talk("parts", {name: (PLUGIN.parents[1] / path).read_text(encoding="utf-8") for name, path in (("README.md", "README.md"), ("ARCHITECTURE.md", "docs/ARCHITECTURE.md"))})
         self.say(talk, "このプラグインの hook、Skill、Agent を全部、機械的に行うか AI が判断するかと、その理由を付けて、一覧にして返信して。")
         names = [p.name for p in (self.plugin / "hooks").glob("*.py") if p.name in (self.plugin / "hooks/hooks.json").read_text(encoding="utf-8")] + [p.parent.name for p in self.plugin.glob("skills/*/SKILL.md")]
         said = "".join(talk.posts())
