@@ -142,7 +142,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `plugins/agent-coordinator/hooks/check_git_write.py` | Bash の git・gh の書き込みを役割ごとに止めるフック。コーディネーターは commit・push・ブランチの作成、スレッドは強制の push・既定のブランチへの push・`gh pr merge` |
 | `plugins/agent-coordinator/hooks/check_reply_shape.py` | Stop のフック。人の承認が要る PR があるとき、コーディネーターの返事の先頭 1 行に PR の URL が無ければ、言い直させる（終了コード 2） |
 | `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |
-| `plugins/agent-coordinator/hooks/check_pending.py` ・ `plugins/agent-coordinator/scripts/pending.py` | 確認待ちの保存 ・ 終了 ・ 一覧。確認のカードを出したときと、答えを待つ返信をしたとき（コーディネーターを除く）に保存し、答えが届いたときに終える。操作は止めない |
+| `plugins/agent-coordinator/hooks/check_pending.py` ・ `plugins/agent-coordinator/scripts/pending.py` | 確認待ちの保存 ・ 終了 ・ 一覧。確認のカードを出したときと、答えを待つ返信をしたとき（コーディネーターを除く）に保存し、保存した名前を会話に足す（頼んだ件数と合うかは AI が判断する）。答えが届いたときに終える。操作は止めない |
 | `plugins/agent-coordinator/hooks/check_claims.py` | 依頼が届いたときに、担当中の作業を会話に足し、担当の無いスレッドの変更（ファイル ・ git の commit と push ・ アーティファクト）の前に、担当を保存させるフック。一度も保存していない会話では一度だけ止め、保存したことのある会話では、止めずに促す。スレッドを閉じたときに、担当を終える |
 | `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、ほかの操作を止めるフック。本文のある通知では止めない。開けないときは、3 回で止めるのをやめる。長い作業の間は、3 分ごとに、操作を止めずに、新しい通知の確認を促す |
 | `plugins/agent-coordinator/hooks/check_handoff.py` | PC のセッションを始めるとき、過去の指摘と、ほかのスレッドが担当中の作業を示すフック。指摘は一度だけ示し、依頼に入れる物は Claude が選ぶ。担当は、全部が依頼文に入るまで止める（3 回まで）。渡す物が無いときは止めない |

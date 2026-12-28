@@ -21,7 +21,7 @@ class Pending(base.Claims):
 
     def card(self, env, question, message):
         said = [{"type": "text", "text": json.dumps({"message_id": message, "note": "Card posted"})}]
-        self.assertIsNone(self.hook(env, "PostToolUse", hook=HOOK, tool_name=CARD, tool_input={"question": question}, tool_response=said))
+        self.assertIn("カードの質問だけ", self.hook(env, "PostToolUse", hook=HOOK, tool_name=CARD, tool_input={"question": question}, tool_response=said)["additionalContext"])
 
     def told(self, env, prompt):
         out = self.hook(env, "UserPromptSubmit", hook=HOOK, prompt=prompt)
@@ -64,12 +64,14 @@ class Pending(base.Claims):
 
     def reply(self, env, text, kind="needs_you", message="cmsg_reply1"):
         said = [{"type": "text", "text": json.dumps({"message_id": message})}]
-        self.assertIsNone(self.hook(env, "PostToolUse", hook=HOOK, tool_name="mcp__hearthbot__post_message", tool_input={"text": text, "update_type": kind}, tool_response=said))
+        out = self.hook(env, "PostToolUse", hook=HOOK, tool_name="mcp__hearthbot__post_message", tool_input={"text": text, "update_type": kind}, tool_response=said)
+        return out and out["additionalContext"]
 
     def test_a_reply_that_waits_for_the_person_is_saved(self):
-        self.reply(self.a, "\n**「検索画面」**ができました。[検証環境](https://example.com/x)で、受け入れを確認できます。\n\n詳細")
-        self.reply(self.b, "作業中です", kind="progress")
-        self.reply(self.b, "終わりました", kind="result")
+        context = self.reply(self.a, "\n**「検索画面」**ができました。[検証環境](https://example.com/x)で、受け入れを確認できます。\n\n詳細")
+        self.assertIn("「「検索画面」ができました。検証環境で、受け入れを確認できます。」として保存した", context)
+        self.assertIsNone(self.reply(self.b, "作業中です", kind="progress"))
+        self.assertIsNone(self.reply(self.b, "終わりました", kind="result"))
         text = self.cli(self.b, "pendings")
         self.assertIn("利用者の確認待ち 1 件", text)
         self.assertIn("「「検索画面」ができました。検証環境で、受け入れを確認できます。」、スレッド cmsg_A", text)
@@ -81,14 +83,23 @@ class Pending(base.Claims):
 
     def test_the_reply_right_after_a_card_or_a_saved_request_is_the_same_request(self):
         self.card(self.a, "検索画面をマージしますか？", "cmsg_card1")
-        self.reply(self.a, "検索画面の結果です。")
+        self.assertIn("カードに無い確認", self.reply(self.a, "検索画面の結果です。"))
         self.cli(self.b, "pending", "一覧画面の受け入れ")
         self.reply(self.b, "一覧画面を確認してください。", kind="ready", message="cmsg_reply2")
         self.assertIn("利用者の確認待ち 2 件", self.cli(self.c, "pendings"))
 
+    def test_a_reply_with_several_requests_is_saved_again_one_by_one(self):
+        context = self.reply(self.a, "受け入れを確認しました。\n\n2件お願いします。設定の確認と、一覧画面の受け入れです。")
+        self.cli(self.a, "pending", "--end", re.search("番号 (\\S+) を end", context).group(1))
+        for what in ("設定の確認", "一覧画面の受け入れ"):
+            self.cli(self.a, "pending", what)
+        text = self.cli(self.b, "pendings")
+        self.assertIn("利用者の確認待ち 2 件", text)
+        self.assertNotIn("受け入れを確認しました", text)
+
     def test_the_coordinator_passes_on_the_requests_of_threads(self):
         self.hook(self.c, "PostToolUse", hook=RECORD, tool_name="Skill", tool_input={"skill": "agent-coordinator:coordinator-rules"}, tool_response={})
-        self.reply(self.c, "検索画面の受け入れをお願いします。")
+        self.assertIsNone(self.reply(self.c, "検索画面の受け入れをお願いします。"))
         self.assertIn("利用者の確認待ち 0 件", self.cli(self.b, "pendings"))
 
     def test_a_closed_thread_is_left_out(self):

@@ -2,7 +2,7 @@
 """Claude Projects で、確認待ちを保存し、終えるフック。保存先と読み方は、scripts/pending.py。操作は止めない。
 
 - PostToolUse（確認のカード ・ カードの取り下げ ・ スレッドを閉じるツール）：確認待ちを保存する ・ 終える。
-- PostToolUse（返信）：ユーザーの答えを待つ返信（update_type が needs_you か ready）を、確認待ちとして保存する。コーディネーターの返信は、スレッドの確認を伝え直した物なので、保存しない。
+- PostToolUse（返信）：ユーザーの答えを待つ返信（update_type が needs_you か ready）を、確認待ちとして保存する。何件頼んだかは文章の意味で決まるので、保存した名前を会話に足し、合っているかは AI が判断する。コーディネーターの返信は、スレッドの確認を伝え直した物なので、保存しない。
 - PostToolUse（コメントを開くツール）：画面での答えはコメントで届くので、残っている確認待ちの番号を会話に足す。
 - UserPromptSubmit：カードの答えが届いたら、その確認待ちを終える。残っている確認待ちがあれば、終えるための番号を会話に足す。
 """
@@ -19,8 +19,10 @@ import events  # noqa: E402
 import pending  # noqa: E402
 
 LIST_MAX = 12
-NEAR = 180  # 秒。カードか pending で保存した直後の返信は、同じ確認の案内なので、保存しない
+NEAR = 180  # 秒。カードか pending で保存した直後の返信は、同じ確認の案内であることが多いので、保存せず、別の確認があるかを尋ねる
 WAITS = ("needs_you", "ready")
+CARD_ONLY = "確認待ちに保存したのは、カードの質問だけ。カードに無い確認も返信で頼むなら（頼んだなら）、ツール pending で 1 件ずつ保存する。無ければ、何もしない"
+SAVED = "この返信を、確認待ち「{what}」として保存した。名前が頼んだ内容と違うか、頼んだ確認が 2 件以上なら、番号 {key} を end で終え、ツール pending で 1 件ずつ保存し直す。合っていれば、何もしない"
 LEFT = "この会話の確認待ち。答えを文章か画面で受けた物（カードで聞いた物も含む）と、頼み直す物は、返信の前に、ツール pending に end と key を渡して終える：\n{list}"
 
 
@@ -37,11 +39,14 @@ def left(repo, session):
 
 def save_reply(repo, session, given, response):
     if given.get("update_type") not in WAITS or not (what := asked(given.get("text"))) or "coordinator-rules" in events.rules_read(events.db_path(), session):
-        return
+        return None
     if any(p["mine"] and time.time() - p["ts"] < NEAR for p in pending.pendings(events.db_path(), repo, session)[0]):
-        return
+        return CARD_ONLY
     found = pending.CARD.search(json.dumps(response, ensure_ascii=False))
-    pending.save(repo, session, what, found.group(0) if found else "")
+    if not pending.save(repo, session, what, found.group(0) if found else ""):
+        return None
+    saved = max((p for p in pending.pendings(events.db_path(), repo, session)[0] if p["mine"]), key=lambda p: p["ts"])
+    return SAVED.format(what=saved["what"], key=saved["key"])
 
 
 def answer(data):
@@ -55,12 +60,13 @@ def answer(data):
             found = pending.CARD.search(json.dumps(data.get("tool_response"), ensure_ascii=False))
             if found and given.get("question"):
                 pending.save(repo, session, given["question"], found.group(0))
+                return CARD_ONLY
         elif tool.endswith("__close_decision") and given.get("message_id"):
             pending.end(repo, session, card=given["message_id"])
         elif tool.endswith("__set_thread_resolved") and str(given.get("resolved")).lower() == "true":
             pending.end(repo, session, name=given.get("thread_id"))
         elif tool.endswith("__post_message"):
-            save_reply(repo, session, given, data.get("tool_response"))
+            return save_reply(repo, session, given, data.get("tool_response"))
         elif tool.endswith("__read_comments"):
             return left(repo, session)
         return None

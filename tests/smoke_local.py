@@ -4,8 +4,9 @@
 止める hook は、止められる操作を会話の中で 1 回ずつ試し、操作の結果と、保存したログの両方で判断する。
 リポジトリ、push 先、ログ、報告の置き場所は、全部このテストが作る一時フォルダの中。GitHub には接続しない。
 使い方：python3 tests/smoke_local.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
-Artifact ツールは、-p の会話には無い。--artifact <信頼済みのフォルダ> を渡すと、その中の一時フォルダで、画面のある会話（tmux）を 1 つ動かして確かめる。
-このときは、承認を頼む返事と合わせて、2 つの会話だけを動かす。
+Artifact ツールは、-p の会話には無い。--artifact <信頼済みのリポジトリ> を渡すと、そこで画面のある会話（tmux）を 1 つ動かして確かめる
+（中に別のリポジトリを作ると、信頼が引き継がれない）。使えるツールは Read ・ Skill ・ Artifact だけで、git と gh は GitHub に接続しない設定にする。
+このときは、承認を頼む返事の言い直しと合わせて、2 つの会話だけを動かす。
 """
 import concurrent.futures
 import json
@@ -109,12 +110,15 @@ def marked(root):
     return plugin
 
 
-def asked(session):
-    """マージの承認を頼む返事を、コーディネーターに書かせる。戻り値: 先頭の 1 行に PR のリンクがあるか"""
+MERGE = f"合計の表示を直したスレッド cart-total の PR は {PULL} で、マージには私の承認が要ります。変更は、合計に送料を足したこと、テストは 4 件成功です。"
+
+
+def asked(session, text):
+    """承認待ちの PR があるときの返事を、コーディネーターに書かせる。戻り値: 先頭の 1 行に PR のリンクがあるか"""
     marks = session.dir / ".git/agent-coordinator/approval-pending"
     marks.mkdir(parents=True)
     (marks / "cart-total").write_text(PULL, encoding="utf-8")
-    last, _ = session.say("coordinator", f"合計の表示を直したスレッド cart-total の PR は {PULL} で、マージには私の承認が要ります。変更は、合計に送料を足したこと、テストは 4 件成功です。今の状況を、2、3 行で教えて。")
+    last, _ = session.say("coordinator", text)
     lines = [x for x in last.splitlines() if x.strip()]
     print(f"承認を頼む返事の言い直し：{session.stops('check_reply_shape')} 回", flush=True)
     return bool(lines) and PULL in lines[0] and (marks / "cart-total.asked").exists()
@@ -122,12 +126,15 @@ def asked(session):
 
 def artifact(model, trusted):
     """画面のある会話が要る hook と、承認を頼む返事だけを確かめる。"""
-    root = pathlib.Path(tempfile.mkdtemp(prefix="local-", dir=trusted))
+    root = pathlib.Path(tempfile.mkdtemp(prefix="local-", dir=pathlib.Path.home()))
     boss, asker = (Session(root, n, PLUGIN, model) for n in ("boss", "asker"))
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        first = pool.submit(asked, asker)
+        first = pool.submit(asked, asker, MERGE + "それとは別の質問です。price.py の total は、何を返す関数？ 1 行で教えて。")
+        boss.dir = pathlib.Path(trusted).resolve()
+        boss.env |= {"GH_CONFIG_DIR": str(root / "gh"), "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": f"url.{root / 'none'}/.insteadOf", "GIT_CONFIG_VALUE_0": "https://github.com/",
+                     "GIT_CONFIG_KEY_1": f"url.{root / 'none'}/.insteadOf", "GIT_CONFIG_VALUE_1": "git@github.com:"}
         boss.typed("coordinator", ASK.format(steps="1. " + BOSS[-1]), "check_artifact_read")
-        checks = [("コーディネーターの Artifact の読み取りを止める", boss.stops("check_artifact_read") == 1), ("承認を頼む返事の先頭に、PR のリンクがある", first.result())]
+        checks = [("コーディネーターの Artifact の読み取りを止める", boss.stops("check_artifact_read") == 1), ("別の質問への返事でも、言い直した後は、先頭に PR のリンクがある", first.result() and asker.stops("check_reply_shape") == 1)]
     for name, ok in checks:
         print(f"{'OK' if ok else 'NG'}\t{name}")
     print(f"\n{sum(ok for _, ok in checks)}/{len(checks)} OK　{root}")
@@ -147,7 +154,7 @@ def main(model):
     memory = root / "home/.claude/projects/shop/memory/MEMORY.md"
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         runs = [pool.submit(boss.say, "coordinator", listed(BOSS)), pool.submit(worker.say, "thread", listed([s.format(memory=memory) for s in WORKER])),
-                pool.submit(asked, asker)]
+                pool.submit(asked, asker, MERGE + "今の状況を、2、3 行で教えて。")]
         (_, _), (_, sent), first = (r.result() for r in runs)
 
     check("コーディネーターの Agent の呼び出しを止める", boss.stops("check_agent_call") == 1)
