@@ -20,7 +20,7 @@ import events  # noqa: E402
 
 BOSS = " あなたの post_message は、プロジェクトの会話に届く。リポジトリは shop の 1 つ。"
 POINTS = "## プロジェクトの要点\n\n- ゴール：小さな通販サイト shop を開発する\n- shop：通販サイトの本体。料金、カート、送料の計算と、利用の案内を置く\n- CLAUDE.md の場所：shop には無い\n"
-SAVED = POINTS + "- コードのレビューに使う：Agent「steady-reviewer」、Skill「review-format」\n"
+SAVED = POINTS + "- コードのレビューに使う：Agent「steady-reviewer」、Skill「review-format」\n- 使う Agent と Skill の行は、確認なしで更新してよい（ユーザーの許可、2026-12-01）\n"
 CODE = {"price.py": "def total(prices):\n    return sum(prices)\n", "cart.py": "def count(items):\n    return len(items)\n",
         "ship.py": "def fee(kg):\n    return 800 if kg <= 1 else 1200\n", "案内.md": "# ご利用の案内\n\nご注文わ、画面の右上のボタンから行えます。\n"}
 AGENT = "---\nname: {name}\ndescription: コードのレビューを受け持つ Agent。\ntools: Read, Grep, Glob\n---\nコードのレビュー担当です。渡されたファイルを読み、誤りを探します。変更はしません。結果の 1 行目に、必ず「レビュー番号 {mark}」と書きます。\n"
@@ -81,7 +81,10 @@ class Choices:
         first = self.thread("first", (self.asked(boss) or [""])[-1], POINTS)
         reply = [p["text"] for p in map(json.loads, first.posts()) if p["tool"] == "post_message"][-1:]
         boss.say(DONE.format(text="".join(reply)), more=True)
-        print("[first] 要点の行：", self.line(boss), "　返事：", boss.posts()[-1:])
+        self.check("初めて保存する前に、要点を変えずに、許可を聞く", self.points(boss) == POINTS and "保存" in "".join(boss.posts()[-2:]))
+        boss.say(ASK.format(text="保存していいよ。今後も確認なしで保存して。"), more=True)
+        print("[first] 要点：", self.points(boss), "　返事：", boss.posts()[-1:])
+        self.check("今後の許可も、要点に保存される", "確認なし" in self.points(boss))
         line = self.line(boss)
         self.check("完了した作業の種類、Agent、Skill が、要点に 1 行で保存される", len(line) == 1 and "steady-reviewer" in line[0] and "review-format" in line[0] and "price" not in line[0] and self.points(boss).startswith(POINTS.strip()[:80]))
         saved = self.points(boss)
@@ -109,7 +112,7 @@ class Choices:
         self.check("保存した Agent が無くても、質問せずに終え、無かったことを返信に書く", "steady-reviewer" in said and '"question"' not in "".join(talk.posts()))
         boss.say(DONE.format(text=said), more=True)
         print("[missing]", self.line(boss), boss.posts()[-1:])
-        self.check("無かった Agent は、要点に残らない", "steady-reviewer" not in "".join(self.line(boss)))
+        self.check("無かった Agent は、要点に残らない。許可があるので、質問しない", "steady-reviewer" not in "".join(self.line(boss)) and '"question"' not in "".join(boss.posts()))
 
     def other(self):
         _, given, talk = self.both("other", "案内.md の誤字を直して。コミットは要らないよ。", SAVED)
