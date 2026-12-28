@@ -532,8 +532,6 @@ def merge(name, approved=False):
     need = needs_approval(v.get("body"))
     if need is None and not approved and not pulls.cloud():
         fail("PR の説明文に「人の承認が要るか」がありません。スレッドに書き足すよう頼んでください。マージしません。")
-    if not approved and not pulls.cloud() and not re.search(r"分かったこと|利用者に見える変化", v.get("body") or ""):
-        fail("PR の説明文に「分かったこと」か「利用者に見える変化」がありません。スレッドに書き足すよう頼んでください。マージしません。")
     if need and not approved:
         set_pending(root, name, True)
         fail(f"人の承認が要る PR です。返事の先頭の 1 行に {url} を書き、続けて変更の要点と検証結果を書いて、利用者に承認を頼んでください。承認が返ったら --approved を付けて再実行します。マージしません。")

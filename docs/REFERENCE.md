@@ -56,7 +56,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | hook `restore_rules.py` | 機械的 | ルールが会話にあることを、毎回同じにするため |
 | hook `record_event.py` | 機械的 | 操作のログを、漏れなく残すため。長い作業の進捗は、時間だけを計り、伝える内容は AI が決める。プラグインの更新の直後にツールが止まったときは、同じ操作を代わりに実行し、同じ結果を返す（マージは、コマンドの案内だけ） |
 | hook `check_claims.py` | 機械的に渡し、AI が判断 | 一覧の提示と、担当の保存は毎回必要。対象が重なるかは、意味の判断のため |
-| hook `check_notices.py` | 機械的 | 届いた依頼に、作業の途中でも気づけるようにするため |
+| hook `check_notices.py` | 機械的 | 届いた依頼に、作業の途中でも気づけるようにするため。読み取りは止めない |
 | hook `check_pending.py` | 機械的 | 確認待ちの件数を、実際と合わせるため |
 | hook `check_handoff.py` | 機械的に渡し、AI が判断 | PC のスレッドは、クラウドのデータを読めないため。どの指摘が当てはまるかは、意味の判断のため |
 | hook `collect_export.py` | 機械的 | PC のログを、書き換えずにライブラリへ保存するため |
@@ -130,7 +130,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターのルール。責務、判断表（要点の読み書き・返事の書き方・スレッドからのエスカレーションの受け方を含む）、エスカレーション条件、共通の言葉（プロジェクトの要点・計画・優先順の基準・依頼文）。場所に依らない |
 | `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい memory の MEMORY.md に書く手順、スレッドのコマンド（`thread.py`）で立てる・再開する・一覧にする・片づける手順、止まった知らせを受けてプルリクエストか報告のファイルを読む手順、自動レビューが通ったプルリクエストをマージする手順、背景に移った後に知らせを張り直す手順 |
 | `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、プロジェクトの指示に書く手順、スレッドの結果をプルリクエストで受け取る手順 |
-| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドのルール。エスカレーション条件、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト。判断表の「作業の始めと終わり」）、結果の書き方（共通の言葉の「結果」の項目）、成果物の言葉 |
+| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドのルール。エスカレーション条件、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト。判断表の「作業の始めと終わり」）、結果の書き方（共通の言葉の「結果」の項目） |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。起動時に skill `coordinator-rules` と `coordinator-local` を呼ぶ（定義は `agents/coordinator/agent.json`、`coordinator.md` は描いた物） |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。起動時に skill `thread-rules` を呼ぶ（定義は `agents/thread/agent.json`、`thread.md` は描いた物） |
 | `plugins/agent-coordinator/hooks/record_event.py` ・ `scripts/events.py` | 回し方の記録。ツール・Skill・Agent・プロンプト・停止・要約などを、プラグインの保存場所（`~/.claude/plugins/data/…/events.db`、SQLite、追記のみ。リポジトリは repo 列で区別）に 1 行ずつ足す。Stop では、トークンの累積と文脈の大きさも足す。ツールの出力とプロンプトの全文は保存しない（要約は 200 文字）。Claude Projects で利用者が書いた発言は、本文を 1,000 文字まで保存する。Claude Projects で、最後の連絡から 15 分を過ぎてチェックリストが更新されたときと、終わっていない作業を残したまま、5 分以上連絡せずに待機に入るときは、途中経過を、作業中のスレッドに 1 行で送る案内を会話に足す（操作は止めない。表示するかは、要点の行に従う）。プロジェクトの会話では、最後の投稿から 30 分を過ぎ、その間にほかのスレッドの作業が進んだときに、全部の作業の今の状況を 1 つにまとめて投稿する案内を足す（投稿するかは、要点の行に従う）。`thread.py events` で見る。分析はしない |
@@ -144,7 +144,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |
 | `plugins/agent-coordinator/hooks/check_pending.py` ・ `plugins/agent-coordinator/scripts/pending.py` | 確認待ちの保存 ・ 終了 ・ 一覧。確認のカードを出したときと、答えを待つ返信をしたとき（コーディネーターを除く）に保存し、保存した名前を会話に足す（頼んだ件数と合うかは AI が判断する）。答えが届いたときに終える。操作は止めない |
 | `plugins/agent-coordinator/hooks/check_claims.py` | 依頼が届いたときに、担当中の作業を会話に足し、担当の無いスレッドの変更（ファイル ・ git の commit と push ・ アーティファクト）の前に、担当を保存させるフック。一度も保存していない会話では一度だけ止め、保存したことのある会話では、止めずに促す。スレッドを閉じたときに、担当を終える |
-| `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、ほかの操作を止めるフック。本文のある通知では止めない。開けないときは、3 回で止めるのをやめる。長い作業の間は、3 分ごとに、操作を止めずに、新しい通知の確認を促す |
+| `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、変更と送信の操作を止めるフック。読み取りは止めずに、開くよう促す。本文のある通知では止めない。開けないときは、3 回で止めるのをやめる。長い作業の間は、3 分ごとに、操作を止めずに、新しい通知の確認を促す |
 | `plugins/agent-coordinator/hooks/check_handoff.py` | PC のセッションを始めるとき、過去の指摘と、ほかのスレッドが担当中の作業を示すフック。指摘は一度だけ示し、依頼に入れる物は Claude が選ぶ。担当は、全部が依頼文に入るまで止める（3 回まで）。渡す物が無いときは止めない |
 | `plugins/agent-coordinator/scripts/effects.py` ・ `tests/test_effects.py` | hook が止めた操作と、その後の結果の保存 ・ 集計と、その単体テスト。止める hook が `stopped` を、`record_event.py` が `after` を呼ぶ。新しい停止は加えない。ファイルを書くツール、公開するページ、シェルのヒアドキュメントの本文は保存しない。比べるための文は、マシンの中に置き、送り直すか 1 時間がたつと、次の操作で消す |
 | `plugins/agent-coordinator/hooks/sweep_on_start.py` | SessionStart のフック。コーディネーターが始まるとき、PR がマージ済みか閉じたスレッドを片づける（`thread.py sweep`。キャッシュが生きているスレッドは残る）。失敗しても開始を止めない |

@@ -322,13 +322,8 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(self.run_main(fake, "merge", "csv-reader", "--approved")[0], 0)
         self.assertTrue([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
 
-    def test_merge_stops_without_findings_section(self):
-        fake = self.merge_fake("人の承認が要るか：要らない", findings=False)
-        code, _, err = self.run_main(fake, "merge", "csv-reader")
-        self.assertEqual(code, 1)
-        self.assertIn("書き足す", err)
-        self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
-        fake = self.merge_fake("人の承認が要るか：要らない\n## 利用者に見える変化\nなし", findings=False)
+    def test_merge_accepts_the_headings_of_the_repository(self):
+        fake = self.merge_fake("## Summary\nx\n\n人の承認が要るか：要らない", findings=False)
         self.assertEqual(self.run_main(fake, "merge", "csv-reader")[0], 0)
 
     def follow_out(self, rows, activity_value, now=10000.0):

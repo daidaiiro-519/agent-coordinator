@@ -61,6 +61,15 @@ class Notices(unittest.TestCase):
         self.assertIsNone(self.use())
         self.assertEqual(self.files(), [])
 
+    def test_reading_goes_on_and_is_told_about_the_comment(self):
+        self.arrive(notice())
+        for tool in ("Read", "Grep", "mcp__claude-artifacts__db_list", "mcp__claude-artifacts__db_get", "mcp__memory__memory_read", "mcp__hearthbot__read_thread", "WebSearch"):
+            decision, text = self.use(tool, path="docs")
+            self.assertEqual((tool, decision, A in text), (tool, None, True))
+        for tool in ("Bash", "Edit", "mcp__claude-artifacts__db_write", "mcp__memory__memory_write", "mcp__claude-artifacts__publish_files", "mcp__hearthbot__post_message", "mcp__x__readjust"):
+            self.assertEqual((tool, self.use(tool, path="docs")[0]), (tool, "deny"))
+        self.assertEqual(self.files(), [A])
+
     def test_every_comment_has_to_be_opened(self):
         found = [{"notification_id": "n", "origin": "trigger_fire", "queued_at": "2026-12-27T02:08:09Z", "content": notice(t)} for t in (A, B)]
         self.arrive({"notifications": found, "remaining": 0})  # Claude Code の型（ReadNotificationsOutput）

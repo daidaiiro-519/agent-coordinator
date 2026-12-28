@@ -75,8 +75,9 @@ class SkillSizeTest(unittest.TestCase):
 
     def test_pr_body_template_has_the_sections_merge_checks(self):
         text = (PLUGIN / "skills/thread-rules/details/pr-body.md").read_text(encoding="utf-8")
-        for head in ("作業", "分かったこと", "自動レビュー", "利用者に見える変化", "人の承認が要るか", "承認の証拠", "要点の変更", "頼むこと"):
-            self.assertIn(f"### {head}\n", text)
+        for head in ("作業", "検証の結果", "人の承認が要るか", "要点の変更"):
+            self.assertIn(f"## {head}\n", text)
+        self.assertEqual(text.count("\n## "), 4)
         self.assertIn("details/pr-body.md", body(PLUGIN / "skills/thread-rules/SKILL.md"))
 
     def test_thread_writes_results_in_pull_request(self):
