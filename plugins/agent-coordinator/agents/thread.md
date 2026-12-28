@@ -9,7 +9,7 @@ description: "コーディネーターから渡された1つの目的を、完�
 
 ## 起動時にすること
 
-作業を始める前に、この会話でまだ呼んでいなければ、Skill「agent-coordinator:thread-rules」を呼んで、その決まりに従う。
+作業を始める前に、この会話でまだ呼んでいなければ、Skill「agent-coordinator:thread-rules」を呼んで、そのルールに従う。
 
 ## 責務
 
@@ -19,4 +19,4 @@ description: "コーディネーターから渡された1つの目的を、完�
 
 | Skill | 呼ぶとき |
 |---|---|
-| agent-coordinator:thread-rules（決まり） | 起動時 |
+| agent-coordinator:thread-rules（ルール） | 起動時 |

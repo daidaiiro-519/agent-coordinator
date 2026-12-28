@@ -112,6 +112,31 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | AI が判断する（材料だけを渡す） | どの指摘が当てはまるか。変更する対象が重なるか。通知への返信。確認待ちの伝え方。検証の範囲 |
 | リポジトリに任せる | 開発の進め方と検証の方法（CLAUDE.md、AGENTS.md、Skill）。担当、返信、マージの進め方だけは、このプラグインのルールを優先する |
 
+hook、Skill、Agent ごとの分け方は、次のとおりです。
+
+| 名前 | 分け方 | 理由 |
+|---|---|---|
+| hook `restore_rules.py` | 機械的 | ルールが会話にあることを、毎回同じにするため |
+| hook `record_event.py` | 機械的 | 操作のログを、漏れなく残すため。長い作業の進捗は、時間だけを計り、伝える内容は AI が決める |
+| hook `check_claims.py` | 機械的に渡し、AI が判断 | 一覧の提示と、担当の保存は毎回必要。対象が重なるかは、意味の判断のため |
+| hook `check_notices.py` | 機械的 | 届いた依頼に、作業の途中でも気づけるようにするため |
+| hook `check_pending.py` | 機械的 | 確認待ちの件数を、実際と合わせるため |
+| hook `check_handoff.py` | 機械的に渡し、AI が判断 | PC のスレッドは、クラウドのデータを読めないため。どの指摘が当てはまるかは、意味の判断のため |
+| hook `collect_export.py` | 機械的 | PC のログを、書き換えずにライブラリへ保存するため |
+| hook `check_agent_call.py` | 機械的 | ローカルのコーディネーターが、作業をスレッドに渡さずに進めるのを防ぐため |
+| hook `check_artifact_read.py` | 機械的 | 大きな本文で、コーディネーターの会話が埋まるのを防ぐため |
+| hook `check_write.py` | 機械的 | 要点と成果物を書く役割を、毎回同じに分けるため |
+| hook `check_git_write.py` | 機械的 | 承認の前のマージや、main への push を、毎回防ぐため |
+| hook `check_reply_shape.py` | 機械的 | 承認を頼む返事に、PR の URL を必ず入れるため |
+| hook `write_report.py` | 機械的 | スレッドの報告を、一覧から読めるようにするため |
+| hook `sweep_on_start.py` | 機械的 | マージ済みのスレッドの片づけを、毎回行うため |
+| Skill `coordinator-rules` | AI が判断 | 振り分け、返事、エスカレーションは、依頼の意味で変わるため |
+| Skill `coordinator-local` | AI が判断 | ローカルでの、スレッドの立て方と確認の手順 |
+| Skill `coordinator-projects` | AI が判断 | Claude Projects での、スレッドの立て方と確認の手順 |
+| Skill `thread-rules` | AI が判断 | 担当、検証、返信の進め方は、作業の内容で変わるため |
+| Agent `coordinator` | 入口 | ローカルで、コーディネーターの役割で起動するため。中身は Skill に書く |
+| Agent `thread` | 入口 | ローカルで、スレッドの役割で起動するため。中身は Skill に書く |
+
 ### クラウドのスレッドでの MCP のツール
 
 クラウドのスレッドは、1 つずつ別のコンテナで動きます。コンテナの中の `claude` はサインインしていないので、そこから新しいスレッドは立てられません。GitHub の GraphQL（`gh pr`）も使えないので、PR は REST（`gh api`）で扱います。
@@ -198,7 +223,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 | `tests/test_check_handoff.py` | `check_handoff.py` と、PC で受けた指摘をライブラリに保存する流れの単体テスト |
 | `tests/smoke_remarks.py` | 指摘の保存 ・ 照合 ・ 取り消しを、本物のモデルで確かめる（手で走らせる） |
 | `tests/smoke_stops.py` | 必要なカードが止められずに届くこと、指摘の再発と重複する作業が防がれることを、本物のモデルで確かめる |
-| `tests/smoke_rules.py` | ルールと hook を変更した前後で、同じ 8 件の依頼の結果を並べ、悪くならないことを実際のモデルで確認する（前の版のプラグインのフォルダを渡すと、両方を動かす） |
+| `tests/smoke_rules.py` | ルールと hook を変更した前後で、同じ依頼の結果を並べ、悪くならないことを実際のモデルで確認する（前の版のプラグインのフォルダを渡すと、両方を動かす。項目の名前を渡すと、その項目だけを動かす） |
 | `tests/smoke_waits.py` | 今あるデータで始められる作業を待機にしないこと、待つ必要がある部分だけを待つこと、長い作業の途中の経過が届き、短い作業では届かないことを、実際のモデルで確認するテスト（`python3 tests/smoke_waits.py`。前のバージョンのプラグインのフォルダを渡すと、変更前後の結果を並べる）。サインイン済みの `claude` が要る |
 | `tests/smoke_pending.py` | 頼んだ確認の保存、答えた物が一覧から消えること、聞かれたときの一覧を、実際のモデルで確認する |
 | `tests/smoke_effects.py` | hook が止めた後の結果の保存と、コーディネーターが返す一覧と 1 件ずつの前後を、本物のモデルで確かめる |
