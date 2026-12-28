@@ -87,16 +87,7 @@ CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claud
 
 `CLAUDE_CODE_TASK_LIST_ID` が空のセッションでは、フックは何も確かめません。
 
-## Codex で使う
-
-Codex でも、コーディネーターがスレッドに仕事を渡せます。Codex で「コーディネーターとして動いて」と頼むと、skill `coordinator-codex` の手順で、`thread.py` がスレッドを Codex のスレッドとして立てます。
-
-- スレッドの実行環境は、環境変数 `AGENT_COORDINATOR_TOOL` で決めます。`codex` は手元の Codex（`codex exec --worktree`。Codex が管理する worktree で動き、ブランチは `thread-<名前>`）、`codex-cloud` は Codex のクラウド（`codex exec --cloud`）、`claude` は Claude Code です。無ければ、Codex の中で呼ばれたら `codex`、それ以外は `claude` です。
-- 手元の Codex のスレッドは、Codex の標準の機能で扱います。一覧と状態は `codex app-server`（thread/list と thread/read）、名前は thread/name/set、続きは `codex queue --resume`、片づけは `codex archive` と worktree の削除です。最後の返事は、git の共通ディレクトリの `agent-coordinator/reports/<名前>.md` に書きます。
-- クラウドのスレッドは、手元の Codex の一覧に出ないので、git の共通ディレクトリの `agent-coordinator/codex/` に記録します（状態、出力、最後の返事を書いた報告のファイル）。続きは、`codex exec resume --cloud <id>` で頼みます。
-- コーディングエージェントごとの違いは、`scripts/drivers/` の 1 つずつのファイル（`claude.py` ・ `codex.py` ・ `codex_cloud.py`）にあります。`thread.py` は、どれも同じ形で呼びます。
-- hook は、Claude Code の形だけです。Codex では、hook が守らせているルール（返事の形、元の作業コピーへの書き込みの禁止など）は、仕組みでは守られません。
-- クラウドのスレッドは、プラグインが Codex のアカウントで有効になっているときだけ、ルールの skill を読めます。クラウドのスレッドの PR は、`thread.py list` の PR の列に出ません（ブランチの名前が分からないため）。報告のファイルで見ます。
+実行環境ごとの違いは、`scripts/drivers/` のファイル（ローカルは `claude.py`、Claude Projects は `projects.py`）だけが持ちます。Codex への対応は 0.60.0 で外しました。再び対応するときは、ここにファイルを足します（前の実装は、0.59.0 の `codex.py` ・ `codex_cloud.py`）。
 
 ## Claude Projects で使う
 
@@ -127,7 +118,7 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 
 | ツール | クラウドでの動き |
 |---|---|
-| `list` ・ `follow` ・ `wait` | クラウドのスレッドが出した PR（ブランチ `claude/<名前>`）を見る。状態は PR の状態（open ・ merged ・ closed）で、スレッドが作業中かは分からない |
+| `list` ・ `follow` | クラウドのスレッドが出した PR（ブランチ `claude/<名前>`）を見る。状態は PR の状態（open ・ merged ・ closed）で、スレッドが作業中かは分からない |
 | `merge` | ローカルと同じ確認（承認 ・ 食い違い ・ チェック）をして、マージする。マージするかはいつも利用者が決めるので、承認のあとに `approved` を付けたときだけ。承認があれば、説明文に「人の承認が要るか」などの見出しが無い PR もマージする |
 | `accept` ・ `events` ・ `cost` | 動く。実行ログは、プロジェクトのライブラリ（`/mnt/project-files/agent-coordinator-logs/`）に、スレッドごとに 1 つの SQLite で保存する。読むときは全部のスレッドを合わせるので、終わったスレッドの分も読める。ライブラリに書けないときは、コンテナの中に保存する。クラウドには会話の記録のファイルが無いので、`cost` のトークンは出ない |
 | `failures` | 全部のスレッドの、失敗した操作を、エラーの内容ごとに、件数 ・ スレッド ・ 日時を付けて返す |
@@ -138,7 +129,6 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `pending` ・ `pendings` | 利用者に頼んだ確認を保存する ・ 終える ・ 全部のスレッドの確認待ちと担当中の作業を一覧にする。確認のカードは、hook が自動で保存し、答えが届いたら終える。投稿の内容は確認せず、止めない。グラフなどの表示と分析はしない |
 | `totals` | 全部のスレッドの、件数 ・ 失敗 ・ 時間 ・ トークンと、バージョンごとの件数を集計する。クラウドのスレッドのトークンは、Claude がセッションログの取得のツール（`list_events`）を呼んだときに、hook が合計だけを保存する。プロジェクトから PC で動かしたスレッドのログは、`export` で回収した分を含む |
 | `export` | PC のツールをクラウドの会話から呼ぶ。PC の中のログから、そのプロジェクトのスレッドの分だけを返し、クラウドの hook がライブラリに保存する。PC が止まっていても、ログは PC に残るので、再開後に回収できる |
-| `keypoints` | 使えない。要点はプロジェクトの指示にあると返す |
 | `sweep` | 何もしない（スレッドは、プロジェクトの側で閉じる） |
 | `start` ・ `resume` ・ `end` | 使えない。プロジェクトのスレッドのツールで行うよう返す |
 

@@ -66,6 +66,6 @@ def stop(pid):
         pass
 
 
-from . import claude, codex, codex_cloud, projects  # noqa: E402（上の物を、ドライバーが使う）
+from . import claude, projects  # noqa: E402（上の物を、ドライバーが使う）
 
-DRIVERS = {module.NAME: module for module in (claude, codex, codex_cloud, projects)}
+DRIVERS = {module.NAME: module for module in (claude, projects)}

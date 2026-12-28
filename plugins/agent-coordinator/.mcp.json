@@ -26,16 +26,7 @@
               },
               "agent": {
                 "type": "string",
-                "description": "Claude Code のスレッドの Agent の名前（既定は agent-coordinator:thread）。Codex のスレッドには渡さない"
-              },
-              "place": {
-                "type": "string",
-                "enum": [
-                  "claude",
-                  "codex",
-                  "codex-cloud"
-                ],
-                "description": "スレッドの実行環境。渡さなければ、今のコーディングエージェント"
+                "description": "スレッドの Agent の名前（既定は agent-coordinator:thread）"
               },
               "repo": {
                 "type": "string",
@@ -76,7 +67,7 @@
         },
         {
           "name": "follow",
-          "description": "続きの頼み方を 1 行で返す（先頭の語：start ・ wait ・ send ・ resume ・ new）",
+          "description": "続きの頼み方を 1 行で返す（先頭の語：start ・ send ・ resume ・ new）",
           "inputSchema": {
             "properties": {
               "name": {
@@ -105,31 +96,6 @@
               }
             },
             "required": [],
-            "type": "object"
-          }
-        },
-        {
-          "name": "wait",
-          "description": "スレッドが止まるのを待ち、「<名前> <状態>」を返す。seconds を過ぎても動いていれば「<名前> working」を返すので、もう一度呼ぶ",
-          "inputSchema": {
-            "properties": {
-              "name": {
-                "type": "string",
-                "description": "スレッドの名前（小文字の英数字とハイフン）"
-              },
-              "seconds": {
-                "type": "integer",
-                "minimum": 1,
-                "description": "待つ長さ（秒）。既定は 240"
-              },
-              "repo": {
-                "type": "string",
-                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
-              }
-            },
-            "required": [
-              "name"
-            ],
             "type": "object"
           }
         },
@@ -485,24 +451,6 @@
           "description": "PR が MERGED か CLOSED のスレッドを片づける",
           "inputSchema": {
             "properties": {
-              "repo": {
-                "type": "string",
-                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
-              }
-            },
-            "required": [],
-            "type": "object"
-          }
-        },
-        {
-          "name": "keypoints",
-          "description": "プロジェクトの要点を返す。text を渡すと、要点をその全文に置き換える。Claude Projects のクラウドでは使えない（要点は、プロジェクトの指示にある）",
-          "inputSchema": {
-            "properties": {
-              "text": {
-                "type": "string",
-                "description": "新しい要点の全文"
-              },
               "repo": {
                 "type": "string",
                 "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"

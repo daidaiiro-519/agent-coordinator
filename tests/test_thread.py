@@ -61,7 +61,7 @@ class ThreadCommand(unittest.TestCase):
         patcher = mock.patch.dict("os.environ", {"CLAUDE_PLUGIN_DATA": self._data.name, "CLAUDE_CODE_PROJECTS_SESSION": ""})
         patcher.start()
         self.addCleanup(patcher.stop)
-        # Claude Code のスレッドだけを見る（試験が、本物の codex を呼ばない）
+        # Claude Code のスレッドだけを見る
         only = mock.patch.dict(thread.DRIVERS, {"claude": claude}, clear=True)
         only.start()
         self.addCleanup(only.stop)
@@ -646,52 +646,3 @@ class PendingMark(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class KeyPoints(unittest.TestCase):
-    """プロジェクトの要点（memory の無いコーディングエージェントの保存先）。"""
-
-    def setUp(self):
-        local = mock.patch.dict("os.environ", {"CLAUDE_CODE_PROJECTS_SESSION": ""})
-        local.start()
-        self.addCleanup(local.stop)
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.root = pathlib.Path(self.tmp.name)
-        for name, value in (("repo", lambda: self.root), ("common_dir", lambda root: self.root / ".git")):
-            patcher = mock.patch.object(thread, name, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-
-    def run_command(self, *args):
-        out = io.StringIO()
-        with mock.patch("sys.stdout", out):
-            thread.main(["keypoints", *args])
-        return out.getvalue()
-
-    def test_says_so_when_there_are_none_then_replaces_and_shows_them(self):
-        self.assertEqual(self.run_command(), "要点は、まだ無い。\n")
-        source = self.root / "new.md"
-        source.write_text("- ゴール：x\n- repo-a：API\n\n", encoding="utf-8")
-        self.assertEqual(self.run_command(str(source)), "- ゴール：x\n- repo-a：API\n")
-        self.assertEqual((self.root / ".git/agent-coordinator/key-points.md").read_text(encoding="utf-8"), "- ゴール：x\n- repo-a：API\n")
-        source.write_text("- ゴール：y\n", encoding="utf-8")
-        self.run_command(str(source))
-        self.assertEqual(self.run_command(), "- ゴール：y\n")
-
-    def test_a_file_that_cannot_be_read_fails_and_keeps_the_key_points(self):
-        source = self.root / "new.md"
-        source.write_text("- ゴール：x\n", encoding="utf-8")
-        self.run_command(str(source))
-        with mock.patch("sys.stderr", io.StringIO()) as err, self.assertRaises(SystemExit):
-            thread.main(["keypoints", str(self.root / "missing.md")])
-        self.assertIn("読めない", err.getvalue())
-        self.assertEqual(self.run_command(), "- ゴール：x\n")
-
-    def test_a_place_that_cannot_be_written_fails_with_the_next_step(self):
-        source = self.root / "new.md"
-        source.write_text("- ゴール：x\n", encoding="utf-8")
-        (self.root / ".git").write_text("", encoding="utf-8")  # フォルダを作れない
-        with mock.patch("sys.stderr", io.StringIO()) as err, self.assertRaises(SystemExit):
-            thread.main(["keypoints", str(source)])
-        self.assertIn("サンドボックスの外", err.getvalue())

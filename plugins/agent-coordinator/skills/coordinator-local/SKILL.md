@@ -26,7 +26,6 @@ description: "コーディネーターのローカル（Claude Code CLI）での
 |---|---|---|
 | 1 | 同じ目的のスレッドがある | そのスレッドで手順 4 へ進む |
 | 2 | memory が使えず、要点を書けない | 別の場所に逃がさず、利用者に伝えて扱いを聞く |
-| 3 | スレッドを Codex で進める | ツール `start` の `place` に `codex`（クラウドなら `codex-cloud`）を渡す。`agent` は渡さず、`model` は、利用者が Codex のモデルを指定したときだけ渡す。メッセージ「開始」は送らない（Codex のスレッドは、依頼文だけで始まり、結果は PR と報告のファイルで返す） |
 | 5 | 返信が、スレッドからのエスカレーション | `SendMessage` でスレッドの名前あてに答える |
 | 5 | 完了条件を満たさない | 足りない点を、スレッドに頼む |
 | 5 | 利用者が直しを求めた | ツール `accept` で積んだ受け入れの一覧と一緒に、スレッドに頼む |
@@ -38,6 +37,6 @@ description: "コーディネーターのローカル（Claude Code CLI）での
 - 要点を自分で書き換えた後は、書き換えた内容で振り分ける（`MEMORY.md` は、会話の途中では読み込み直されないため）。
 - リポジトリのルールは CLAUDE.md に置き、要点には置かない。
 - 共有のタスク一覧（`TaskList`）は、動いている作業と、依存（`TaskUpdate` の `addBlockedBy`）の確認にだけ使う（完了したタスクは、一覧から消えることがあるため）。
-- 見張りは、`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で実行する（止まったら知らせが来る。ツール `wait` は使わない）。
+- 見張りは、`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で実行する（止まったら知らせが来る）。
 - MCP のツールが使えないときは、同じ名前のコマンドを `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py` で実行する（引数は `thread.py help`）。
 - 依頼文の返信先には、このエージェント自身の名前（`ListAgents` に出る名前）を書き、返信は `SendMessage` で送るよう書く。

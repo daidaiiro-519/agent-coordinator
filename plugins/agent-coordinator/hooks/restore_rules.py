@@ -35,10 +35,6 @@ LEAD_ROLE = {
         "このセッションは、agent-coordinator のコーディネーター（agent-coordinator:coordinator）として起動しています。"
         "ここまでの会話で自分で作業していても、これからは次のルールと手順に従い、作業の依頼はスレッドに渡してください。"
     ),
-    "coordinator-codex": (
-        "このセッションは、agent-coordinator のコーディネーターとして動いています。"
-        "これからは次のルールと手順に従い、作業の依頼はスレッドに渡してください。"
-    ),
     "thread": (
         "このセッションは、agent-coordinator のスレッドとして起動しています。"
         "ここまでの会話のやり方より先に、次のルールに従ってください。"
@@ -58,7 +54,7 @@ LEAD = (
 
 PLUGIN_NAME = "agent-coordinator"
 COMPACTS = "_compacts"  # state に数える、この会話で見た compact の回数
-SKILLS = ("coordinator-rules", "coordinator-local", "coordinator-projects", "coordinator-codex", "thread-rules")
+SKILLS = ("coordinator-rules", "coordinator-local", "coordinator-projects", "thread-rules")
 MAX_CHARS = 9000
 # hook が返す追加の文脈は、10,000 文字を超えると、ファイルに保存され、先頭 2,000 文字のプレビューしか渡らない（公式文書）。
 # 規則が切られないよう、記録の節は、余裕（500 文字）を残した残りに収める。
@@ -66,7 +62,6 @@ HOOK_LIMIT = 10_000
 HOOK_MARGIN = 500
 ROLE_SKILLS = {
     "coordinator": ("coordinator-rules", "coordinator-local"),
-    "coordinator-codex": ("coordinator-rules", "coordinator-codex"),
     "thread": ("thread-rules",),
 }
 
@@ -263,8 +258,6 @@ def inject(env, raw_input, stdout, plugin_root=None):
         transcript = data.get("transcript_path")
         compact = event_name == "SessionStart" and data.get("source") == "compact"
         role = session_role(env, data)
-        if role == "coordinator" and role_module.on_codex(env):
-            role = "coordinator-codex"
         entries = []
         if isinstance(transcript, str) and transcript:
             entries = read_lines(transcript)

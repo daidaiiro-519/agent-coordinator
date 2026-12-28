@@ -1,6 +1,4 @@
 import importlib.util
-import io
-import json
 import pathlib
 import tempfile
 import types
@@ -13,8 +11,6 @@ SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "plugins" / "agent-coord
 spec = importlib.util.spec_from_file_location("coordinator_mcp", SCRIPTS / "mcp.py")
 mcp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mcp)
-
-CODEX = {"x-codex-turn-metadata": {}, "threadId": "t-1"}
 
 
 class Run:
@@ -29,22 +25,18 @@ class Run:
 
 
 class Commands(unittest.TestCase):
-    def call(self, name, arguments, meta=None, run=None):
+    def call(self, name, arguments, run=None):
         run = run or Run()
-        with mock.patch.object(mcp.role, "remember", return_value=False):
-            return mcp.call(name, arguments, meta, run), run
+        return mcp.call(name, arguments, run), run
 
     def test_each_tool_runs_the_command_of_the_same_name(self):
         cases = [
             ("start", {"name": "a", "request": "依頼"}, ["start", "a", "agent-coordinator:thread", "default", "依頼"]),
-            ("start", {"name": "a", "request": "依頼", "place": "codex"}, ["start", "a", "-", "default", "依頼"]),
             ("start", {"name": "a", "request": "依頼", "agent": "x:thread", "model": "sonnet"}, ["start", "a", "x:thread", "sonnet", "依頼"]),
             ("resume", {"name": "a", "request": "続き"}, ["resume", "a", "続き"]),
             ("follow", {"name": "a"}, ["follow", "a"]),
             ("end", {"name": "a"}, ["end", "a"]),
             ("list", {}, ["list"]),
-            ("wait", {"name": "a"}, ["wait", "a", str(mcp.WAIT_SECONDS)]),
-            ("wait", {"name": "a", "seconds": 30}, ["wait", "a", "30"]),
             ("merge", {"name": "a"}, ["merge", "a"]),
             ("merge", {"name": "a", "approved": True}, ["merge", "a", "--approved"]),
             ("accept", {"name": "a", "note": "直す"}, ["accept", "a", "直す"]),
@@ -73,7 +65,6 @@ class Commands(unittest.TestCase):
             ("pending", {"end": True, "key": "cse_a:1"}, ["pending", "--end", "cse_a:1"]),
             ("pendings", {}, ["pendings"]),
             ("sweep", {}, ["sweep"]),
-            ("keypoints", {}, ["keypoints"]),
         ]
         for name, arguments, expected in cases:
             result, run = self.call(name, arguments)
@@ -91,10 +82,6 @@ class Commands(unittest.TestCase):
         for name in mcp.TOOLS:
             self.assertIn(f"thread.py {name}", usage)
 
-    def test_place_chooses_where_the_thread_runs(self):
-        run = self.call("start", {"name": "a", "request": "依頼", "place": "codex-cloud"})[1]
-        self.assertEqual(run.calls[0][1]["env"]["AGENT_COORDINATOR_TOOL"], "codex-cloud")
-
     def test_a_failed_command_returns_its_output_as_an_error(self):
         result = self.call("list", {}, run=Run(1, "", "読めない\n"))[0]
         self.assertEqual(result, {"content": [{"type": "text", "text": "読めない"}], "isError": True})
@@ -105,62 +92,17 @@ class Commands(unittest.TestCase):
             self.assertTrue(result["isError"])
             self.assertEqual(run.calls, [])
 
-    def test_new_key_points_go_through_a_file_that_is_removed(self):
-        seen = {}
-
-        def run(argv, **kw):
-            seen["text"] = pathlib.Path(argv[3]).read_text(encoding="utf-8")
-            seen["path"] = pathlib.Path(argv[3])
-            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
-        result = self.call("keypoints", {"text": "- ゴール：x\n"}, run=run)[0]
-        self.assertEqual(seen["text"], "- ゴール：x\n")
-        self.assertFalse(seen["path"].exists())
-        self.assertEqual(result["content"][0]["text"], "（出力は無い）")
-
-
-class CodexSession(unittest.TestCase):
-    def test_the_codex_conversation_id_reaches_thread_py_and_is_recorded_as_the_coordinator(self):
-        run = Run()
-        with mock.patch.object(mcp.role, "remember", return_value=True) as remember, mock.patch.object(mcp.role, "start_sweep") as sweep:
-            mcp.call("list", {}, CODEX, run)
-        self.assertEqual(run.calls[0][1]["env"]["CODEX_THREAD_ID"], "t-1")
-        remember.assert_called_once_with("t-1")
-        self.assertEqual(sweep.call_args[0][1], "t-1")
-
-    def test_a_thread_started_from_codex_takes_no_agent_unless_it_is_placed_on_claude(self):
-        for arguments, agent in (({"name": "a", "request": "x"}, "-"), ({"name": "a", "request": "x", "place": "claude"}, "agent-coordinator:thread")):
-            run = Run()
-            with mock.patch.object(mcp.role, "remember", return_value=False):
-                mcp.call("start", arguments, CODEX, run)
-            self.assertEqual(run.calls[0][0][2], agent)
-
-    def test_the_sweep_starts_only_when_the_coordinator_is_newly_recorded(self):
-        with mock.patch.object(mcp.role, "remember", return_value=False), mock.patch.object(mcp.role, "start_sweep") as sweep:
-            mcp.call("list", {}, CODEX, Run())
-        sweep.assert_not_called()
-
-    def test_a_call_that_is_not_from_codex_records_nothing(self):
-        run = Run()
-        with mock.patch.dict(mcp.os.environ, {}, clear=False), mock.patch.object(mcp.role, "remember") as remember:
-            mcp.os.environ.pop("CODEX_THREAD_ID", None)
-            mcp.call("list", {}, {"threadId": "t-1"}, run)
-        remember.assert_not_called()
-        self.assertNotIn("CODEX_THREAD_ID", run.calls[0][1]["env"])
-
 
 class Folder(unittest.TestCase):
-    def test_codex_tells_the_folder_in_the_call_and_claude_code_in_the_environment(self):
-        codex = {"x-codex-turn-metadata": {"workspaces": {"/repo/codex": {}}}, "threadId": "t-1"}
-        self.assertEqual(mcp.folder(codex, {"CLAUDE_PROJECT_DIR": "/repo/claude"}), "/repo/codex")
-        self.assertEqual(mcp.folder(None, {"CLAUDE_PROJECT_DIR": "/repo/claude"}), "/repo/claude")
-        self.assertEqual(mcp.folder(None, {}), mcp.os.getcwd())
-        self.assertEqual(mcp.folder({"x-codex-turn-metadata": {}}, {"CLAUDE_PROJECT_DIR": "/repo/claude"}), mcp.os.getcwd())
+    def test_claude_code_tells_the_folder_in_the_environment(self):
+        self.assertEqual(mcp.folder({"CLAUDE_PROJECT_DIR": "/repo/claude"}), "/repo/claude")
+        self.assertEqual(mcp.folder({}), mcp.os.getcwd())
 
     def test_the_command_runs_in_that_folder(self):
         run = Run()
-        with mock.patch.object(mcp.role, "remember", return_value=False):
-            mcp.call("list", {}, {"x-codex-turn-metadata": {"workspaces": {"/repo/codex": {}}}, "threadId": "t-1"}, run)
-        self.assertEqual(pathlib.Path(run.calls[0][1]["cwd"]), pathlib.Path("/repo/codex"))
+        with mock.patch.dict(mcp.os.environ, {"CLAUDE_PROJECT_DIR": "/repo/claude"}):
+            mcp.call("list", {}, run)
+        self.assertEqual(pathlib.Path(run.calls[0][1]["cwd"]), pathlib.Path("/repo/claude"))
 
 
 class Repositories(unittest.TestCase):
@@ -178,7 +120,7 @@ class Repositories(unittest.TestCase):
     def call(self, name, arguments, run=None):
         run = run or Run()
         with mock.patch.dict(mcp.os.environ, {"CLAUDE_PROJECT_DIR": str(self.base)}):
-            return mcp.call(name, arguments, None, run), [kw["cwd"] for _, kw in run.calls]
+            return mcp.call(name, arguments, run), [kw["cwd"] for _, kw in run.calls]
 
     def test_the_only_repository_below_is_used(self):
         self.add("a")
@@ -187,14 +129,14 @@ class Repositories(unittest.TestCase):
 
     def test_reading_tools_cover_every_repository(self):
         self.add("b", "a")
-        for name in ("list", "events", "cost", "keypoints"):
+        for name in ("list", "events", "cost"):
             result, places = self.call(name, {})
             self.assertEqual(places, [str(self.base / "a"), str(self.base / "b")], name)
             self.assertEqual(result, {"content": [{"type": "text", "text": "## a\nok\n\n## b\nok"}], "isError": False})
 
     def test_other_tools_ask_which_repository_and_do_not_run(self):
         self.add("a", "b")
-        for name, arguments in (("start", {"name": "x", "request": "y"}), ("merge", {"name": "x"}), ("sweep", {}), ("keypoints", {"text": "y"})):
+        for name, arguments in (("start", {"name": "x", "request": "y"}), ("merge", {"name": "x"}), ("sweep", {})):
             result, places = self.call(name, arguments)
             self.assertTrue(result["isError"])
             self.assertIn("a ・ b", result["content"][0]["text"])
@@ -240,21 +182,20 @@ class Protocol(unittest.TestCase):
             self.assertEqual(tool.description, mcp.TOOLS[tool.name]["description"])
             self.assertEqual(tool.input_schema, mcp.TOOLS[tool.name]["inputSchema"])
 
-    def test_a_call_returns_what_the_tool_returns_and_passes_the_meta(self):
+    def test_a_call_returns_what_the_tool_returns(self):
         seen = {}
 
-        def call(name, arguments, meta, run=None):
-            seen.update(name=name, arguments=arguments, meta=meta)
+        def call(name, arguments, run=None):
+            seen.update(name=name, arguments=arguments)
             return {"content": [{"type": "text", "text": "ok"}], "isError": False}
 
         async def body(client):
-            return await client.call_tool("list", {}, meta=CODEX)
+            return await client.call_tool("list", {"repo": "a"})
 
         with mock.patch.object(mcp, "call", call):
             result = self.talk(body)
         self.assertEqual((result.content[0].text, result.is_error), ("ok", False))
-        self.assertEqual((seen["name"], seen["meta"]["threadId"]), ("list", "t-1"))
-        self.assertIn("x-codex-turn-metadata", seen["meta"])
+        self.assertEqual(seen, {"name": "list", "arguments": {"repo": "a"}})
 
     def test_an_unknown_tool_gets_an_error(self):
         from mcp import MCPError
@@ -266,13 +207,13 @@ class Protocol(unittest.TestCase):
 
         self.assertEqual(self.talk(body).code, -32602)
 
-    def test_a_waiting_tool_does_not_hold_up_the_others(self):
+    def test_a_slow_tool_does_not_hold_up_the_others(self):
         import time
 
         import anyio
 
-        def call(name, arguments, meta, run=None):
-            if name == "wait":
+        def call(name, arguments, run=None):
+            if name == "merge":
                 time.sleep(2)
             return {"content": [{"type": "text", "text": name}], "isError": False}
 
@@ -284,13 +225,13 @@ class Protocol(unittest.TestCase):
                 order.append(name)
 
             async with anyio.create_task_group() as group:
-                group.start_soon(go, "wait")
+                group.start_soon(go, "merge")
                 await anyio.sleep(0.2)
                 group.start_soon(go, "list")
             return order
 
         with mock.patch.object(mcp, "call", call):
-            self.assertEqual(self.talk(body), ["list", "wait"])
+            self.assertEqual(self.talk(body), ["list", "merge"])
 
 
 if __name__ == "__main__":

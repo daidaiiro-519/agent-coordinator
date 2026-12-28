@@ -154,19 +154,6 @@ class Claims(unittest.TestCase):
             events.record_here(kind="thread_merge", thread="search", role="coordinator")
         self.assertIn("担当中の作業 0 件", self.cli(two, "claims"))
 
-    def test_codex_conversations_are_told_apart(self):
-        """Codex のツールの呼び出しには、CLAUDE_CODE_SESSION_ID が無い。会話の id（CODEX_THREAD_ID）で、自分の担当を見分ける。"""
-        local = {k: v for k, v in self.a.items() if not k.startswith("CLAUDE_CODE_")}
-        one, two = ({**local, "CODEX_THREAD_ID": t} for t in ("t-1", "t-2"))
-        self.cli(one, "claim", "検索画面", "ボタンの変更")
-        listed = self.cli(one, "claims")
-        self.assertIn("番号 t-1:", listed)
-        self.assertIn("（この会話）", listed)
-        self.assertNotIn("（この会話）", self.cli(two, "claims"))
-        self.assertIn("検索画面", self.cli(two, "claim", "一覧画面", "並べ替え"))
-        self.assertIn("担当を終えた 1 件", self.cli(two, "claim", "--end"))
-        self.assertIn("対象「検索画面」", self.cli(one, "claims"))
-
     def test_broken_input_never_stops_the_work(self):
         for raw in ("", "{", "[]", "null"):
             self.assertIsNone(self.hook(self.a, "PreToolUse", raw=raw))

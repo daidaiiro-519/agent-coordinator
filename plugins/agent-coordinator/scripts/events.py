@@ -75,8 +75,8 @@ def repo_root(cwd):
 
 
 def session_id():
-    """この会話の id。Codex のツールの呼び出しでは CODEX_THREAD_ID（mcp.py が渡す）、Claude Code では CLAUDE_CODE_SESSION_ID。"""
-    return os.environ.get("CODEX_THREAD_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID")
+    """この会話の id。Claude Code が CLAUDE_CODE_SESSION_ID で渡す。"""
+    return os.environ.get("CLAUDE_CODE_SESSION_ID")
 
 
 LIBRARY = "/mnt/project-files"  # Claude Projects のクラウドのスレッドが共有する、プロジェクトのファイルの保存場所
@@ -802,7 +802,7 @@ def cost_report(path, repo, reuse_window=3600, projects=None):
                 th["first_write"] = (th["first_write"] or 0.0) + written * COST_WEIGHT["write"]
                 th["first_base"] += _cost(*vals)
     for name, where in tools.items():
-        # トークンの記録が無いスレッド（Codex のクラウドなど）も、実行環境 ・ マージ ・ 受け入れの指摘を数える行を足す
+        # トークンの記録が無いスレッド（0.60.0 より前の、Codex のスレッドなど）も、実行環境 ・ マージ ・ 受け入れの指摘を数える行を足す
         if where != "claude" and name not in threads:
             threads[name] = dict(_thread_row(name, tools), tokens_known=False)
     for r in rows:

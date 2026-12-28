@@ -2,16 +2,14 @@
 """コーディネーターのスレッドを立てる・再開する・一覧にする・片づける。
 
 スレッドを動かすコーディングエージェントごとの違い（立て方 ・ 一覧 ・ 続き ・ 片づけ）は、drivers/ のドライバーが持つ。このファイルは、どのドライバーも同じ形で呼ぶ。
-スレッドの実行環境：環境変数 AGENT_COORDINATOR_TOOL（claude ・ codex ・ codex-cloud）で決める。無ければ、Codex の中で呼ばれたら codex、Claude Projects のクラウドの中なら projects、それ以外は claude。
+スレッドの実行環境：環境変数 AGENT_COORDINATOR_TOOL（claude ・ projects）で決める。無ければ、Claude Projects のクラウドの中なら projects、それ以外は claude。
 - claude：Claude Code の背景のセッション。.claude/worktrees/<名前>（ブランチ worktree-<名前>）で動く。
-- codex：手元の Codex。Codex が管理する worktree（ブランチ thread-<名前>）で動く。<Agent> は使わない（- を渡す）。<モデル> は Codex のモデルの名前か default。
-- codex-cloud：Codex のクラウド。<Agent> と <モデル> は codex と同じ。
 - projects：Claude Projects のクラウドのスレッド。渡された PR を見る ・ マージするだけで、立てる ・ 続き ・ 片づけは、プロジェクトのスレッドのツールで行う。
 
 thread.py help    コマンドと引数の一覧を出す
 thread.py start <名前> <Agent> <モデル> <依頼文>
 thread.py resume <名前> <続きの依頼>
-thread.py follow <名前>    続きの頼み方を 1 行で出す（先頭の語、タブ、理由）。語は start（その名前のスレッドが無い）・wait（Codex のスレッドが動いている。止まるのを待つ）・send（キャッシュが有効で動いている）・resume（キャッシュが有効で止まっている）・new（キャッシュが無い。別の名前で新しく start し、前のスレッドの PR と報告の場所を依頼文に書く）。
+thread.py follow <名前>    続きの頼み方を 1 行で出す（先頭の語、タブ、理由）。語は start（その名前のスレッドが無い）・send（キャッシュが有効で動いている）・resume（キャッシュが有効で止まっている）・new（キャッシュが無い。別の名前で新しく start し、前のスレッドの PR と報告の場所を依頼文に書く）。
 thread.py list    名前・状態・sessionId・PR・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか
 thread.py wait <名前> [<秒>]    スレッドの状態が working でなくなるまで 5 秒おきに見て、変わったら「<名前> <状態>」を 1 行出して終わる（スレッドの一覧を見るだけで、モデルは呼ばない）。<秒> を渡すと、その秒数を過ぎても working なら「<名前> working」を出して終わる。
     状態は done（終わった）・blocked（承認などで止まった）・stopped・failed など。一覧に出なくなったときは「<名前> 見つからない」。
@@ -38,29 +36,25 @@ thread.py pending --end [<番号>]    この会話の確認待ちを終える（
 thread.py totals    全部のリポジトリの記録の、スレッドごとの件数と時間とトークン、バージョンごとの件数を出す（Claude Projects のクラウドでは、ライブラリに保存した全部のスレッド）
 thread.py export <プロジェクトの id> [<番号>]    PC で、そのプロジェクトのスレッドの記録を、ライブラリに保存するための文にして出す（番号より後の分）
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
-thread.py keypoints [<ファイル>]    プロジェクトの要点を出す。<ファイル> を渡すと、要点をその中身に置き換える（memory の無いコーディングエージェントの保存先。Claude Code は memory を使う）
 """
-import datetime, json, os, pathlib, re, subprocess, sys, time
+import datetime, os, pathlib, re, subprocess, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import effects
 import events
 import pending
 import pulls
-from drivers import DRIVERS, common_dir
+from drivers import DRIVERS
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "hooks"))
-import role
 
 PLUGIN = pathlib.Path(__file__).resolve().parent.parent
 
 
 def tool():
-    """スレッドの実行環境（ドライバーの名前）。環境変数 AGENT_COORDINATOR_TOOL で決める。無ければ、Codex の中で呼ばれたら codex、Claude Projects のクラウドの中なら projects、それ以外は claude。"""
+    """スレッドの実行環境（ドライバーの名前）。環境変数 AGENT_COORDINATOR_TOOL で決める。無ければ、Claude Projects のクラウドの中なら projects、それ以外は claude。"""
     chosen = os.environ.get("AGENT_COORDINATOR_TOOL", "")
     if chosen in DRIVERS:
         return chosen
-    if os.environ.get("CODEX_THREAD_ID"):
-        return "codex"
     return "projects" if pulls.cloud() else "claude"
 
 
@@ -106,7 +100,7 @@ def show_cost():
         i, r, w, o = t["tokens"]
         print(f"{head}\t{i}\t{r}\t{w}\t{o}\t{t['cost'] / 1000:.0f}\t{'-' if t['first_write'] is None else format(t['first_write'] / 1000, '.0f')}\t{t['expired']}\t{t['expired_write'] / 1000:.0f}")
     if any(not t["tokens_known"] for t in rep["threads"]):
-        print("トークンが「-」のスレッドは、トークンを読めなかった（Codex のクラウドは、手元に会話の記録が無い）")
+        print("トークンが「-」のスレッドは、トークンを読めなかった（手元に会話の記録が無い）")
     total, first, base = rep["total_cost"], rep["first_write_cost"], rep["first_base_cost"]
     print(f"合計 費用の目安 {total / 1000:.0f}k（基準入力トークン換算：読み 0.1、書き 2、出力 5）" if total else "合計 0")
     if base:
@@ -594,24 +588,6 @@ def sweep():
         end(name, row)
 
 
-def keypoints(source=None):
-    """プロジェクトの要点を出す。source（ファイル）があれば、要点をその中身に置き換える。保存先は、git の共通のフォルダ（リポジトリには入らない）。"""
-    if pulls.cloud():
-        fail("Claude Projects の要点は、プロジェクトの指示の「## プロジェクトの要点」の節にあります。ここでは読み書きしません（コーディネーターが get_project_settings で読み、update_project_settings で書く）。")
-    path = common_dir(repo()) / "agent-coordinator" / "key-points.md"
-    if source is not None:
-        try:
-            text = pathlib.Path(source).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as error:
-            fail(f"{source} を読めない（{error}）。要点の全文を書いたファイルを渡してください。")
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text.rstrip("\n") + "\n", encoding="utf-8")
-        except OSError as error:
-            fail(f"要点を {path} に書けない（{error}）。サンドボックスの中で実行しているなら、サンドボックスの外での実行を求めて、同じコマンドをやり直してください。")
-    print(path.read_text(encoding="utf-8").rstrip("\n") if path.exists() else "要点は、まだ無い。")
-
-
 def end(name, row=None):
     root = repo()
     row = row or find(root, name)
@@ -627,7 +603,6 @@ def end(name, row=None):
 
 
 def main(a):
-    role.remember_codex_coordinator()
     if a[:1] == ["start"] and len(a) == 5:
         start(*a[1:])
     elif a[:1] == ["resume"] and len(a) == 3:
@@ -682,8 +657,6 @@ def main(a):
         export(a[1], *(int(x) for x in a[2:]))
     elif a == ["sweep"]:
         sweep()
-    elif a[:1] == ["keypoints"] and len(a) in (1, 2):
-        keypoints(*a[1:])
     elif a == ["help"]:
         print(usage())
     else:
@@ -695,7 +668,7 @@ def run(a):
     try:
         main(a)
     except FileNotFoundError as error:
-        if error.filename not in DRIVERS and error.filename != "codex":
+        if error.filename not in DRIVERS:
             raise
         fail(f"{error.filename} のコマンドが見つからない。{error.filename} が入っていないなら、ほかの実行環境でスレッドを立ててください（環境変数 AGENT_COORDINATOR_TOOL。付けなければ、今のコーディングエージェントで立てる）。")
     except ValueError as error:

@@ -1,6 +1,6 @@
 """Windows でも日本語が化けないことの検査。
 
-Windows では、パイプにつないだ Python の標準入出力の既定が cp932 になる。Claude Code と Codex は UTF-8 で読み書きするので、
+Windows では、パイプにつないだ Python の標準入出力の既定が cp932 になる。Claude Code は UTF-8 で読み書きするので、
 MCP のツールの説明や hook の理由が化け、日本語の引数を受け取ると読めずに落ちる。PYTHONIOENCODING=cp932 で、その状態を Linux で真似て確かめる。
 """
 import importlib.util
@@ -22,7 +22,7 @@ NAME = "日本語の名前"
 
 
 def run_raw(argv, data="", env=None):
-    """UTF-8 のバイト列を渡し、出力をバイト列のまま受け取る（Claude Code と Codex と同じく、UTF-8 として読む）。"""
+    """UTF-8 のバイト列を渡し、出力をバイト列のまま受け取る（Claude Code と同じく、UTF-8 として読む）。"""
     return subprocess.run(argv, input=data.encode("utf-8"), capture_output=True, timeout=60, env={**WINDOWS_LIKE, **(env or {})})
 
 
@@ -103,7 +103,7 @@ class Utf8EvenWhenTheDefaultIsCp932(unittest.TestCase):
         def run(argv, **kw):
             seen.update(kw)
             return subprocess.CompletedProcess(argv, 0, "", "")
-        mcp.call("list", {}, None, run)
+        mcp.call("list", {}, run)
         self.assertEqual(seen["encoding"], "utf-8")
 
     def test_the_error_handlers_stay(self):
@@ -115,7 +115,7 @@ class Utf8EvenWhenTheDefaultIsCp932(unittest.TestCase):
 
 class EveryTextSubprocessNamesItsEncoding(unittest.TestCase):
     def test_text_true_comes_with_utf8(self):
-        """text=True だけでは、Windows で cp932 として読み書きし、UTF-8 で話す子プロセス（claude、codex、gh、git、thread.py）と合わない。"""
+        """text=True だけでは、Windows で cp932 として読み書きし、UTF-8 で話す子プロセス（claude、gh、git、thread.py）と合わない。"""
         missing = []
         for path in sorted(PLUGIN.rglob("*.py")):
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):

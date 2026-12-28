@@ -2,7 +2,7 @@
 """各プラグインの .mcp.json のツールの一覧（toolListing）を、MCP サーバーが実際に返す一覧（tools/list）にそろえる。
 
 Claude Projects のクラウドのスレッドは、toolListing の無いプラグインの MCP サーバーを起動しても、ツールを Claude に出さない（2026-12-24 に確かめた）。
-toolListing は公式の文書に無い欄なので、出なくなったら、まずここを疑う。Codex が読む mcp.json は変えない。
+toolListing は公式の文書に無い欄なので、出なくなったら、まずここを疑う。
 
 使い方（uv が要る）：
   python3 scripts/sync_tool_listing.py          一覧を書き直す

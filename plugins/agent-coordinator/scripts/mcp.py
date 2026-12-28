@@ -6,24 +6,17 @@
 """スレッドの操作（thread.py のコマンド）を、MCP のツールとして出すサーバー（stdio）。
 
 ツールとコマンドは、同じ名前で 1 対 1。ツールは、thread.py を、会話の作業フォルダ（folder）で実行して、その出力を返す（失敗は isError）。
-Codex は、シェルのコマンドをサンドボックスの中で実行するので、スレッドを扱う thread.py が動かない。MCP のサーバーは、サンドボックスの外で動く。
-Claude Code の見張り（止まったら知らせが来る）は、thread.py wait を Monitor で動かす。ツールの wait は、時間の上限があるコーディングエージェント（Codex）のための物。
-Codex は、ツールの呼び出しに会話の id（_meta の threadId）を付ける。それを CODEX_THREAD_ID として thread.py に渡し（実行環境が決まる）、その会話をコーディネーターとして記録する（Bash の hook が、thread.py のコマンドを見て行うことと同じ）。
 やり取り（JSON-RPC、プロトコルの版、stdio の文字コード）は、公式の MCP Python SDK（mcp パッケージ）の低レベルの Server に任せ、手で書いたツールの説明と inputSchema をそのまま出す。
 起動は uv run（上の依存を uv が入れる）。SDK は build_server と serve の中でだけ読むので、ツールの部分の試験は SDK 無しでも動く。
 """
-import json, os, pathlib, subprocess, sys, tempfile
+import os, pathlib, subprocess, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "hooks"))
-import role
-
 THREAD = pathlib.Path(__file__).resolve().parent / "thread.py"
-WAIT_SECONDS = 240  # wait のツールが、1 回の呼び出しで待つ長さの既定。Codex は、ツールの呼び出しを 300 秒で打ち切る（0.179.0 の実測）ので、それより短くする
-
 NAME = {"type": "string", "description": "スレッドの名前（小文字の英数字とハイフン）"}
 TEXT = {"type": "string"}
 REPO = {"type": "string", "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"}
-EVERY = ("list", "events", "cost", "keypoints")  # 読むだけのツール。repo を渡さず、リポジトリがいくつもあれば、全部について返す
+EVERY = ("list", "events", "cost")  # 読むだけのツール。repo を渡さず、リポジトリがいくつもあれば、全部について返す
 CLOUD = "。Claude Projects のクラウドでは使えない（プロジェクトのスレッドのツールで行う）"
 
 
@@ -35,14 +28,11 @@ TOOLS = {
     "start": spec("スレッドを立てる" + CLOUD, {
         "name": NAME, "request": {**TEXT, "description": "依頼文"},
         "model": {**TEXT, "description": "モデルの名前。渡さなければ、実行環境の既定のモデル"},
-        "agent": {**TEXT, "description": "Claude Code のスレッドの Agent の名前（既定は agent-coordinator:thread）。Codex のスレッドには渡さない"},
-        "place": {"type": "string", "enum": ["claude", "codex", "codex-cloud"], "description": "スレッドの実行環境。渡さなければ、今のコーディングエージェント"}},
+        "agent": {**TEXT, "description": "スレッドの Agent の名前（既定は agent-coordinator:thread）"}},
         ["name", "request"]),
     "resume": spec("止まっているスレッドに、続きを頼む" + CLOUD, {"name": NAME, "request": {**TEXT, "description": "続きの依頼"}}, ["name", "request"]),
-    "follow": spec("続きの頼み方を 1 行で返す（先頭の語：start ・ wait ・ send ・ resume ・ new）", {"name": NAME}, ["name"]),
+    "follow": spec("続きの頼み方を 1 行で返す（先頭の語：start ・ send ・ resume ・ new）", {"name": NAME}, ["name"]),
     "list": spec("このリポジトリのスレッドの一覧（名前 ・ 状態 ・ PR ・ 報告のファイルなど）を返す。Claude Projects のクラウドでは、スレッドが出した PR の一覧（名前は、ブランチの claude/ から後ろ）"),
-    "wait": spec("スレッドが止まるのを待ち、「<名前> <状態>」を返す。seconds を過ぎても動いていれば「<名前> working」を返すので、もう一度呼ぶ", {
-        "name": NAME, "seconds": {"type": "integer", "minimum": 1, "description": f"待つ長さ（秒）。既定は {WAIT_SECONDS}"}}, ["name"]),
     "merge": spec("承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする。Claude Projects のクラウドでは、いつも利用者の承認が要る", {
         "name": NAME, "approved": {"type": "boolean", "description": "利用者がマージを承認したあとに true"}}, ["name"]),
     "end": spec("スレッドを片づける" + CLOUD, {"name": NAME}, ["name"]),
@@ -71,69 +61,51 @@ TOOLS = {
     "export": spec("PC で使う。プロジェクトから PC で動かしたスレッドの実行ログだけを返す。クラウドの会話から呼ぶと、hook が結果をライブラリに保存する", {
         "project": {**TEXT, "description": "プロジェクトの id（chan_…）"}, "after": {"type": "integer", "minimum": 0, "description": "前回までに回収した番号。既定は 0"}}, ["project"]),
     "sweep": spec("PR が MERGED か CLOSED のスレッドを片づける"),
-    "keypoints": spec("プロジェクトの要点を返す。text を渡すと、要点をその全文に置き換える。Claude Projects のクラウドでは使えない（要点は、プロジェクトの指示にある）", {"text": {**TEXT, "description": "新しい要点の全文"}}),
 }
 
 
-def command(name, a, on_codex=False):
-    """ツールの引数から、thread.py の引数と、足す環境変数を作る。作れないときは、理由の文を返す。on_codex は、Codex の会話からの呼び出しか。"""
-    env = {}
+def command(name, a):
+    """ツールの引数から、thread.py の引数を作る。作れないときは、理由の文を返す。"""
     if name == "start":
-        if a.get("place"):
-            env["AGENT_COORDINATOR_TOOL"] = a["place"]
-        claude = a.get("place") == "claude" or (not a.get("place") and not on_codex)  # Agent を使うのは、Claude Code のスレッドだけ
-        return ["start", a["name"], a.get("agent") or "agent-coordinator:thread" if claude else "-", a.get("model") or "default", a["request"]], env
+        return ["start", a["name"], a.get("agent") or "agent-coordinator:thread", a.get("model") or "default", a["request"]]
     if name in ("resume",):
-        return ["resume", a["name"], a["request"]], env
+        return ["resume", a["name"], a["request"]]
     if name in ("follow", "end"):
-        return [name, a["name"]], env
-    if name == "wait":
-        return ["wait", a["name"], str(int(a.get("seconds") or WAIT_SECONDS))], env
+        return [name, a["name"]]
     if name == "merge":
-        return ["merge", a["name"], *(["--approved"] if a.get("approved") else [])], env
+        return ["merge", a["name"], *(["--approved"] if a.get("approved") else [])]
     if name == "accept":
         if ("note" in a) == ("done" in a):
-            return "note か done の、どちらか 1 つを渡す", env
-        return ["accept", a["name"], *([a["note"]] if "note" in a else ["--done", str(int(a["done"]))])], env
+            return "note か done の、どちらか 1 つを渡す"
+        return ["accept", a["name"], *([a["note"]] if "note" in a else ["--done", str(int(a["done"]))])]
     if name == "claim":
         if a.get("end"):
-            return ["claim", "--end", *([a["key"]] if a.get("key") else [])], env
-        return ["claim", a["target"], a["work"]] if a.get("target") and a.get("work") else "target と work を渡す。終えるときは end を渡す", env
+            return ["claim", "--end", *([a["key"]] if a.get("key") else [])]
+        return ["claim", a["target"], a["work"]] if a.get("target") and a.get("work") else "target と work を渡す。終えるときは end を渡す"
     if name == "pending":
         if a.get("end"):
-            return ["pending", "--end", *([a["key"]] if a.get("key") else [])], env
-        return ["pending", a["what"], *([a["url"]] if a.get("url") else [])] if a.get("what") else "what を渡す。終えるときは end を渡す", env
+            return ["pending", "--end", *([a["key"]] if a.get("key") else [])]
+        return ["pending", a["what"], *([a["url"]] if a.get("url") else [])] if a.get("what") else "what を渡す。終えるときは end を渡す"
     if name == "remark":
         if ("cancel" in a) == ("text" in a) or ("text" in a) != ("scope" in a):
-            return "保存するなら text と scope を、取り消すなら cancel だけを渡す", env
-        return ["remark", *(["--cancel", a["cancel"]] if "cancel" in a else [a["scope"], a["text"], *([a["date"]] if a.get("date") else [])])], env
+            return "保存するなら text と scope を、取り消すなら cancel だけを渡す"
+        return ["remark", *(["--cancel", a["cancel"]] if "cancel" in a else [a["scope"], a["text"], *([a["date"]] if a.get("date") else [])])]
     if name in ("events", "failures", "remarks"):
-        return [name, *([str(int(a["count"]))] if a.get("count") else [])], env
+        return [name, *([str(int(a["count"]))] if a.get("count") else [])]
     if name == "effects":
-        return ["effects", *([a["hook"], *([str(int(a["count"]))] if a.get("count") else [])] if a.get("hook") else [])], env
+        return ["effects", *([a["hook"], *([str(int(a["count"]))] if a.get("count") else [])] if a.get("hook") else [])]
     if name == "said":
-        return ["said", *(["--after", a["after"]] if a.get("after") else []), *([str(int(a["count"]))] if a.get("count") else [])], env
+        return ["said", *(["--after", a["after"]] if a.get("after") else []), *([str(int(a["count"]))] if a.get("count") else [])]
     if name == "export":
-        return ["export", a["project"], str(int(a.get("after") or 0))], env
-    return [name], env  # list ・ cost ・ totals ・ sweep ・ keypoints（読む）
+        return ["export", a["project"], str(int(a.get("after") or 0))]
+    return [name]  # list ・ cost ・ totals ・ sweep
 
 
-def session_env(meta):
-    """Codex の会話の id を、CODEX_THREAD_ID にする。Codex でない呼び出しには、足さない。"""
-    if isinstance(meta, dict) and "x-codex-turn-metadata" in meta and isinstance(meta.get("threadId"), str):
-        return {"CODEX_THREAD_ID": meta["threadId"]}
-    return {}
-
-
-def folder(meta, env=None):
+def folder(env=None):
     """会話の作業フォルダ。プラグインのサーバーは、作業フォルダで起きるとは限らないので、コーディングエージェントが伝える場所を使う。
 
-    Codex は、ツールの呼び出しの _meta（x-codex-turn-metadata の workspaces）で、Claude Code は、環境変数 CLAUDE_PROJECT_DIR で伝える。どちらも無ければ、サーバーの作業フォルダ。"""
+    Claude Code は、環境変数 CLAUDE_PROJECT_DIR で伝える。無ければ、サーバーの作業フォルダ。"""
     env = os.environ if env is None else env
-    turn = meta.get("x-codex-turn-metadata") if isinstance(meta, dict) else None
-    if isinstance(turn, dict):
-        spaces = turn.get("workspaces")
-        return next(iter(spaces)) if isinstance(spaces, dict) and spaces else os.getcwd()
     return env.get("CLAUDE_PROJECT_DIR") or os.getcwd()
 
 
@@ -153,38 +125,25 @@ def choose(name, arguments, base):
         if asked.is_dir() and is_repository(asked):
             return [str(asked)]
         return f"リポジトリ「{arguments['repo']}」が見つからない" + (f"。あるのは {names}" if below else "")
-    if len(below) > 1 and (name not in EVERY or "text" in arguments):
+    if len(below) > 1 and name not in EVERY:
         return f"リポジトリがいくつもあるので、どれかを repo で渡す（{names}）"
     return [str(p) for p in below] or [str(base)]
 
 
-def call(name, arguments, meta, run=subprocess.run):
+def call(name, arguments, run=subprocess.run):
     missing = [key for key in TOOLS[name]["inputSchema"]["required"] if key not in arguments]
     if missing:
         return failure(f"引数 {', '.join(missing)} が無い")
-    session = session_env(meta)
-    args, env = command(name, arguments, bool(session))
+    args = command(name, arguments)
     if isinstance(args, str):
         return failure(args)
-    folders = [folder(meta)] if name in ("totals", "failures", "effects", "said", "remark", "remarks", "claim", "claims", "pending", "pendings", "export") else choose(name, arguments, folder(meta))  # これらは、リポジトリを分けない
+    folders = [folder()] if name in ("totals", "failures", "effects", "said", "remark", "remarks", "claim", "claims", "pending", "pendings", "export") else choose(name, arguments, folder())  # これらは、リポジトリを分けない
     if isinstance(folders, str):
         return failure(folders)
-    note = None
     try:
-        if name == "keypoints" and "text" in arguments:
-            note = tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", delete=False)
-            note.write(arguments["text"])
-            note.close()
-            args = ["keypoints", note.name]
-        if session and role.remember(session["CODEX_THREAD_ID"]):  # Codex のコーディネーターが決まった。終わったスレッドの片づけを、待たずに始める
-            role.start_sweep(folder(meta), session["CODEX_THREAD_ID"])
-        results = [run([sys.executable, str(THREAD), *args], cwd=place, env={**os.environ, **session, **env},
-                       stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace") for place in folders]
+        results = [run([sys.executable, str(THREAD), *args], cwd=place, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace") for place in folders]
     except OSError as problem:
         return failure(f"thread.py を実行できない（{problem}）")
-    finally:
-        if note is not None:
-            pathlib.Path(note.name).unlink(missing_ok=True)
     texts = [(done.stdout + done.stderr).strip() or "（出力は無い）" for done in results]
     if len(folders) > 1:
         texts = [f"## {pathlib.Path(place).name}\n{text}" for place, text in zip(folders, texts)]
@@ -238,9 +197,8 @@ def build_server():
     async def call_tool(ctx, params):
         if params.name not in TOOLS:
             raise MCPError(code=INVALID_PARAMS, message=f"ツール {params.name!r} は無い")
-        meta = dict(params.meta) if params.meta else None
-        # 待つツール（wait）が、ほかのツールを止めないように、呼び出しごとに別のスレッドで動かす
-        result = await to_thread.run_sync(call, params.name, params.arguments or {}, meta)
+        # 時間のかかるツールが、ほかのツールを止めないように、呼び出しごとに別のスレッドで動かす
+        result = await to_thread.run_sync(call, params.name, params.arguments or {})
         return CallToolResult.model_validate(result)
 
     return Server("agent-coordinator", version="1", on_list_tools=list_tools, on_call_tool=call_tool)
