@@ -62,6 +62,35 @@ class Pending(base.Claims):
         self.cli(self.a, "pending", "--end", re.search("「検索画面を受け入れますか？」、番号 (\\S+)", context).group(1))
         self.assertIn("利用者の確認待ち 0 件", self.cli(self.b, "pendings"))
 
+    def reply(self, env, text, kind="needs_you", message="cmsg_reply1"):
+        said = [{"type": "text", "text": json.dumps({"message_id": message})}]
+        self.assertIsNone(self.hook(env, "PostToolUse", hook=HOOK, tool_name="mcp__hearthbot__post_message", tool_input={"text": text, "update_type": kind}, tool_response=said))
+
+    def test_a_reply_that_waits_for_the_person_is_saved(self):
+        self.reply(self.a, "\n**「検索画面」**ができました。[検証環境](https://example.com/x)で、受け入れを確認できます。\n\n詳細")
+        self.reply(self.b, "作業中です", kind="progress")
+        self.reply(self.b, "終わりました", kind="result")
+        text = self.cli(self.b, "pendings")
+        self.assertIn("利用者の確認待ち 1 件", text)
+        self.assertIn("「「検索画面」ができました。検証環境で、受け入れを確認できます。」、スレッド cmsg_A", text)
+        self.assertIn("#cmsg_A/cmsg_reply1", text)
+        context = self.hook(self.a, "PostToolUse", hook=HOOK, tool_name="mcp__claude-artifacts__read_comments", tool_input={"slug": "x"}, tool_response=[])["additionalContext"]
+        self.cli(self.a, "pending", "--end", re.search("番号 (\\S+)", context).group(1))
+        self.assertIn("利用者の確認待ち 0 件", self.cli(self.b, "pendings"))
+        self.assertIsNone(self.hook(self.a, "PostToolUse", hook=HOOK, tool_name="mcp__claude-artifacts__read_comments", tool_input={"slug": "x"}, tool_response=[]))
+
+    def test_the_reply_right_after_a_card_or_a_saved_request_is_the_same_request(self):
+        self.card(self.a, "検索画面をマージしますか？", "cmsg_card1")
+        self.reply(self.a, "検索画面の結果です。")
+        self.cli(self.b, "pending", "一覧画面の受け入れ")
+        self.reply(self.b, "一覧画面を確認してください。", kind="ready", message="cmsg_reply2")
+        self.assertIn("利用者の確認待ち 2 件", self.cli(self.c, "pendings"))
+
+    def test_the_coordinator_passes_on_the_requests_of_threads(self):
+        self.hook(self.c, "PostToolUse", hook=RECORD, tool_name="Skill", tool_input={"skill": "agent-coordinator:coordinator-rules"}, tool_response={})
+        self.reply(self.c, "検索画面の受け入れをお願いします。")
+        self.assertIn("利用者の確認待ち 0 件", self.cli(self.b, "pendings"))
+
     def test_a_closed_thread_is_left_out(self):
         self.cli(self.a, "pending", "検索画面の受け入れ")
         self.hook(self.c, "PostToolUse", hook=HOOK, tool_name="mcp__hearthbot__set_thread_resolved", tool_input={"resolved": True, "thread_id": "cmsg_A"})

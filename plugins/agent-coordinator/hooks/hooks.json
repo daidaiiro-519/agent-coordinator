@@ -141,7 +141,7 @@
         ]
       },
       {
-        "matcher": "mcp__.*__(request_decision|close_decision|set_thread_resolved)",
+        "matcher": "mcp__.*__(request_decision|close_decision|set_thread_resolved|post_message|read_comments)",
         "hooks": [
           {
             "type": "command",
