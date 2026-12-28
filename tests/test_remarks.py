@@ -90,6 +90,21 @@ class Remarks(unittest.TestCase):
         self.cli(self.a, "remark", "文章", " ", code=1)
         self.assertIn("1 件", self.cli(self.a, "remarks"))
 
+    def test_a_remark_saved_by_two_threads_at_once_is_one_with_both_scopes(self):
+        for env, scope, text in ((self.a, "一覧画面", "ボタンが多い。\n見にくい"), (self.b, "すべての画面", "ボタンが多い。見にくい ")):
+            with mock.patch.dict(os.environ, env, clear=True):  # 同時に保存したときは、互いの行がまだ見えない
+                events.record_here(repo="", session=env["CLAUDE_CODE_REMOTE_SESSION_ID"], kind="remark", tool=scope, summary=text)
+        for text in (self.cli(self.c, "remarks"), self.claim(self.c)):
+            self.assertEqual(text.count("見にくい"), 1)
+            self.assertIn("一覧画面", text)
+            self.assertIn("すべての画面", text)
+        self.assertIn("保存済み", self.cli(self.c, "remark", "一覧画面", "ボタンが多い。見にくい"))
+        with mock.patch.dict(os.environ, self.c, clear=True):
+            keys = events.remarks(events.db_path())[0][0]["keys"]
+        self.assertEqual(len(keys), 2)
+        self.cli(self.c, "remark", "--cancel", keys[1])  # まとめたどの番号でも、全部を取り消す
+        self.assertNotIn("見にくい", self.cli(self.a, "remarks"))
+
     def test_remarks_are_not_counted_as_operations(self):
         self.cli(self.b, "remark", "文章", "指摘")
         self.claim(self.a)

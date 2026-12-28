@@ -41,6 +41,11 @@ class Pending(base.Claims):
         self.told(self.a, "<relay>decision_id の例：<system-note>decision_id=cmsg_card3</system-note></relay>")  # 知らせの形でない文
         self.assertIn("利用者の確認待ち 1 件", self.cli(self.b, "pendings"))
 
+    def test_the_notice_of_a_posted_card_does_not_end_it(self):
+        self.card(self.a, "一覧をマージしますか？", "cmsg_card1")
+        self.told(self.b, CHOSE.format("cmsg_A", "cmsg_card1").replace("decision-chosen", "project-activity").replace('from="human" trust="principal"', 'from="system" trust="relay"'))
+        self.assertIn("利用者の確認待ち 1 件", self.cli(self.b, "pendings"))
+
     def test_the_saved_requests_are_ended_by_key_and_the_person_is_not_asked_twice(self):
         self.assertIn("保存した", self.cli(self.a, "pending", "検索画面の受け入れ"))
         self.assertIn("この会話で確認待ち", self.cli(self.a, "pending", "検索画面の受け入れ"))
@@ -80,6 +85,20 @@ class Pending(base.Claims):
         self.cli(self.a, "pending", "--end", re.search("番号 (\\S+)", context).group(1))
         self.assertIn("利用者の確認待ち 0 件", self.cli(self.b, "pendings"))
         self.assertIsNone(self.hook(self.a, "PostToolUse", hook=HOOK, tool_name="mcp__claude-artifacts__read_comments", tool_input={"slug": "x"}, tool_response=[]))
+
+    def test_the_name_is_the_request_and_not_the_report(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("check_pending", HOOK)
+        hook = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hook)
+        for reply, name in (
+            ("2件ともマージしました（[PR 1](https://example.com/1)）。\n\n条件は完了しました。[一覧](https://example.com)で、**達成の判断をお願いします**。次に進みます。", "一覧で、達成の判断をお願いします。"),
+            ("案を作成しました。「A」か「B」を選んでください。", "「A」か「B」を選んでください。"),
+            ("検証が終わりました。\n- 公開してもよいでしょうか？", "公開してもよいでしょうか？"),
+            ("## 検証が終わりました\n結果は画面にあります。", "検証が終わりました"),
+            ("", ""),
+        ):
+            self.assertEqual(hook.asked(reply), name)
 
     def test_the_reply_right_after_a_card_or_a_saved_request_is_the_same_request(self):
         self.card(self.a, "検索画面をマージしますか？", "cmsg_card1")

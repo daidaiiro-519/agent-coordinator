@@ -482,19 +482,31 @@ def said_after(path, key):
 
 
 # 利用者の指摘。追記のみなので、取り消しも 1 行で足す。適用範囲は tool 列に入れる（列を足すと、前のバージョンが PC のログを回収できなくなる）。
-def remarks(path, repo=None, session=None):
-    """取り消していない、利用者の指摘。新しい順。戻り値: ([{key, ts, name（スレッド）, text, scope, mine（この会話で保存したか）}], 読めなかったスレッドの id)
+SCOPES = " ／ "  # まとめた適用範囲の区切り
 
-    ライブラリでは、プロジェクトの全部のスレッドの分。マシンの中の記録では、repo のリポジトリの分。同じ原文と範囲の指摘は、1 件にする。"""
+
+def same_text(text):
+    """同じ原文かを比べる形。改行と空白の違いは無視する。"""
+    return "".join(str(text or "").split())
+
+
+def remarks(path, repo=None, session=None):
+    """取り消していない、利用者の指摘。新しい順。戻り値: ([{key, keys（まとめた全部の番号）, ts, name（スレッド）, text, scope, mine（この会話で保存したか）}], 読めなかったスレッドの id)
+
+    ライブラリでは、プロジェクトの全部のスレッドの分。マシンの中の記録では、repo のリポジトリの分。
+    同じ発言が 2 つのスレッドに届くと、それぞれが保存する。同時に保存すると、保存の前には分からないので、ここで 1 件にまとめ、適用範囲は全部を残す。"""
     rows = read(path, "WHERE kind IN ('remark', 'remark_cancel', 'prompt')", unread=(unread := []))
-    names, out, seen = thread_names(rows), [], set()
+    names, found = thread_names(rows), {}
     gone = {r["summary"] for r in rows if r["kind"] == "remark_cancel"}
     for r in rows:
-        if r["kind"] != "remark" or said_key(r) in gone or (r["source"] is None and repo and r["repo"] != repo) or (r["summary"], r["tool"]) in seen:
+        if r["kind"] != "remark" or said_key(r) in gone or (r["source"] is None and repo and r["repo"] != repo):
             continue
-        seen.add((r["summary"], r["tool"]))
-        out.append(dict(key=said_key(r), ts=r["ts"], name=name_of(r, names), text=r["summary"], scope=r["tool"], mine=mine(r, session)))
-    return out[::-1], unread
+        one = found.setdefault(same_text(r["summary"]), dict(key=said_key(r), keys=[], ts=r["ts"], name=name_of(r, names), text=r["summary"], scope=[], mine=False))
+        one["keys"].append(said_key(r))
+        if r["tool"] not in one["scope"]:
+            one["scope"].append(r["tool"])
+        one["mine"] = one["mine"] or mine(r, session)
+    return [{**one, "scope": SCOPES.join(map(str, one["scope"]))} for one in found.values()][::-1], unread
 
 
 def rules_read(path, session):
@@ -532,7 +544,7 @@ def save_remark(repo, scope, text, ts=None):
     """指摘を保存する。同じ原文と範囲の指摘がもうあれば、足さずに False を返す。"""
     path = db_path()
     text, scope = clip(text, REMARK_MAX), clip(scope)
-    if any((r["text"], r["scope"]) == (text, scope) for r in remarks(path, repo)[0]):
+    if any(same_text(r["text"]) == same_text(text) and scope in r["scope"].split(SCOPES) for r in remarks(path, repo)[0]):
         return False
     ts = ts or time.time()
     used = {int(r["ts"] * 1000) for r in read(path, "WHERE kind = 'remark'")}
@@ -543,12 +555,10 @@ def save_remark(repo, scope, text, ts=None):
 
 
 def cancel_remark(repo, key):
-    """指摘を取り消す。戻り値: 取り消した指摘。その番号の指摘が無ければ None。同じ原文と範囲の指摘は、まとめて取り消す。"""
-    path = db_path()
-    found = next((r for r in remarks(path, repo)[0] if r["key"] == key), None)
-    if found:
-        for r in read(path, "WHERE kind = 'remark' AND summary = ? AND tool = ?", [found["text"], found["scope"]]):
-            record_here(repo=repo, session=session_id(), kind="remark_cancel", summary=said_key(r))
+    """指摘を取り消す。戻り値: 取り消した指摘。その番号の指摘が無ければ None。同じ原文の指摘は、まとめて取り消す。"""
+    found = next((r for r in remarks(db_path(), repo)[0] if key in r["keys"]), None)
+    for each in found["keys"] if found else ():
+        record_here(repo=repo, session=session_id(), kind="remark_cancel", summary=each)
     return found
 
 
