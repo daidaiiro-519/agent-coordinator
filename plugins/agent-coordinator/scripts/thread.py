@@ -152,7 +152,7 @@ def show_failures(limit):
         when = datetime.datetime.fromtimestamp(r["ts"]).astimezone().strftime("%m-%d %H:%M:%S %Z")
         print(f"\n{g['count']} 件\t{g['tool'] or '-'}\tスレッド {'、'.join(g['threads'])}\t最後 {when}\tバージョン {r.get('version') or '0.46 以前'}\tセッション {r['source'] or r['session'] or '-'}")
         if r["summary"]:
-            print(f"操作：{r['summary']}")
+            print(f"操作：{events.plain(r['summary'])}")
         print(f"エラー：{g['error'] or '（保存していない）'}")
     if unread:
         print(f"読めなかったログ：{'、'.join(unread)}")
