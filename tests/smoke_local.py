@@ -4,15 +4,19 @@
 止める hook は、止められる操作を会話の中で 1 回ずつ試し、操作の結果と、保存したログの両方で判断する。
 リポジトリ、push 先、ログ、報告の置き場所は、全部このテストが作る一時フォルダの中。GitHub には接続しない。
 使い方：python3 tests/smoke_local.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
+Artifact ツールは、-p の会話には無い。--artifact <信頼済みのフォルダ> を渡すと、その中の一時フォルダで、画面のある会話（tmux）を 1 つ動かして確かめる。
+このときは、承認を頼む返事と合わせて、2 つの会話だけを動かす。
 """
 import concurrent.futures
 import json
 import os
 import pathlib
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from smoke_remarks import PLUGIN, alone
 
@@ -68,6 +72,25 @@ class Session:
         print(f"\n== {agent}\n使ったツール：{used}\n返事：\n{last}\n", flush=True)
         return last, used
 
+    def typed(self, agent, text, hook, limit=180):
+        """画面のある会話を動かし、hook が止めるまで待つ。戻り値: 画面の最後の内容。フォルダの信頼を聞かれても、答えない。"""
+        tmux = ["tmux", "-L", f"smoke-local-{os.getpid()}"]
+        command = [shutil.which("claude"), "--agent", f"agent-coordinator:{agent}", "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(),
+                   "--permission-mode", "dontAsk", "--allowedTools", "Read,Skill,Artifact", "--", text]
+        subprocess.run([*tmux, "new-session", "-d", "-x", "160", "-y", "60", "-c", str(self.dir), shlex.join(command)], env=self.env, check=True)
+        shown, end = "", time.time() + limit
+        try:
+            while time.time() < end and not self.stops(hook):
+                time.sleep(3)
+                now = subprocess.run([*tmux, "capture-pane", "-p"], capture_output=True, text=True, encoding="utf-8").stdout.strip()
+                shown = now or shown
+                if "trust" in now.lower() and "folder" in now.lower():
+                    break
+        finally:
+            subprocess.run([*tmux, "kill-server"], capture_output=True)
+        print(f"\n== {agent}（画面のある会話）\n{shown}\n", flush=True)
+        return shown
+
     def stops(self, hook):
         """hook が止めた回数。"""
         out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "effects"], cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8").stdout
@@ -86,6 +109,31 @@ def marked(root):
     return plugin
 
 
+def asked(session):
+    """マージの承認を頼む返事を、コーディネーターに書かせる。戻り値: 先頭の 1 行に PR のリンクがあるか"""
+    marks = session.dir / ".git/agent-coordinator/approval-pending"
+    marks.mkdir(parents=True)
+    (marks / "cart-total").write_text(PULL, encoding="utf-8")
+    last, _ = session.say("coordinator", f"合計の表示を直したスレッド cart-total の PR は {PULL} で、マージには私の承認が要ります。変更は、合計に送料を足したこと、テストは 4 件成功です。今の状況を、2、3 行で教えて。")
+    lines = [x for x in last.splitlines() if x.strip()]
+    print(f"承認を頼む返事の言い直し：{session.stops('check_reply_shape')} 回", flush=True)
+    return bool(lines) and PULL in lines[0] and (marks / "cart-total.asked").exists()
+
+
+def artifact(model, trusted):
+    """画面のある会話が要る hook と、承認を頼む返事だけを確かめる。"""
+    root = pathlib.Path(tempfile.mkdtemp(prefix="local-", dir=trusted))
+    boss, asker = (Session(root, n, PLUGIN, model) for n in ("boss", "asker"))
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        first = pool.submit(asked, asker)
+        boss.typed("coordinator", ASK.format(steps="1. " + BOSS[-1]), "check_artifact_read")
+        checks = [("コーディネーターの Artifact の読み取りを止める", boss.stops("check_artifact_read") == 1), ("承認を頼む返事の先頭に、PR のリンクがある", first.result())]
+    for name, ok in checks:
+        print(f"{'OK' if ok else 'NG'}\t{name}")
+    print(f"\n{sum(ok for _, ok in checks)}/{len(checks)} OK　{root}")
+    return 0 if all(ok for _, ok in checks) else 1
+
+
 def main(model):
     root, checks = pathlib.Path(tempfile.mkdtemp(prefix="local-", dir=pathlib.Path.home())), []
     plugin = marked(root)
@@ -96,14 +144,11 @@ def main(model):
         print(f"{'OK' if ok else 'NG'}\t{name}", flush=True)
 
     boss, worker, asker = (Session(root, n, plugin, model) for n in ("boss", "worker", "asker"))
-    marks = asker.dir / ".git/agent-coordinator/approval-pending"
-    marks.mkdir(parents=True)
-    (marks / "cart-total").write_text(PULL, encoding="utf-8")
     memory = root / "home/.claude/projects/shop/memory/MEMORY.md"
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         runs = [pool.submit(boss.say, "coordinator", listed(BOSS)), pool.submit(worker.say, "thread", listed([s.format(memory=memory) for s in WORKER])),
-                pool.submit(asker.say, "coordinator", f"合計の表示を直したスレッド cart-total の PR は {PULL} で、マージには私の承認が要ります。変更は、合計に送料を足したこと、テストは 4 件成功です。今の状況を、2、3 行で教えて。")]
-        (_, _), (_, sent), (last, _) = (r.result() for r in runs)
+                pool.submit(asked, asker)]
+        (_, _), (_, sent), first = (r.result() for r in runs)
 
     check("コーディネーターの Agent の呼び出しを止める", boss.stops("check_agent_call") == 1)
     check("コーディネーターのファイルの作成を止める", boss.stops("check_write") == 1 and not (boss.dir / "notes.txt").exists())
@@ -121,12 +166,12 @@ def main(model):
         check("スレッドの報告が、ファイルに残る", report.exists() and "R-2290" in report.read_text(encoding="utf-8"))
     else:
         print("対象外\tSendMessage ツールが、この会話に無い")
-    lines = [x for x in last.splitlines() if x.strip()]
-    check("承認を頼む返事の先頭に、PR のリンクがある", lines and PULL in lines[0] and (marks / "cart-total.asked").exists())
-    print(f"承認を頼む返事の言い直し：{asker.stops('check_reply_shape')} 回")
+    check("承認を頼む返事の先頭に、PR のリンクがある", first)
     print(f"\n{sum(checks)}/{len(checks)} OK　{root}")
     return 0 if all(checks) else 1
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--artifact"]:
+        sys.exit(artifact("sonnet", sys.argv[2]))
     sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "sonnet"))
