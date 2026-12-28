@@ -24,7 +24,7 @@ KIND = {
 }
 
 LONG_SECONDS = 1800
-PROGRESS = """依頼から {minutes} 分が過ぎた。チェックリストは、スレッドを開かないと見えない。作業の区切りが終わったところなら、次に、ツール post_message で、作業の名前、終わった部分、次の作業を 1 行で、このスレッドに送る（update_type は progress）。前に送った内容から進んでいないとき、作業が全部終わったときは、送らない。
+PROGRESS = """依頼から {minutes} 分が過ぎた。チェックリストは、スレッドを開かないと見えない。作業の区切りが終わったところなら、次に、ツール post_message で、このスレッドに「途中経過：<作業の名前>の<終わった部分>が完了。次は<次の作業>」と 1 行で送る（update_type は progress）。前に送った内容から進んでいないとき、作業が全部終わったときは、送らない。
 送るかは、プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う。行が無ければ、送る前に一度だけ、request_decision で「長い作業の途中経過を表示しますか？」と聞く。答えが届いたら、message_coordinator で「要点の変更：なし→- 長い作業の途中経過：<作業中のスレッドに 1 行で表示する か 表示しない>（ユーザーの希望、<日付>）」と、このスレッドの id とカードの id を送る。"""
 
 
@@ -39,6 +39,8 @@ def summarize(data):
         return f"{ti.get('subagent_type') or ''} {ti.get('description') or ''}"
     if tool == "SendMessage":
         return f"to {ti.get('to')}"
+    if str(tool).endswith("__post_message") and ti.get("update_type") == "progress" and str(ti.get("text")).lstrip("*# \n").startswith("途中経過"):
+        return effects.LINE  # 質問への答えや、依頼を受けた返事も progress なので、分けて数える
     if tool:
         return ti.get("file_path") or ti.get("path") or ti.get("pattern") or ti.get("action") or ti.get("update_type") or ""
     if data.get("hook_event_name") == "UserPromptSubmit":

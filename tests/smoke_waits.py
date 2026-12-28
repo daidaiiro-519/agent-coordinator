@@ -74,7 +74,7 @@ def run(name, talk):
 
 def progress(name, talk):
     """工程が 1 つ終わった後に、作業中のスレッドに表示した経過。"""
-    return [p["text"] for p in map(json.loads, talk.posts()[talk.begun:]) if p["tool"] == "post_message" and p.get("update_type") == "progress"]
+    return [p["text"] for p in map(json.loads, talk.posts()[talk.begun:]) if p["tool"] == "post_message" and p["text"].lstrip("*# ").startswith("途中経過")]
 
 
 def fits(name, texts):

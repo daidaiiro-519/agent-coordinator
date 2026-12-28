@@ -178,7 +178,7 @@ def report(path):
 
 
 PROGRESS = "progress"  # 一覧と詳細での、進捗の案内の名前
-SENT, POSTED = "%\\_\\_message\\_coordinator", "%\\_\\_post\\_message"
+SENT, LINE = "%\\_\\_message\\_coordinator", "progress_line"  # LINE は、スレッドに表示した途中経過の、ログでの要約（record_event.py）
 
 
 def progress(path):
@@ -186,7 +186,7 @@ def progress(path):
 
     result は sent（連絡した）・ failed（連絡に失敗した）・ none（次の案内か 1 時間後までに、連絡していない）・ waiting（まだ 1 時間以内）。sent は連絡した時刻。
     shown は、作業中のスレッドに表示した時刻。0.63.0 より前の、コーディネーターへの連絡では None。"""
-    rows = events.read(path, "WHERE kind IN ('progress_ask', 'prompt') OR kind = 'tool' AND summary = 'progress' AND (tool LIKE ? ESCAPE '\\' OR tool LIKE ? ESCAPE '\\')", [SENT, POSTED], unread=(unread := []))
+    rows = events.read(path, "WHERE kind IN ('progress_ask', 'prompt') OR kind = 'tool' AND (summary = ? OR summary = 'progress' AND tool LIKE ? ESCAPE '\\')", [LINE, SENT], unread=(unread := []))
     names, now, out = events.thread_names(rows), time.time(), []
     where = lambda r: (r["source"], r["session"], r["agent_id"])
     for i, r in enumerate(rows):
@@ -196,6 +196,6 @@ def progress(path):
         ended = next((k for k, x in enumerate(later) if x["kind"] == "progress_ask"), None)
         tries = [x for x in later[:ended] if x["kind"] == "tool"]
         sent = next((x for x in tries if x["success"] == 1), None)
-        out.append(dict(ts=r["ts"], name=events.name_of(r, names), minutes=int(r["summary"]), sent=sent and sent["ts"], shown=sent and sent["tool"].endswith("__post_message") and sent["ts"] or None,
+        out.append(dict(ts=r["ts"], name=events.name_of(r, names), minutes=int(r["summary"]), sent=sent and sent["ts"], shown=sent and sent["summary"] == LINE and sent["ts"] or None,
                         result="sent" if sent else "failed" if tries else "waiting" if ended is None and now - r["ts"] < WINDOW else "none"))
     return out[::-1], unread
