@@ -393,6 +393,7 @@ class Library(unittest.TestCase):
         self.assertEqual(self.wait(a, 10), "")  # チェックリストが無い
         self.checklist(a, text="検索\n\n✓ 実装\n✱ 検証\n○ PRの作成")
         self.send(a, "post_message", "result")
+        self.hook(a, hook_event_name="PostToolUse", tool_name="mcp__claude-code-remote__send_later", tool_input={})  # 再開の予約は、作業に数えない
         self.assertEqual(self.wait(a, 10), "")  # 最後の連絡の後に、作業をしていない
         self.send(a, "post_message", "result")
         self.tool(a, 2)

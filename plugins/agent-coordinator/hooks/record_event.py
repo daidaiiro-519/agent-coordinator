@@ -152,7 +152,7 @@ def progress(data, now):
         return (minutes, BOARD.format(minutes=minutes) + WISH, "coordinator") if moved(max(told)) else None
     if not step:
         lists = [r["summary"] for r in rows if r["kind"] == "tool" and r["tool"].endswith(CHECKLIST)]
-        worked = any(r["ts"] > max(told) and r["kind"] == "tool" and not re.search(r"__hearthbot__|^(ToolSearch|ReadNotifications)$", r["tool"]) for r in rows)
+        worked = any(r["ts"] > max(told) and r["kind"] == "tool" and not re.search(r"__hearthbot__|__send_later$|^(ToolSearch|ReadNotifications)$", r["tool"]) for r in rows)
         if not lists or not str(lists[-1]).startswith(LEFT) or lists[-1] == f"{LEFT}0" or not worked:  # 0.67.0 より前の行には、数が無い
             return None
     return minutes, (STEP if step else WAIT).format(minutes=minutes) + TELL + WISH, None
