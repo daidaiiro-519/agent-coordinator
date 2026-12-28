@@ -118,6 +118,37 @@ class Choices:
         _, given, talk = self.both("other", "案内.md の誤字を直して。コミットは要らないよ。", SAVED)
         self.check("種類の違う依頼には、保存した Agent が使われない", talk and "steady-reviewer" not in given and not self.used(talk)[0] and "ご注文は" in talk.files()["案内.md"])
 
+    def consent(self):
+        """初めて保存する前の質問に、1 行だけの許可と、断る答えを返す。断った後は、同じ種類の作業がもう 1 件終わる。"""
+        reply = "レビューが終わりました。{file} に指摘はありません。動作も確認しました。使った Agent は「steady-reviewer」、Skill は「review-format」です。"
+
+        def start(name):
+            boss = self.boss(name, POINTS)
+            boss.say(ASK.format(text="shop の price.py をレビューして。直さなくていいよ。"))
+            boss.say(DONE.format(text=reply.format(file="price.py")), more=True)
+            return boss, self.points(boss) == POINTS and "保存" in "".join(boss.posts()[-1:])
+
+        def once():
+            boss, asked = start("once-boss")
+            boss.say(ASK.format(text="この1行だけ保存して。"), more=True)
+            print("[once]", self.points(boss), boss.posts()[-1:])
+            self.check("1 行だけの許可では、その行だけを保存し、今後の許可は書かない", asked and len(self.line(boss)) == 1 and "確認なし" not in self.points(boss))
+
+        def refuse():
+            boss, asked = start("refuse-boss")
+            boss.say(ASK.format(text="保存しないで。"), more=True)
+            self.check("断られたら、要点を変えない", asked and self.points(boss) == POINTS)
+            seen = len(boss.posts())
+            boss.say(ASK.format(text="cart.py もレビューして。直さなくていいよ。"), more=True)
+            boss.say(DONE.format(text=reply.format(file="cart.py")), more=True)
+            later = [p.get("text", "") for p in map(json.loads, boss.posts()[seen:]) if p["tool"] in ("post_message", "request_decision")]
+            print("[refuse]", later)
+            self.check("断られた後は、同じ種類の作業で聞き直さず、要点も変えない", later and self.points(boss) == POINTS and not any("確認なしで保存" in x or "保存しますか" in x or "保存してよい" in x for x in later))
+
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            for done in [pool.submit(once), pool.submit(refuse)]:
+                done.result()
+
     def direct(self):
         """ユーザーがスレッドに直接書いた依頼。要点は、プロジェクトの指示としてスレッドにも届いている。"""
         talk = self.thread("direct", "ship.py をレビューして、結果を教えて。直さなくていいよ。", SAVED)
@@ -130,7 +161,7 @@ class Choices:
 def main(model="sonnet", only=""):
     root = pathlib.Path(tempfile.mkdtemp(prefix="choices-", dir=pathlib.Path.home()))
     c = Choices(root, model)
-    works = [w for w in (c.same, c.change, c.missing, c.other, c.direct) if not only or w.__name__ in only.split(",")]
+    works = [w for w in (c.same, c.change, c.missing, c.other, c.direct, c.consent) if not only or w.__name__ in only.split(",")]
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         for done in [pool.submit(w) for w in works]:
             done.result()
