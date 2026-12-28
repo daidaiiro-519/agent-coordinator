@@ -33,8 +33,8 @@ class SkillSizeTest(unittest.TestCase):
             heading = next(l for l in body(path).splitlines() if l.startswith("# "))
             self.assertRegex(heading, rf"（版 {re.escape(version)}）$", path)
 
-    def test_architecture_explains_every_hook_skill_and_agent(self):
-        text = (PLUGIN.parents[1] / "docs/ARCHITECTURE.md").read_text(encoding="utf-8")
+    def test_reference_explains_every_hook_skill_and_agent(self):
+        text = (PLUGIN.parents[1] / "docs/REFERENCE.md").read_text(encoding="utf-8")
         hooks = set(re.findall(r"hooks/(\w+\.py)", (PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8")))
         names = {("hook", n) for n in hooks} | {("Skill", p.parent.name) for p in PLUGIN.glob("skills/*/SKILL.md")} | {("Agent", p.stem) for p in PLUGIN.glob("agents/*.md")}
         self.assertEqual(set(re.findall(r"^\| (hook|Skill|Agent) `([^`]+)` \| \S", text, re.M)), names)
