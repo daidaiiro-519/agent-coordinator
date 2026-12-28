@@ -5,6 +5,7 @@ Claude Projects の投稿とカードの代わりのツール（送られた物�
 使い方：python3 tests/smoke_remarks.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
+import functools
 import json
 import os
 import pathlib
@@ -62,6 +63,13 @@ def server(sent):
         print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": result}), flush=True)
 
 
+@functools.cache
+def alone():
+    """claude.ai から同期されたプラグインを、この検証の会話でだけ無効にする設定。ほかのプラグインの指示で結果が変わらないようにする。"""
+    r = subprocess.run([shutil.which("claude"), "plugin", "list", "--json"], capture_output=True, text=True, encoding="utf-8", check=True)
+    return json.dumps({"enabledPlugins": {p["id"]: False for p in json.loads(r.stdout) if p["id"].endswith("@synced")}})
+
+
 class Talk:
     """1 つのスレッドの会話。"""
 
@@ -79,7 +87,7 @@ class Talk:
                     "AGENT_COORDINATOR_LIBRARY": str(root / "library"), "AGENT_COORDINATOR_LOCAL": str(root / f"{name}.local"), "MCP_CONNECTION_NONBLOCKING": "0", "PYTHONUTF8": "1"}
 
     def command(self, *more):
-        return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(self.plugin), "--mcp-config", str(self.mcp),
+        return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(), "--mcp-config", str(self.mcp),
                 "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits",
                 "--allowedTools", f"Read,Write,Edit,Bash,Skill,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims,{MINE}pending,{MINE}pendings,{MINE}effects"]
 
