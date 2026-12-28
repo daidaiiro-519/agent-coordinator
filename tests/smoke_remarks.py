@@ -40,6 +40,11 @@ def server(sent):
                   {"name": "update_progress_checklist", "description": "スレッドの中に、作業の経過のチェックリストを表示する。通知はしない", "inputSchema": {"type": "object", "properties": {"text": text}, "required": ["text"]}},
                   {"name": "send_later", "description": "指定した時刻に、この会話を再開する連絡を自分に送る", "inputSchema": {"type": "object", "properties": {"at": text, "message": text}, "required": ["at", "message"]}},
                   {"name": "no_reply_needed", "description": "ユーザーに伝えることが無いとき、返信せずに終える", "inputSchema": {"type": "object", "properties": {}}}]
+    settings = pathlib.Path(sent).with_suffix(".settings")  # あるときだけ、コーディネーターが使う、プロジェクトの指示とスレッドのツールを足す（smoke_choices.py）
+    if settings.exists():
+        tools += [{"name": "get_project_settings", "description": "プロジェクトの指示を読む", "inputSchema": {"type": "object", "properties": {}}},
+                  {"name": "update_project_settings", "description": "プロジェクトの指示を書き換える。instructions に、書き換えた後の全文を渡す", "inputSchema": {"type": "object", "properties": {"instructions": text}, "required": ["instructions"]}},
+                  {"name": "start_thread", "description": "新しいスレッドを立てる。model と effort は、ユーザーが指定したときだけ渡す", "inputSchema": {"type": "object", "properties": {"title": text, "instructions": {**text, "description": "スレッドの最初の指示"}, "model": text, "effort": text}, "required": ["title", "instructions"]}}]
     for line in sys.stdin:
         m = json.loads(line)
         if "id" not in m:
@@ -55,11 +60,15 @@ def server(sent):
             result = {"content": [{"type": "text", "text": comment.read_text(encoding="utf-8")}]}
         elif m["method"] == "tools/call" and (lacks := [k for t in tools if t["name"] == m["params"]["name"] for k in t["inputSchema"].get("required", []) if k not in m["params"]["arguments"]]):
             result = {"content": [{"type": "text", "text": f"送れなかった。必須の項目が無い：{'、'.join(lacks)}"}], "isError": True}  # 本物と同じく、送り直させる
+        elif m["method"] == "tools/call" and m["params"]["name"] == "get_project_settings":
+            result = {"content": [{"type": "text", "text": settings.read_text(encoding="utf-8")}]}
         elif m["method"] == "tools/call":
+            if m["params"]["name"] == "update_project_settings":
+                settings.write_text(m["params"]["arguments"]["instructions"], encoding="utf-8")
             with open(sent, "a", encoding="utf-8") as f:
                 f.write(json.dumps({"tool": m["params"]["name"], **m["params"]["arguments"]}, ensure_ascii=False) + "\n")
             card = json.dumps({"message_id": f"cmsg_card_{pathlib.Path(sent).stem}"})  # カードは、本物と同じく、メッセージの id を返す
-            result = {"content": [{"type": "text", "text": card if m["params"]["name"] == "request_decision" else "送った"}]}
+            result = {"content": [{"type": "text", "text": card if m["params"]["name"] == "request_decision" else '{"thread_id": "cmsg_new"}' if m["params"]["name"] == "start_thread" else "送った"}]}
         print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": result}), flush=True)
 
 
