@@ -2,7 +2,7 @@
 """Claude Projects で、確認待ちを保存し、終えるフック。保存先と読み方は、scripts/pending.py。操作は止めない。
 
 - PostToolUse（確認のカード ・ カードの取り下げ ・ スレッドを閉じるツール）：確認待ちを保存する ・ 終える。
-- PostToolUse（返信）：ユーザーの答えを待つ返信（update_type が needs_you か ready）を、確認待ちとして保存する。何件頼んだかは文章の意味で決まるので、保存した名前を会話に足し、合っているかは AI が判断する。コーディネーターの返信は、スレッドの確認を伝え直した物なので、保存しない。
+- PostToolUse（返信）：ユーザーの答えを待つ返信（update_type が needs_you か ready）を、確認待ちとして保存する。名前には、依頼の文（「お願いします」など）を使う。何件頼んだかは文章の意味で決まるので、保存した名前を会話に足し、合っているかは AI が判断する。コーディネーターの返信は、スレッドの確認を伝え直した物なので、保存しない。
 - PostToolUse（コメントを開くツール）：画面での答えはコメントで届くので、残っている確認待ちの番号を会話に足す。
 - UserPromptSubmit：カードの答えが届いたら、その確認待ちを終える。残っている確認待ちがあれば、終えるための番号を会話に足す。
 """
@@ -21,15 +21,18 @@ import pending  # noqa: E402
 LIST_MAX = 12
 NEAR = 180  # 秒。カードか pending で保存した直後の返信は、同じ確認の案内であることが多いので、保存せず、別の確認があるかを尋ねる
 WAITS = ("needs_you", "ready")
+REQUEST = re.compile(r"(お願い(いた)?します|お願いできますか|ください|ますか|でしょうか).{0,4}$")  # 頼む文の終わり方。意味は見ないので、違うときは SAVED で AI が直す
 CARD_ONLY = "確認待ちに保存したのは、カードの質問だけ。カードに無い確認も返信で頼むなら（頼んだなら）、ツール pending で 1 件ずつ保存する。無ければ、何もしない"
 SAVED = "この返信を、確認待ち「{what}」として保存した。名前が頼んだ内容と違うか、頼んだ確認が 2 件以上なら、番号 {key} を end で終え、ツール pending で 1 件ずつ保存し直す。合っていれば、何もしない"
 LEFT = "この会話の確認待ち。答えを文章か画面で受けた物（カードで聞いた物も含む）と、頼み直す物は、返信の前に、ツール pending に end と key を渡して終える：\n{list}"
 
 
 def asked(text):
-    """返信の最初の行を、一覧に出す文にする。リンクと強調の記号は外す。"""
-    first = next((l for l in str(text or "").splitlines() if l.strip()), "")
-    return re.sub(r"\*\*|`", "", re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", first)).lstrip("#> -").strip()
+    """返信の中の、依頼の文を、一覧に出す名前にする。無ければ、最初の行。リンクと強調の記号は外す。"""
+    plain = re.sub(r"\*\*|`", "", re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", str(text or "")))
+    lines = [l.lstrip("#> -").strip() for l in plain.splitlines() if l.strip()]
+    said = [x.strip() for l in lines for x in re.findall(r"[^。！？!?]+[。！？!?]*", l)]
+    return next((x for x in said if REQUEST.search(x)), lines[0] if lines else "")
 
 
 def left(repo, session):

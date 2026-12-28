@@ -81,6 +81,20 @@ class Pending(base.Claims):
         self.assertIn("利用者の確認待ち 0 件", self.cli(self.b, "pendings"))
         self.assertIsNone(self.hook(self.a, "PostToolUse", hook=HOOK, tool_name="mcp__claude-artifacts__read_comments", tool_input={"slug": "x"}, tool_response=[]))
 
+    def test_the_name_is_the_request_and_not_the_report(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("check_pending", HOOK)
+        hook = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hook)
+        for reply, name in (
+            ("2件ともマージしました（[PR 1](https://example.com/1)）。\n\n条件は完了しました。[一覧](https://example.com)で、**達成の判断をお願いします**。次に進みます。", "一覧で、達成の判断をお願いします。"),
+            ("案を作成しました。「A」か「B」を選んでください。", "「A」か「B」を選んでください。"),
+            ("検証が終わりました。\n- 公開してもよいでしょうか？", "公開してもよいでしょうか？"),
+            ("## 検証が終わりました\n結果は画面にあります。", "検証が終わりました"),
+            ("", ""),
+        ):
+            self.assertEqual(hook.asked(reply), name)
+
     def test_the_reply_right_after_a_card_or_a_saved_request_is_the_same_request(self):
         self.card(self.a, "検索画面をマージしますか？", "cmsg_card1")
         self.assertIn("カードに無い確認", self.reply(self.a, "検索画面の結果です。"))
