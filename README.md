@@ -3,12 +3,23 @@
 </p>
 
 <p align="center">
-  窓口と担当に分かれて、Claude が作業を進めるプラグインです。
+  Claude Projects と Claude Code で、任せた作業を毎回同じように進めるための、薄いプラグインです。
 </p>
 
 <p align="center">
   <a href="#始める"><b>始める</b></a> ・ <a href="docs/USAGE.md">使い方</a> ・ <a href="docs/ARCHITECTURE.md">仕組みと構成</a>
 </p>
+
+## Claude Projects との違い
+
+分担や並行作業は、Claude Projects の機能をそのまま使います。このプラグインは、指示だけでは毎回守られるとは限らない部分を、仕組みで補います。
+
+<p align="center">
+  <img src="docs/images/why.png" width="640" alt="Claude Projects ができること：スレッドへの分担、並行作業、PRの作成と修正、指示とメモリ、一覧の表示。agent-coordinator が足すこと：会話の要約後のルールの入れ直し、重なる作業の照合、指摘の引き継ぎ、PCの作業への受け渡し、操作のログの保存、ローカルでの同じ運用">
+</p>
+
+- **あなた**は、同じ説明を繰り返さず、判断に集中できます。
+- **AI**は、必要な情報を持って作業を始め、進め方は自分で決められます。
 
 ## 依頼から完了まで
 

@@ -24,6 +24,16 @@ h1{font-weight:900;font-size:84px;line-height:1.1;margin:0;letter-spacing:-1px}.
 .c p{margin:6px 22px 20px;font-size:31px;line-height:1.4}
 .in{display:grid;grid-template-columns:1fr 1fr;gap:18px}.in div,.out div{border:4px solid var(--ink);border-radius:20px;background:#fff;padding:14px 18px;font-size:32px;font-weight:900;line-height:1.3}
 .out{display:grid;grid-template-columns:1fr 1fr;gap:18px}.out div{background:none;border-style:dashed}
+.w{background:#fff}.std{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px}.std span{border:4px solid var(--ink);border-radius:18px;background:#fff;padding:8px 18px;font-size:31px;font-weight:900}
+.plus{font-weight:900;font-size:76px;line-height:1;text-align:center;margin:18px 0 14px}
+.box{border:5px solid var(--ink);border-radius:32px;background:#fff;box-shadow:9px 9px 0 var(--ink);padding:26px 28px 28px}.box.co{background:#9fd0ff}.box.co h3{font-size:42px;margin:0 0 4px}.box h3{font-size:40px;margin:0}
+.box>p{margin:0 0 18px;font-size:32px}
+.r{display:flex;gap:20px;align-items:center;background:#fff;border:4px solid var(--ink);border-radius:22px;padding:14px 20px;margin-top:14px;font-size:30px;line-height:1.35}.r b{display:block;font-weight:900;font-size:38px;line-height:1.25}.r svg{flex:none;width:92px;height:92px}
+.t{position:relative;padding-left:64px}.t::before{content:"";position:absolute;left:21px;top:30px;bottom:60px;border-left:7px solid var(--ink)}
+.t div{position:relative;background:#fff;border:5px solid var(--ink);border-radius:24px;padding:16px 24px 18px;margin-bottom:22px;font-size:32px}.t div:last-child{margin:0}.t div::before{content:"";position:absolute;left:-62px;top:50%;margin-top:-20px;width:30px;height:30px;border:6px solid var(--ink);border-radius:50%;background:var(--d,#ffd338)}
+.t b{display:block;font-weight:900;font-size:39px;line-height:1.25}
+.say{display:flex;gap:20px;align-items:flex-end;margin-bottom:26px}.say:last-child{margin:0}.say svg{flex:none;width:112px;height:112px}.say div{flex:1;border:5px solid var(--ink);border-radius:26px;background:#fff;padding:16px 24px;font-size:31px;line-height:1.4}.say b{display:block;font-weight:900;font-size:39px;line-height:1.3}
+.big{font-weight:900;font-size:86px;line-height:1}
 h3{font-weight:900;font-size:36px;margin:0 0 18px}.zone+h3{margin-top:34px}
 </style><body><script>{
 const O='stroke="#22123b" stroke-width="2.5" stroke-linejoin="round"';
@@ -38,6 +48,14 @@ repo:`<svg viewBox="0 0 78 78" aria-hidden="true"><g ${O}><path d="M10 34l29-12 
 
 const n=(k,c,t,s)=>`<div class="n ${c}">${F[k]}<span>${t}<small>${s}</small></span></div>`;
 const c=(i,col,art,t,p)=>`<div class="c"><div class="a" style="background:${col}">${art}</div><b><em>${i}</em>${t}</b><p>${p}</p></div>`;
+
+const I=(b)=>`<svg viewBox="0 0 78 78"><g ${O} stroke-linecap="round">${b}</g></svg>`,
+i={rule:I('<path d="M14 16q14-6 25 2 11-8 25-2v46q-14-6-25 2-11-8-25-2z" fill="#ffd338"/><path d="M39 18v46M21 28q6-1 11 2M21 38q6-1 11 2M46 30q5-3 11-2M46 40q5-3 11-2" fill="none"/>'),
+dup:I('<rect x="10" y="12" width="36" height="44" rx="5" fill="#9fe3d3"/><rect x="32" y="24" width="36" height="44" rx="5" fill="#ffc3a1"/><path d="M40 46l7 7 13-14" fill="none" stroke-width="5"/>'),
+say:I('<path d="M10 16h58v38H36L22 68V54H10z" fill="#ffc3a1"/><path d="M20 29h38M20 40h26" fill="none" stroke-width="4"/>'),
+pc:I('<rect x="10" y="16" width="58" height="38" rx="5" fill="#9fd0ff"/><path d="M4 62h70" fill="none" stroke-width="7"/><path d="M39 26v14m-7-6l7 7 7-7" fill="none" stroke-width="4"/>'),
+log:F.shelf,one:F.tb,bell:I('<path d="M18 56q6-6 6-20 0-16 15-16t15 16q0 14 6 20z" fill="#ffd338"/><path d="M33 60q6 9 12 0M39 13v6" fill="none"/>'),ok:I('<circle cx="39" cy="39" r="27" fill="#9fe3d3"/><path d="M27 40l9 9 16-19" fill="none" stroke-width="6"/>')},
+r=(k,t,p)=>`<div class="r">${k}<span><b>${t}</b>${p}</span></div>`,t=(c,a,b)=>`<div style="--d:${c}"><b>${a}</b>${b}</div>`,q=(a,b)=>`<div class="say">${F.you}<div><b>「${a}」</b>${b}</div></div>`;
 document.body.innerHTML=`
 <div class="pic y" id="hero">
 <div style="position:relative"><h1>agent-coordinator</h1><div class="sub">依頼は1か所に。作業は分担して、完了まで。</div>
@@ -48,5 +66,18 @@ ${n('co','co','コーディネーター','目的ごとに分けて、担当に�
 ${c(1,'#ffd338',F.you,'依頼する','いつもの言葉で、まとめて頼めます')}${c(2,'#9fd0ff',F.co,'分担する','重なる作業は、担当中のスレッドへ')}
 ${c(3,'#ffe9a6',F.ta+F.tb,'並行して進める','検証して、PRを作成します')}${c(4,'#ffc3a1',F.you+F.repo,'承認してマージ','承認するまで、マージしません')}</div></div>
 <div class="pic y" id="scope"><div class="zone"><h3>受け持つこと</h3><div class="in"><div>依頼の振り分け</div><div>担当と重複の確認</div><div>指摘と確認待ちの共有</div><div>承認後のマージ</div><div style="grid-column:1/-1">操作のログと発言の保存、取り出し</div></div></div>
-<h3>受け持たないこと</h3><div class="out"><div>何を作るかの決定</div><div>成果物の受け入れ</div><div>設計とデザイン</div><div>開発と検証の方法</div><div style="grid-column:1/-1">保存したデータの分析と活用</div></div></div>`;
+<h3>受け持たないこと</h3><div class="out"><div>何を作るかの決定</div><div>成果物の受け入れ</div><div>設計とデザイン</div><div>開発と検証の方法</div><div style="grid-column:1/-1">保存したデータの分析と活用</div></div></div>
+<div class="pic m" id="why"><div class="box w"><h3>Claude Projects ができること</h3><div class="std"><span>スレッドへの分担</span><span>並行作業</span><span>PRの作成と修正</span><span>指示とメモリ</span><span>一覧の表示</span></div></div>
+<div class="plus">＋</div>
+<div class="box co"><h3>agent-coordinator が足すこと</h3><p>任せた作業を、毎回同じように進める仕組み</p>
+${r(i.rule,'ルールを入れ直す','長い会話が要約された後も、最新のルールで続ける')}${r(i.dup,'重なる作業に気づく','変更を始める前に、ほかのスレッドの担当と照合する')}${r(i.say,'指摘を引き継ぐ','一度受けた指摘を、原文のまま、次の作業に渡す')}${r(i.pc,'PCの作業にも渡す','クラウドにある指摘と担当を、PCへの依頼に入れる')}${r(i.log,'後から調べられる','全部のスレッドの操作を、ログとして保存する')}${r(i.one,'ローカルでも同じ運用','目的に合う Agent とモデルで、スレッドを起動する')}</div></div>
+<div class="pic y" id="ask"><div class="t0">${q('この3件、お願い','目的ごとに分けて、並行して進めます')}${q('今、何が動いてる？','担当中の作業を、一覧で返します')}${q('確認待ちはある？','答えを待っている物だけを返します')}${q('次からは、こうして','指摘を保存し、ほかのスレッドにも渡します')}${q('マージして','チェックの結果を確認してから、マージします')}</div></div>
+<div class="pic m" id="setup"><div class="st" style="grid-template-columns:1fr">${r('<span class="big">1</span>','プラグインを入れる','マーケットプレイスを追加して、インストールする')}${r('<span class="big">2</span>','コーディネーターを開く','クラウドではプロジェクト、ローカルではコマンドで')}${r('<span class="big">3</span>','依頼する','ルールの読み込みやスレッドの準備は、自動で行う')}</div></div>
+<div class="pic y" id="when"><div class="t">${t('#fff','会話が始まるとき','ルールを読み込む')}${t('#9fd0ff','依頼が届いたとき','担当中の作業の一覧を渡す')}${t('#9fe3d3','変更を始めるとき','担当を保存し、過去の指摘を渡す')}${t('#ffc3a1','作業の途中','開いていないコメントを知らせる')}${t('#c9a7f0','会話が要約されたとき','最新のルールを入れ直す')}${t('#9fe3d3','マージするとき','承認とチェックの結果を確認する')}</div></div>
+<div class="pic m" id="split">${r(i.ok,'機械的に行う','ルールの読み込み、ログの保存、担当と指摘の受け渡し。毎回、同じ結果にする')}${r(F.ta,'AIが判断する','どの指摘が当てはまるか、対象が重なるか、どこまで検証するか')}${r(F.repo,'リポジトリに任せる','開発の進め方、設計、検証の方法。CLAUDE.md、AGENTS.md、Skill に従う')}</div>
+<div class="pic y" id="data"><div class="two"><div class="box ta" style="padding:20px 24px"><h3>クラウドのスレッド</h3></div><div class="box tb" style="padding:20px 24px"><h3>PCのスレッド</h3></div></div>
+<div class="two"><div class="l"><i>そのつど保存</i></div><div class="l"><i>作業の終わりに回収</i></div></div>
+${n('shelf','','プロジェクトのライブラリ','操作のログ、発言、指摘、担当、確認待ち')}<div class="l"><i class="u">参照</i></div>
+${n('co','co','コーディネーターと全スレッド','終了したスレッドの分も参照できる')}</div>
+<div class="pic m" id="parts"><div class="st">${[[i.bell,'hook','決まったタイミングで動く。渡す、保存する、止める','#ffc3a1'],[i.rule,'Skill','コーディネーターとスレッドの、役割と判断のルール','#9fd0ff'],[F.tb,'Agent','ローカルで、役割ごとに起動する入口','#ffe9a6'],[i.ok,'ツール','担当、指摘、確認待ち、ログ、マージの操作','#c9a7f0']].map(([a,b,x,k])=>`<div class="c"><div class="a" style="background:${k};height:170px;align-items:center">${a}</div><b>${b}</b><p>${x}</p></div>`).join('')}</div></div>`;
 }</script></body></html>
