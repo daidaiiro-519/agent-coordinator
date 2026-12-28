@@ -174,9 +174,10 @@ def show_effects(hook=None, limit=20):
     seconds = lambda ms: "-" if ms is None else f"{ms / 1000:.0f}"
     if hook is None:
         found, unread = effects.report(events.db_path())
+        names = {**effects.HOOKS, **effects.PAST}
         print("hook\t内容\t止めた回数\t直した\t同じ内容で送り直した\t送り直していない\tまだ（1 時間以内）\t求めた操作をした\t送り直すまでの時間の合計(秒)\t中央値(秒)")
         for r in found:
-            print(f"{r['hook']}\t{effects.HOOKS.get(r['hook'], '-')}\t{r['stops']}\t{r['changed']}\t{r['same']}\t{r['none']}\t{r['waiting']}\t{'-' if r['asked'] is None else r['asked']}\t{seconds(r['ms'])}\t{seconds(r['middle'])}")
+            print(f"{r['hook']}\t{names.get(r['hook'], '-')}\t{r['stops']}\t{r['changed']}\t{r['same']}\t{r['none']}\t{r['waiting']}\t{'-' if r['asked'] is None else r['asked']}\t{seconds(r['ms'])}\t{seconds(r['middle'])}")
         print("1 回の送信を、いくつもの hook が止めることがある。「求めた操作をした」は、内容の修正ではなく、先に別の操作（担当の保存、コメントの確認）を求める hook だけで数える。0.56.0 より前の停止は含まない")
         told, _ = effects.progress(events.db_path())
         count = lambda *results: sum(t["result"] in results for t in told)
@@ -251,7 +252,7 @@ def save_remark(scope, text, when=None):
             fail(f"日時 {when} に時差が無い（例 2026-01-31T18:00+09:00）")
         ts = at.timestamp()
     saved = events.save_remark(events.repo_root(os.getcwd()), scope, text, ts)
-    print("指摘を保存した。以後、確認を頼む前に提示する" if saved else "同じ指摘を保存済み")
+    print("指摘を保存した。以後、ほかの会話が変更を始めるとき（claim）に渡す" if saved else "同じ指摘を保存済み")
 
 
 def cancel_remark(key):
@@ -270,6 +271,9 @@ def show_claims():
         print(f"読めなかったログ：{'、'.join(unread)}")
 
 
+REMARKS_MAX = 9000  # claim の結果に入れる、過去の指摘の文字数
+
+
 def claim(target, work):
     if not target.strip() or not work.strip():
         fail("対象と内容を渡す")
@@ -277,8 +281,11 @@ def claim(target, work):
     print("担当を保存した" if events.save_claim(root, session, target, work) else "この会話が担当中の対象")
     others = [c for c in events.claims(events.db_path(), root, session)[0] if not c["mine"]]
     if others:
-        print("ほかのスレッドが担当中の作業。同じ対象を先に始めたスレッドがあれば、変更せずに claim --end で担当を終え、そのスレッドに依頼を渡す")
+        print("\nほかのスレッドが担当中の作業。同じ対象を先に始めたスレッドがあれば、end で担当を終え、変更せずに依頼を渡す")
         print("\n".join("- " + events.claim_line(c) for c in others))
+    if found := events.new_remarks(root, session):
+        print(f"\n過去の指摘 {len(found)} 件（ユーザーの発言の原文、新しい順）。この作業に当てはまる物を選び、反しないように進める。終える前に、成果物をもう一度照合する")
+        print("\n".join(events.remark_lines(found, REMARKS_MAX)))
 
 
 def end_claim(key=None):

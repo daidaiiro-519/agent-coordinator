@@ -3,9 +3,8 @@
 
 呼び済みのルールの skill と、セッションの役割のルールの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
 役割は、ローカルでは入力の agent_type（agent-coordinator:coordinator・agent-coordinator:thread）と、環境変数 AGENT_COORDINATOR_ROLE=thread で見分ける。
-Claude Projects の会話では、SessionStart でルールの skill を呼ぶよう伝える。
+Claude Projects の会話では、transcript を読めないので、ルールの skill を呼んだかを、保存した操作のログ（scripts/events.py）で判断する。まだなら、呼ぶよう伝える。呼んだ後は、何も足さず、会話が要約されたとき（compact）に、今の本文を入れる。
 ローカルのコーディネーターの SessionStart で source が fork（背景に移した）か resume（開き直した）のときは、本文の有無に関わらず、スレッドの止まった知らせを張り直すよう伝える。
-さらに UserPromptSubmit でも、会話にまだルールの skill の呼び出しが無いとき（transcript が無いか読めないときを含む）、同じ内容を伝える。
 """
 import json
 import os as _os, sys as _sys
@@ -160,16 +159,26 @@ def count_boundaries(entries):
     return sum(1 for _, e in entries or [] if isinstance(e, dict) and e.get("subtype") == "compact_boundary")
 
 
-def refresh_text(entries, plugin_root, state=None, role=None, compact=False):
+def rules_read(plugin_root, data):
+    """Claude Projects の会話で呼び済みの、ルールの skill の名前。ログを読めないときは空（呼ぶよう伝える側に倒す）。"""
+    try:
+        sys.path.insert(0, str(plugin_root / "scripts"))
+        import events
+        return events.rules_read(events.db_path(), data.get("session_id")) & set(SKILLS)
+    except Exception:
+        return set()
+
+
+def refresh_text(entries, plugin_root, state=None, role=None, compact=False, read=()):
     """入れる本文の文章と、入れた skill の記録を返す。入れるものが無ければ (None, {})。
 
-    呼び済みの skill と、役割の skill が対象。state にある同じ版の印と同じ compact の境目の skill は、入れない。
+    呼び済みの skill（read は、ログで分かった物）と、役割の skill が対象。state にある同じ版の印と同じ compact の境目の skill は、入れない。
     compact=True（SessionStart の compact）では、会話の記録に、新しい compact_boundary の行が、まだ書かれていない（実機で確かめた）。
     記録にある境目の数が、state に数えた compact の回数以下なら、新しい境目は、記録の末尾にあるものとして扱い、前の本文が残っていても入れる。
     （境目の行の位置は、記録した値と実際の値が、ずれる。実機で 62 と 63 だった。位置では比べない）
     """
     state = state or {}
-    invoked = set(ROLE_SKILLS.get(role, ()))
+    invoked = {*ROLE_SKILLS.get(role, ()), *read}
     last_boundary = -1
     boundaries = 0
     for i, (_, entry) in enumerate(entries):
@@ -266,9 +275,11 @@ def inject(env, raw_input, stdout, plugin_root=None):
         if role == "coordinator" and event_name == "SessionStart" and data.get("source") in ("fork", "resume"):
             text = MOVED_MESSAGE if text is None else MOVED_MESSAGE + "\n\n" + text
         if text is None and env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
-            if event_name == "SessionStart":
-                text = COMPACT_MESSAGE if data.get("source") == "compact" else START_MESSAGE
-            elif not any(invoked_skill(entry) for _, entry in entries or []):
+            started = event_name == "SessionStart" and data.get("source") in ("startup", "clear")  # 会話が空から始まる
+            read = set() if started else rules_read(plugin_root, data)
+            if compact:
+                text = refresh_text([], plugin_root, read=read)[0] or COMPACT_MESSAGE
+            elif not read and (event_name == "SessionStart" or not any(invoked_skill(entry) for _, entry in entries or [])):
                 text = START_MESSAGE
         if role == "coordinator" and event_name == "SessionStart":
             events_text = fit_events(events_context(plugin_root, data.get("cwd")), len(text or ""))

@@ -18,20 +18,28 @@ class Handoff(unittest.TestCase):
         out = self.hook(env or self.b, "PreToolUse", hook=HOOK, tool_name="mcp__hearthbot__start_remote_control", tool_input={"instructions": instructions})
         return out and (out["permissionDecision"], out["permissionDecisionReason"])
 
-    def test_the_request_to_the_pc_carries_remarks_and_claims(self):
+    def test_claude_picks_the_remarks_that_apply(self):
         self.assertIsNone(self.start())  # 渡す物が無ければ、止めない
         self.cli(self.a, "remark", "すべての文章", "「決まり」は\n「ルール」と書いて")
+        self.cli(self.a, "remark", "画面の色", "背景は白にして")
         decision, text = self.start()
         self.assertEqual(decision, "deny")
         self.assertIn("適用範囲「すべての文章」：「決まり」は 「ルール」と書いて", text)
+        self.assertIn("適用範囲「画面の色」：背景は白にして", text)
         self.assertNotIn(check_handoff.OVERLAP, text)
+        self.assertIsNone(self.start())  # 当てはまる指摘が無いと判断した依頼は、もう止めない
+        self.assertIsNone(self.start("更新する。「決まり」は 「ルール」と書いて", env=self.c))  # 先に選んで入れた依頼
+
+    def test_the_work_of_other_threads_is_always_handed_over(self):
+        self.cli(self.a, "remark", "すべての文章", "指摘")
         self.cli(self.a, "claim", "検索画面", "ボタンの変更")
         text = self.start()[1]
         self.assertIn("対象「検索画面」、内容「ボタンの変更」", text)
         self.assertIn(check_handoff.OVERLAP, text)
-        added = text[text.index(check_handoff.REMARKS):]
-        self.assertIsNone(self.start("利用手順を更新する\n\n" + added))
-        self.assertIn("検索画面", self.start("利用手順を更新する\n\n" + added.replace("検索画面", "画面"))[1])  # 足りなければ、また止める
+        again = self.start("利用手順を更新する。指摘")[1]  # 担当が足りなければ、また止める。指摘は繰り返さない
+        self.assertIn("検索画面", again)
+        self.assertNotIn(check_handoff.REMARKS, again)
+        self.assertIsNone(self.start("利用手順を更新する。担当中：検索画面"))
 
     def test_own_work_is_not_handed_over(self):
         self.cli(self.b, "claim", "利用手順", "更新")
@@ -53,7 +61,6 @@ class Handoff(unittest.TestCase):
         text = self.start()[1]
         self.assertLess(len(text), 10000)
         self.assertIn("範囲11", text)
-        self.assertIsNone(self.start(text))  # 省いた古い指摘は、求めない
 
     def test_a_remark_on_the_pc_reaches_the_cloud(self):
         pc = {k: v for k, v in self.machine("pc").items() if k not in ("CLAUDE_CODE_REMOTE", "CLAUDE_CODE_REMOTE_SESSION_ID", "CLAUDE_CODE_PROJECTS_SESSION")}

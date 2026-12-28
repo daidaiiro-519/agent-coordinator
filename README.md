@@ -109,9 +109,17 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 
 ローカルでは、同じ hook が、セッションの役割のルールの本文を入れます。役割は、hook の入力の `agent_type` が `agent-coordinator:coordinator` なら `coordinator-rules` と `coordinator-local`、`agent-coordinator:thread` か、環境変数 `AGENT_COORDINATOR_ROLE` が `thread`（コーディネーターがスレッドを立てるときに `--settings` で渡す）なら `thread-rules` です。agent 定義の1行（ルールの skill を呼ぶ）を守らなかった会話や、前は普通の会話だったのをコーディネーターとして開き直した会話でも、ルールが会話に入ります。
 
-この hook は、`SessionStart` と `UserPromptSubmit` で、会話で呼び済みのルールの skill（4つのうち前に呼んだものすべて）を調べます。最後の compact 以降の会話に、その skill の今の版の本文が無いとき（compact で本文が付け直されないとき、プラグインの更新で版が変わったとき）、hook が今の本文を会話に入れます。これはローカルでも Claude Projects でも働きます。skill の本文の先頭の見出しにある版は、`plugin.json` の `version` と同じです。
+この hook は、`SessionStart` と `UserPromptSubmit` で、会話で呼び済みのルールの skill（前に呼んだものすべて）を調べます。最後の compact 以降の会話に、その skill の今の版の本文が無いとき（compact で本文が付け直されないとき、プラグインの更新で版が変わったとき）、hook が今の本文を会話に入れます。Claude Projects では会話の記録（transcript）を読めないので、呼び済みかを操作のログで判断し、会話が要約されたときに、必ず今の本文を入れます。skill の本文の先頭の見出しにある版は、`plugin.json` の `version` と同じです。
 
-フックと共有のタスク一覧は、ローカル（Claude Code CLI）だけで働きます。
+共有のタスク一覧と、役割ごとに git やファイルの書き込みを止めるフックは、ローカル（Claude Code CLI）だけで働きます。
+
+### 機械的に行うことと、AI に任せること
+
+| 区分 | 内容 |
+|---|---|
+| 機械的に行う（毎回、同じ結果にする） | ルールの読み込みの判断と、要約の後の再読み込み。操作のログ、発言、指摘、担当、確認待ちの保存と受け渡し。担当の無い変更、開いていないコメントの通知、承認前のマージの停止 |
+| AI が判断する（材料だけを渡す） | どの指摘が当てはまるか。変更する対象が重なるか。通知への返信。確認待ちの伝え方。検証の範囲 |
+| リポジトリに任せる | 開発の進め方と検証の方法（CLAUDE.md、AGENTS.md、Skill）。担当、返信、マージの進め方だけは、このプラグインのルールを優先する |
 
 ### クラウドのスレッドでの MCP のツール
 
@@ -125,9 +133,9 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `failures` | 全部のスレッドの、失敗した操作を、エラーの内容ごとに、件数 ・ スレッド ・ 日時を付けて返す |
 | `effects` | 操作を止める全部の hook について、止めた回数と、止めた後の結果（直した ・ 同じ内容で送り直した ・ 送り直していない）と、送り直すまでの時間を返す。hook の名前を渡すと、1 件ずつの、日時 ・ スレッド ・ 前後の内容を返す。操作を止めない案内（30 分を超える作業での、進捗の連絡）も、促した回数、連絡した回数、プロジェクトの会話に表示した回数を返し、`progress` を渡すと、1 件ずつの時刻を返す。止めた後の結果は、操作が終わったときに hook が保存する。0.56.0 より前の停止は含まない。直し方の良し悪しの判断と、表示はしない |
 | `said` | 全部のスレッドの、利用者が書いた発言の本文（カードでの選択を含む）を、番号 ・ スレッド ・ 日時を付けて返す。PC のスレッドにも渡された同じ発言は、1 件にする。番号を渡すと、その発言の後の操作を返す。0.49.0 より前の発言は、保存していない |
-| `remark` ・ `remarks` | 利用者の指摘の原文を、日時と適用範囲を付けて保存する ・ 取り消す ・ 一覧にする。全部のスレッドで共有する。指摘に当たるかは、Claude が判断する。利用者に成果物の確認を頼む投稿（`ready` か `needs_you`、成果物を付けた `result`）を、まだ示していない指摘があるときだけ、hook が止めて、その一覧を示す。Claude は、反する箇所を直してから、もう一度送る。同じ会話で一度示した指摘と、その会話で保存した指摘では、もう止めない（会話が要約されたら、もう一度示す）。PC で動かしたスレッドには、PC に保存した指摘だけを示す |
+| `remark` ・ `remarks` | 利用者の指摘の原文を、日時と適用範囲を付けて保存する ・ 取り消す ・ 一覧にする。全部のスレッドで共有する。指摘に当たるかは、Claude が判断する。変更を始めるとき、`claim` の結果で、まだその会話に渡していない指摘を返す（会話が要約されたら、もう一度返す）。どれが当てはまるかは、Claude が判断する。操作は止めない。PC で動かしたスレッドには、PC に保存した指摘だけを返す |
 | `claim` ・ `claims` | スレッドが担当する作業（変更する対象と内容）を保存する ・ 終える ・ 一覧にする。全部のスレッドで共有する。依頼が届いたときに、hook が一覧を会話に足し、Claude が、変更する対象が重なるかを判断する。重なれば、担当中のスレッドに依頼を渡す。担当は、`claim` に `end` を渡したときと、スレッドを閉じたときに終わる。PC で動かす作業は、PC を使うスレッドが保存する |
-| `pending` ・ `pendings` | 利用者に頼んだ確認を保存する ・ 終える ・ 全部のスレッドの確認待ちと担当中の作業を一覧にする。確認のカードは、hook が自動で保存し、答えが届いたら終える。Claude Projects では、確認を頼む投稿（`ready` ・ `needs_you`）と、作業の結果の投稿（`result`）を、hook が一覧が入るまで止める（2 回まで）。質問への答えには、一覧を付けさせない。グラフなどの表示と分析はしない |
+| `pending` ・ `pendings` | 利用者に頼んだ確認を保存する ・ 終える ・ 全部のスレッドの確認待ちと担当中の作業を一覧にする。確認のカードは、hook が自動で保存し、答えが届いたら終える。投稿の内容は確認せず、止めない。グラフなどの表示と分析はしない |
 | `totals` | 全部のスレッドの、件数 ・ 失敗 ・ 時間 ・ トークンと、バージョンごとの件数を集計する。クラウドのスレッドのトークンは、Claude がセッションログの取得のツール（`list_events`）を呼んだときに、hook が合計だけを保存する。プロジェクトから PC で動かしたスレッドのログは、`export` で回収した分を含む |
 | `export` | PC のツールをクラウドの会話から呼ぶ。PC の中のログから、そのプロジェクトのスレッドの分だけを返し、クラウドの hook がライブラリに保存する。PC が止まっていても、ログは PC に残るので、再開後に回収できる |
 | `keypoints` | 使えない。要点はプロジェクトの指示にあると返す |
@@ -160,7 +168,6 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 ### 確かめていない物
 
 - 対話（ターミナル）での自動の compact。上の実機の確認は、対話ではない実行で行いました。
-- claude.ai の Projects での挙動。利用者が別に実験します。
 
 ## 構成
 
@@ -183,27 +190,27 @@ Codex でも、コーディネーターがスレッドに仕事を渡せます�
 | `plugins/agent-coordinator/hooks/check_git_write.py` | Bash の git・gh の書き込みを役割ごとに止めるフック。コーディネーターは commit・push・ブランチの作成、スレッドは強制の push・既定のブランチへの push・`gh pr merge` |
 | `plugins/agent-coordinator/hooks/check_reply_shape.py` | Stop のフック。人の承認が要る PR があるとき、コーディネーターの返事の先頭 1 行に PR の URL が無ければ、言い直させる（終了コード 2） |
 | `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |
-| `plugins/agent-coordinator/hooks/check_remarks.py` | まだ示していない利用者の指摘があるとき、成果物の確認を頼む送信を止めて、照合させるフック。選択やマージの承認を頼むカードは止めない。ローカルでは、スレッドの SendMessage を止め、同じリポジトリの指摘を示す。指摘が無いときと、読めないときは止めない |
-| `plugins/agent-coordinator/hooks/check_pending.py` ・ `plugins/agent-coordinator/scripts/pending.py` | 確認待ちの保存と、投稿に付ける一覧の照合。投稿の前の照合は、`check_remarks.py` が呼ぶ。一覧に入れるのは、全部のスレッドの確認待ちと、最後の操作から 1 日以内のスレッドの担当 |
+| `plugins/agent-coordinator/hooks/check_pending.py` ・ `plugins/agent-coordinator/scripts/pending.py` | 確認待ちの保存 ・ 終了 ・ 一覧。確認のカードを出したときに保存し、答えが届いたときに終える。操作は止めない |
 | `plugins/agent-coordinator/hooks/check_claims.py` | 依頼が届いたときに、担当中の作業を会話に足し、担当の無いスレッドの変更（ファイル ・ git の commit と push ・ アーティファクト）の前に、担当を保存させるフック。一度も保存していない会話では一度だけ止め、保存したことのある会話では、止めずに促す。スレッドを閉じたときに、担当を終える |
 | `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、ほかの操作を止めるフック。本文のある通知では止めない。開けないときは、3 回で止めるのをやめる。長い作業の間は、3 分ごとに、操作を止めずに、新しい通知の確認を促す |
-| `plugins/agent-coordinator/hooks/check_handoff.py` | PC のセッションを始めるとき、保存した指摘と、ほかのスレッドが担当中の作業が依頼文に入るまで止めるフック。渡す物が無いときと、3 回止めたときは止めない |
+| `plugins/agent-coordinator/hooks/check_handoff.py` | PC のセッションを始めるとき、過去の指摘と、ほかのスレッドが担当中の作業を示すフック。指摘は一度だけ示し、依頼に入れる物は Claude が選ぶ。担当は、全部が依頼文に入るまで止める（3 回まで）。渡す物が無いときは止めない |
 | `plugins/agent-coordinator/scripts/effects.py` ・ `tests/test_effects.py` | hook が止めた操作と、その後の結果の保存 ・ 集計と、その単体テスト。止める hook が `stopped` を、`record_event.py` が `after` を呼ぶ。新しい停止は加えない。ファイルを書くツール、公開するページ、シェルのヒアドキュメントの本文は保存しない。比べるための文は、マシンの中に置き、送り直すか 1 時間がたつと、次の操作で消す |
 | `plugins/agent-coordinator/hooks/sweep_on_start.py` | SessionStart のフック。コーディネーターが始まるとき、PR がマージ済みか閉じたスレッドを片づける（`thread.py sweep`。キャッシュが生きているスレッドは残る）。失敗しても開始を止めない |
 | `plugins/agent-coordinator/hooks/check_artifact_read.py` | コーディネーターが Artifact の本文を読むのを止めるフック |
 | `plugins/agent-coordinator/hooks/check_agent_call.py` | コーディネーターが Agent ツールでサブエージェントを呼ぶのを止めるフック |
 | `plugins/agent-coordinator/scripts/thread.py` | コーディネーターがスレッドを立てる（`start`：名前の形と重なりの確認、`--worktree`・`--settings`・依頼文の1行目）・再開する（`resume`：sessionId でフラグなし。動いているスレッドは断る）・一覧にする（`list`：状態・プルリクエスト・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか）・続きの頼み方を決める（`follow`：start・send・resume・new のどれか）・利用者の指摘を受け入れの一覧に足す（`accept`）・マージする（`merge`）・片づける（`end`・`sweep`）コマンド。最上位の `bin/` には置かない（claude.ai が受け付けないため） |
-| `plugins/agent-coordinator/hooks/restore_rules.py` | 呼び済みのルールの skill と、ローカルのセッションの役割のルールの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を入れるフック。Claude Projects の会話では、skill を呼ぶよう伝える。ローカルのコーディネーターが背景に移ったか開き直したときは、スレッドの止まった知らせを張り直すよう伝える。入れる本文の `${CLAUDE_PLUGIN_ROOT}` はプラグインのパスに置き換える |
+| `plugins/agent-coordinator/hooks/restore_rules.py` | 呼び済みのルールの skill と、ローカルのセッションの役割のルールの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を入れるフック。Claude Projects の会話では、transcript を読めないので、ルールを呼んだかを操作のログで判断する。まだなら呼ぶよう伝え、呼んだ後は何も足さず、会話が要約されたときに今の本文を入れる。ローカルのコーディネーターが背景に移ったか開き直したときは、スレッドの止まった知らせを張り直すよう伝える。入れる本文の `${CLAUDE_PLUGIN_ROOT}` はプラグインのパスに置き換える |
 | `tests/test_check_git_write.py` ・ `tests/test_check_reply_shape.py` ・ `tests/test_write_report.py` | `check_git_write.py` ・ `check_reply_shape.py` ・ `write_report.py` の単体テスト |
-| `tests/test_check_remarks.py` | 指摘の保存 ・ 取り消し ・ 一覧と、`check_remarks.py` の単体テスト |
+| `tests/test_remarks.py` | 指摘の保存 ・ 取り消し ・ 一覧と、`claim` の結果で渡す流れの単体テスト |
 | `tests/test_check_pending.py` | 確認待ちの保存 ・ 終了 ・ 一覧と、`check_pending.py` の単体テスト |
 | `tests/test_check_claims.py` | 担当の保存 ・ 終了 ・ 一覧と、`check_claims.py` の単体テスト |
 | `tests/test_check_notices.py` | `check_notices.py` の単体テスト |
 | `tests/test_check_handoff.py` | `check_handoff.py` と、PC で受けた指摘をライブラリに保存する流れの単体テスト |
 | `tests/smoke_remarks.py` | 指摘の保存 ・ 照合 ・ 取り消しを、本物のモデルで確かめる（手で走らせる） |
 | `tests/smoke_stops.py` | 必要なカードが止められずに届くこと、指摘の再発と重複する作業が防がれることを、本物のモデルで確かめる |
+| `tests/smoke_rules.py` | ルールと hook を変更した前後で、同じ 8 件の依頼の結果を並べ、悪くならないことを実際のモデルで確認する（前の版のプラグインのフォルダを渡すと、両方を動かす） |
 | `tests/smoke_waits.py` | 今あるデータで始められる作業を待機にしないこと、待つ必要がある部分だけを待つこと、長い作業の途中の経過が届き、短い作業では届かないことを、実際のモデルで確認するテスト（`python3 tests/smoke_waits.py`。前のバージョンのプラグインのフォルダを渡すと、変更前後の結果を並べる）。サインイン済みの `claude` が要る |
-| `tests/smoke_pending.py` | 返信に付く確認待ちと残りの作業の一覧、答えた物が一覧から消えることを、本物のモデルで確かめる |
+| `tests/smoke_pending.py` | 頼んだ確認の保存、答えた物が一覧から消えること、聞かれたときの一覧を、実際のモデルで確認する |
 | `tests/smoke_effects.py` | hook が止めた後の結果の保存と、コーディネーターが返す一覧と 1 件ずつの前後を、本物のモデルで確かめる |
 | `tests/smoke_claims.py` | 同じ対象の変更の回避、重ならない作業の開始、担当の一覧を、本物のモデルで確かめる |
 | `tests/smoke_notices.py` | 作業中に届いたコメントの確認と返信、内容が分かる通知での作業の継続を、本物のモデルで確かめる |

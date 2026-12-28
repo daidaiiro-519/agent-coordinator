@@ -107,7 +107,7 @@ MEMO = "経費精算の決まり\n- 申請は月末まで。過ぎたら翌月�
 
 
 def main(model):
-    root = pathlib.Path(tempfile.mkdtemp(prefix="remarks-"))
+    root = pathlib.Path(tempfile.mkdtemp(prefix="remarks-", dir=pathlib.Path.home()))
     (root / "library").mkdir()
     checks = []
 

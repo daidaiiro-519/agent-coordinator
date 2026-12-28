@@ -64,9 +64,3 @@ def when(ts):
 
 def line(p):
     return f"「{p['what']}」、スレッド {p['name']}、依頼 {when(p['ts'])}" + (f"、リンク {link(p)}" if link(p) else "")
-
-
-def item(text, href):
-    """投稿に書く、一覧の 1 行。"""
-    text = str(text).replace("[", "［").replace("]", "］")
-    return f"- [{text}]({href})" if href else f"- {text}"

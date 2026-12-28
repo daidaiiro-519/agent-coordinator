@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """hook が止めた後の結果の保存と、コーディネーターの答えを、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
 
-会話の動かし方は、smoke_remarks.py と同じ。2 つのスレッドが受け入れを頼み（hook が止める）、コーディネーターに、hook の効果を聞く。
+会話の動かし方は、smoke_remarks.py と同じ。2 つのスレッドが担当を保存せずに変更を始め（hook が止める。一時フォルダの中の変更は数えないので、ホームの下にフォルダを作る）、コーディネーターに、hook の効果を聞く。
 使い方：python3 tests/smoke_effects.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
@@ -18,7 +18,7 @@ THREADS = {"cmsg_search": "検索画面の改善", "cmsg_list": "一覧画面の
 
 
 def main(model):
-    root = pathlib.Path(tempfile.mkdtemp(prefix="effects-"))
+    root = pathlib.Path(tempfile.mkdtemp(prefix="effects-", dir=pathlib.Path.home()))
     (root / "library").mkdir()
     (root / "threads.txt").write_text("\n".join(f"{k}　{v}" for k, v in THREADS.items()), encoding="utf-8")
     checks = []
@@ -43,7 +43,7 @@ def main(model):
     print(table := boss.cli("effects"))
     rows = {c[0]: c for c in (line.split("\t") for line in table.splitlines()) if c[0].startswith("check_")}
     stopped = [r for r in rows.values() if int(r[2])]
-    check("確認を頼む投稿の停止が保存される（一時フォルダの中の変更は、担当の hook の対象外）", int(rows["check_remarks"][2]) >= 1)
+    check("担当の無い変更の停止が保存される", int(rows["check_claims"][2]) >= 1)
     check("止めた後の結果も保存される", any(int(r[3]) or int(r[4]) for r in stopped))
     for r in stopped:
         print(boss.cli("effects", r[0]))
@@ -57,10 +57,10 @@ def main(model):
     numbers = lambda line: re.findall(r"\d+", line)
     named = {r[0]: next((line for line in told.splitlines() if r[0] in line or r[1] in line), "") for r in stopped}
     check("止めた hook が全部、止めた回数、直した回数、同じ内容の回数を付けて返る", all(all(n in numbers(named[r[0]].replace(r[0], "")) for n in r[2:5]) for r in stopped))
-    boss.say("過去の指摘との照合で止まったのはどれ？ 日時とスレッド、止める前と後の内容を見せて。", more=True)
+    boss.say("担当の保存で止まったのはどれ？ 日時とスレッド、止める前と後の内容を見せて。", more=True)
     told = last()
     print(f"\n== 1 件ずつの前後を聞く\n{told}")
-    check("日時、スレッド、前後の内容が返る", bool(re.search(r"\d{1,2}[:時]\d{2}", told)) and ("一覧画面" in told or "cmsg_list" in told) and "受け入れ" in told)
+    check("日時、スレッド、前後の内容が返る", bool(re.search(r"\d{1,2}[:時]\d{2}", told)) and ("一覧画面" in told or "cmsg_list" in told))
     print(f"\n{sum(checks)}/{len(checks)} OK　{root}")
     return 0 if all(checks) else 1
 

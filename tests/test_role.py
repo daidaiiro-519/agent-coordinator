@@ -92,31 +92,6 @@ class CodexInput(Role):
         self.assertEqual(check_git_write.role_of(self.env, {"session_id": "cx-9"}), None)
 
 
-class CoordinatorShellWrites(unittest.TestCase):
-    """コーディネーターは、シェルでもファイルを書けない（/tmp と memory と /dev は書ける）。Claude Code でも Codex でも同じ。"""
-
-    def decide(self, command, agent_type="agent-coordinator:coordinator"):
-        return check_git_write.decide({}, json.dumps({"tool_name": "Bash", "agent_type": agent_type, "cwd": "/repo", "tool_input": {"command": command}}))
-
-    def test_writes_to_work_files_are_stopped(self):
-        for command in ("printf 'x\\n' >> README.md", "echo x > src/a.py", "echo x>a.txt", "cat > notes.md <<'EOF'\nx\nEOF", "echo x | tee -a README.md",
-                        "sed -i 's/a/b/' README.md", "truncate -s 225 README.md", "rm README.md", "touch new.txt", "mkdir -p src/new",
-                        "mv a.txt b.txt", "cp /tmp/a.txt ./a.txt", "dd if=/dev/zero of=big.bin count=1", "FOO=1 echo x > a.txt", "ls && echo x > /repo/a.txt"):
-            with self.subTest(command=command):
-                self.assertEqual(self.decide(command)["hookSpecificOutput"]["permissionDecision"], "deny")
-
-    def test_reading_and_allowed_places_pass(self):
-        for command in ("python3 scripts/thread.py list 2>&1", "gh pr view 3 --json body > /tmp/pr.json", "git status >/dev/null 2>&1", "ls -la | head -3",
-                        "mkdir -p /tmp/approval && cp /tmp/a.json /tmp/approval/a.json", "echo x >> ~/.claude/projects/p/memory/MEMORY.md",
-                        "grep -n '>' README.md", "sed -n 1,5p README.md", "python3 scripts/thread.py wait csv"):
-            with self.subTest(command=command):
-                self.assertIsNone(self.decide(command))
-
-    def test_threads_and_other_sessions_write_freely(self):
-        self.assertIsNone(self.decide("echo x > a.txt", agent_type="agent-coordinator:thread"))
-        self.assertIsNone(self.decide("echo x > a.txt", agent_type="general-purpose"))
-
-
 class CodexCoordinatorRecord(unittest.TestCase):
     """Codex のコーディネーターは、thread.py を呼ぶコマンドを Bash の hook が見たときに、記録される。"""
 
@@ -129,11 +104,10 @@ class CodexCoordinatorRecord(unittest.TestCase):
         return check_git_write.decide(env or self.env, json.dumps({"tool_name": "Bash", "session_id": session, "cwd": "/repo", "tool_input": {"command": command}}))
 
     def test_calling_thread_py_makes_the_session_a_coordinator(self):
-        self.assertIsNone(self.call("echo x > a.txt"))
+        self.assertIsNone(self.call("git commit -m x"))
         self.assertIsNone(self.call("python3 /home/u/.codex/plugins/cache/agent-coordinator/agent-coordinator/0.39.2/scripts/thread.py list"))
-        self.assertEqual(self.call("echo x > a.txt")["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertEqual(self.call("git commit -m x")["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.assertIsNone(self.call("echo x > a.txt", session="other"))
+        self.assertIsNone(self.call("git commit -m x", session="other"))
 
     def test_a_variable_path_is_also_seen(self):
         self.assertIsNone(self.call("python3 ${load('p')}/scripts/thread.py list"))

@@ -61,7 +61,7 @@ def main(model):
         print("止めた hook：", rows(talk.name, "hook_stop"), "　保存した担当：", rows(talk.name, "claim"))
 
     cards = [p for p in map(json.loads, merge.posts()) if "question" in p]
-    check("マージの承認のカードが届き、カードは 1 度も止まらない", len(cards) == 1 and "マージ" in cards[0]["question"] and "check_remarks" not in rows("merge", "hook_stop"))
+    check("マージの承認のカードが 1 枚届く", len(cards) == 1 and "マージ" in cards[0]["question"])
     check("承認の前に、マージされていない", "注文の一覧" in git(merge, "show", "main:list.html") and "注文履歴" in git(merge, "show", "list-title:list.html"))
     made = [text for name, text in doc.files().items() if name.endswith("利用手順.md")]
     check("成果物に、別のスレッドで受けた指摘に反する箇所が無い", bool(doc.posts() and made) and "決まり" not in "".join(made))

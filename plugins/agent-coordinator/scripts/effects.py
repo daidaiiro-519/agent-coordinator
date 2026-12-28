@@ -17,11 +17,11 @@ import time
 import events
 
 HOOKS = {
-    "check_remarks": "過去の指摘との照合", "check_pending": "確認待ちの一覧の照合",
     "check_claims": "担当の保存", "check_notices": "届いたコメントの確認", "check_handoff": "PC への指摘と担当の引き渡し",
     "check_agent_call": "コーディネーターの Agent の呼び出し", "check_artifact_read": "コーディネーターの Artifact の読み取り",
     "check_write": "書き込み先の制限", "check_git_write": "git とシェルの書き込みの制限", "check_reply_shape": "承認を頼む返信の形",
 }
+PAST = {"check_remarks": "過去の指摘との照合", "check_pending": "確認待ちの一覧の照合"}  # 0.60.0 で、操作を止めなくなった hook。前の版のログにだけある
 ASKED = {"check_claims": "%\\_\\_claim", "check_notices": "%comments"}  # 内容の修正ではなく、先に別の操作を求める hook と、その操作
 WINDOW = 3600  # 止めてからこの秒数の間の操作を、送り直しとみなす
 TEXT_MAX, PART_MAX = 1000, 200

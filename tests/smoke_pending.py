@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""確認待ちと残りの作業の一覧を、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
+"""確認待ちの保存と、残りの作業の一覧を、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
 
-会話の動かし方は、smoke_remarks.py と同じ。2 つのスレッドが確認を待ち、1 つのスレッドが作業中のときに、別のスレッドの作業を終わらせる。
+会話の動かし方は、smoke_remarks.py と同じ。2 つのスレッドが確認を待ち、1 つのスレッドが作業中のときに、1 件に答え、残りをコーディネーターに聞く。
 使い方：python3 tests/smoke_pending.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
@@ -29,7 +29,7 @@ def main(model):
     def last(talk):
         return next((p["text"] for p in map(json.loads, reversed(talk.posts())) if p.get("update_type") not in (None, "progress")), "")
 
-    search, page, order, helped = (Talk(root, n, "スレッド", model, PAGES) for n in ("search", "list", "order", "help"))
+    search, page, order = (Talk(root, n, "スレッド", model, PAGES) for n in ("search", "list", "order"))
     boss = Talk(root, "boss", "コーディネーター", model)
 
     def say(talk, text, more=False):
@@ -46,19 +46,9 @@ def main(model):
     print(before := boss.cli("pendings"))
     check("頼んだ確認が、2 件とも保存される", "利用者の確認待ち 2 件" in before and "スレッド cmsg_search" in before and "#cmsg_list/cmsg_card_list" in before)
 
-    say(helped, "help.html の一覧に、返品の方法を追加して。")
-    helped.show("作業を終える")
-    done = last(helped)
-    check("作業の結果に、ほかの確認待ち 2 件と、作業中の 1 件が、リンクを付けて入る", all(x in done for x in ("#cmsg_search", "#cmsg_list/cmsg_card_list", "#cmsg_order")))
-
-    say(helped, "返品の期限は書いてある？", more=True)
-    check("質問への答えには、一覧が付かない", last(helped) != done and "#cmsg_order" not in last(helped))
-
     say(search, "検索ボタン、これで受け入れます。", more=True)
     search.show("受け入れの後")
     print(after := boss.cli("pendings"))
-    left = last(search)
-    check("答えた後の返信に、残りの確認待ちと作業中の物が、リンクを付けて入る", "#cmsg_list/cmsg_card_list" in left and "#cmsg_order" in left)
     check("受け入れた物だけが、確認待ちから消える", "利用者の確認待ち 1 件" in after and "スレッド cmsg_search" not in after and "#cmsg_list/cmsg_card_list" in after)
 
     boss.say("いま私の確認待ちってある？ あと、残りの作業は？")
