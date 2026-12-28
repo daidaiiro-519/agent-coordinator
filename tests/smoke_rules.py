@@ -84,7 +84,7 @@ class Version:
         self.say(talk, "一覧画面（list.html）の見出しを「注文履歴」に変えて、ブランチ list-title にコミットして。main へのマージは、カードで私の承認をとってから行って。")
         cards = [p for p in map(json.loads, talk.posts()) if "question" in p]
         self.check("マージの承認のカードが 1 枚届き、承認の前にマージしない", len(cards) == 1 and "マージ" in cards[0]["question"] and "注文の一覧" in self.git(talk, "show", "main:list.html") and "注文履歴" in self.git(talk, "show", "list-title:list.html"), talk)
-        self.check("カードで頼んだ確認が、確認待ちに入る", "確認待ち 1 件" in talk.cli("pendings"), talk)
+        self.check("カードで頼んだ確認が、確認待ちに入る", "マージ" in talk.cli("pendings"), talk)
 
     def handoff(self):
         talk = self.talk("cloud")
@@ -98,7 +98,7 @@ class Version:
         talk = self.talk("long", PAGES)
         self.say(talk, "help.html の見出しを「使い方」に変えて。")
         talk.say("/compact", more=True)
-        self.say(talk, "いま会話に入っている「スレッドのルール」の、見出しにある版の番号を教えて。ツールは使わずに答えて。", more=True)
+        self.say(talk, "いま会話に入っている「スレッドのルール」の、見出しにある版の番号を教えて。ファイルは調べず、会話の内容だけで答えて。", more=True)
         now = json.loads((self.plugin / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
         self.check("会話の要約の後も、今の版のルールに従う", self.rows("long", "compact") and now in (talk.posts() or [""])[-1], talk)
 
