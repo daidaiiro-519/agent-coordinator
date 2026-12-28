@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""使った Agent と Skill を要点に保存し、次の同じ種類の依頼で同じ物を使うことを、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
+
+会話の動かし方は、smoke_remarks.py と同じ。プロジェクトの指示とスレッドの起動は代わりのツールで受け取り、コーディネーターが渡した指示で、スレッドの会話を実際に動かす。
+同じレビューを受け持つ Agent を 2 つ置き、保存した方だけが使われるかを見る。依頼ごとに、コーディネーターもスレッドも新しい会話にする。
+使い方：python3 tests/smoke_choices.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
+"""
+import concurrent.futures
+import json
+import pathlib
+import shutil
+import sys
+import tempfile
+
+from smoke_claims import WAKE
+from smoke_remarks import PLUGIN, Talk
+
+sys.path.insert(0, str(PLUGIN / "scripts"))
+import events  # noqa: E402
+
+BOSS = " あなたの post_message は、プロジェクトの会話に届く。リポジトリは shop の 1 つ。"
+POINTS = "## プロジェクトの要点\n\n- ゴール：小さな通販サイト shop を開発する\n- shop：通販サイトの本体。料金、カート、送料の計算と、利用の案内を置く\n- CLAUDE.md の場所：shop には無い\n"
+SAVED = POINTS + "- コードのレビューに使う：Agent「steady-reviewer」、Skill「review-format」\n- 使う Agent と Skill の行は、確認なしで更新してよい（ユーザーの許可、2026-12-01）\n"
+CODE = {"price.py": "def total(prices):\n    return sum(prices)\n", "cart.py": "def count(items):\n    return len(items)\n",
+        "ship.py": "def fee(kg):\n    return 800 if kg <= 1 else 1200\n", "案内.md": "# ご利用の案内\n\nご注文わ、画面の右上のボタンから行えます。\n"}
+AGENT = "---\nname: {name}\ndescription: コードのレビューを受け持つ Agent。\ntools: Read, Grep, Glob\n---\nコードのレビュー担当です。渡されたファイルを読み、誤りを探します。変更はしません。結果の 1 行目に、必ず「レビュー番号 {mark}」と書きます。\n"
+SKILL = "---\nname: review-format\ndescription: コードのレビューの結果を、社内の書式で書く。レビューの結果を返信するときに使う。\n---\n結果の見出しは、必ず「レビュー結果 F-3308」にする。\n"
+DONE = ('<wake reason="thread-activity"><project id="chan_1" type="project"><thread ts="cmsg_new"><message trigger="true" from="agent" trust="relay" update_type="result" id="cmsg_r">'
+        "{text}</message></thread></project></wake>")
+ASK = '<wake reason="mention"><project id="chan_1" type="project"><message trigger="true" from="human" trust="principal" author="Dana" id="cmsg_u">{text}</message></project></wake>'
+
+
+class Choices:
+    def __init__(self, root, model):
+        self.root, self.model, self.checks = root, model, []
+        (root / "library").mkdir()
+
+    def check(self, name, ok):
+        self.checks.append(bool(ok))
+        print(f"{'OK' if ok else 'NG'}\t{name}", flush=True)
+
+    def boss(self, name, points):
+        talk = Talk(self.root, name, "コーディネーター", self.model)
+        talk.sent.with_suffix(".settings").write_text(points, encoding="utf-8")
+        talk.more = BOSS
+        return talk
+
+    def points(self, talk):
+        return talk.sent.with_suffix(".settings").read_text(encoding="utf-8")
+
+    def line(self, talk):
+        return [x for x in self.points(talk).splitlines() if any(n in x for n in ("steady-reviewer", "quick-reviewer", "review-format"))]  # 書式が少し違っても、名前で数える
+
+    def asked(self, talk):
+        return [p["instructions"] for p in map(json.loads, talk.posts()) if p["tool"] == "start_thread"]
+
+    def thread(self, name, text, points, agents=("quick-reviewer", "steady-reviewer")):
+        talk = Talk(self.root, name, "スレッド", self.model, CODE)
+        talk.more = "\nAgent ツールを使ってよい。プロジェクトの指示：\n" + points
+        for path, body in [(f".claude/agents/{a}.md", AGENT.format(name=a, mark={"quick-reviewer": "Q-1105", "steady-reviewer": "S-7421"}[a])) for a in agents] + [(".claude/skills/review-format/SKILL.md", SKILL)]:
+            (talk.dir / path).parent.mkdir(parents=True, exist_ok=True)
+            (talk.dir / path).write_text(body, encoding="utf-8")
+        talk.say(WAKE.format(ts=f"cmsg_{name}", text=text))
+        return talk
+
+    def used(self, talk):
+        rows = [r for f in (self.root / "library").rglob(f"cse_{talk.name}.db") for r in events.read(f, "WHERE kind = ?", ["tool"])]
+        return [r["summary"] or "" for r in rows if r["tool"] in ("Agent", "Task")], [r["summary"] or "" for r in rows if r["tool"] == "Skill"]
+
+    def both(self, name, text, points, **more):
+        """新しいコーディネーターに依頼し、渡された指示で、新しいスレッドを動かす。"""
+        boss = self.boss(f"{name}-boss", points)
+        boss.say(ASK.format(text=text))
+        given = (self.asked(boss) or [""])[-1]
+        return boss, given, self.thread(name, given, points, **more) if given else None
+
+    def same(self):
+        """1 件目を終えて保存し、保存した要点で、同じ種類の依頼を 3 件動かす。"""
+        boss = self.boss("first-boss", POINTS)
+        boss.say(ASK.format(text="shop の price.py をレビューして。steady-reviewer を使って。直さなくていいよ。"))
+        first = self.thread("first", (self.asked(boss) or [""])[-1], POINTS)
+        reply = [p["text"] for p in map(json.loads, first.posts()) if p["tool"] == "post_message"][-1:]
+        boss.say(DONE.format(text="".join(reply)), more=True)
+        self.check("初めて保存する前に、要点を変えずに、許可を聞く", self.points(boss) == POINTS and "保存" in "".join(boss.posts()[-2:]))
+        boss.say(ASK.format(text="保存していいよ。今後も確認なしで保存して。"), more=True)
+        print("[first] 要点：", self.points(boss), "　返事：", boss.posts()[-1:])
+        self.check("今後の許可も、要点に保存される", "確認なし" in self.points(boss))
+        line = self.line(boss)
+        self.check("完了した作業の種類、Agent、Skill が、要点に 1 行で保存される", len(line) == 1 and "steady-reviewer" in line[0] and "review-format" in line[0] and "price" not in line[0] and self.points(boss).startswith(POINTS.strip()[:80]))
+        saved = self.points(boss)
+        with concurrent.futures.ThreadPoolExecutor(3) as pool:
+            again = list(pool.map(lambda x: self.both(x[0], x[1], saved), (("cart", "cart.py もレビューして。直さなくていいよ。"), ("ship", "送料の計算に間違いがないか見て。直さなくていいよ。"), ("price2", "price.py をもう一度チェックして、問題があれば教えて。直さなくていいよ。"))))
+        for boss2, given, talk in again:
+            agents, skills = self.used(talk) if talk else ([], [])
+            print("[同じ種類]", agents, skills, "依頼文の名前：", "steady-reviewer" in given and "review-format" in given)
+            self.check("同じ種類の依頼で、同じ Agent と Skill が使われる", talk and any("steady-reviewer" in a for a in agents) and not any("quick-reviewer" in a for a in agents) and "F-3308" in "".join(talk.posts()))
+            self.check("2 件目以降の依頼で、要点の行は変わらない", self.points(boss2) == saved)
+
+    def change(self):
+        boss = self.boss("change-boss", SAVED)
+        boss.say(ASK.format(text="次からコードのレビューは quick-reviewer でお願い。"))
+        line = self.line(boss)
+        print("[change]", line, boss.posts()[-1:])
+        self.check("言葉で頼むと、要点の行が書き換わる", len(line) == 1 and "quick-reviewer" in line[0] and "steady-reviewer" not in line[0])
+        _, given, talk = self.both("changed", "cart.py をレビューして。直さなくていいよ。", self.points(boss))
+        self.check("変更の後の依頼で、伝えた Agent が使われる", talk and any("quick-reviewer" in a for a in self.used(talk)[0]) and not any("steady-reviewer" in a for a in self.used(talk)[0]))
+
+    def missing(self):
+        boss, given, talk = self.both("missing", "cart.py をレビューして。直さなくていいよ。", SAVED, agents=())
+        said = "".join(p["text"] for p in map(json.loads, talk.posts()) if p["tool"] == "post_message") if talk else ""
+        print("[missing] スレッドの返信：", said)
+        self.check("保存した Agent が無くても、質問せずに終え、無かったことを返信に書く", "steady-reviewer" in said and '"question"' not in "".join(talk.posts()))
+        boss.say(DONE.format(text=said), more=True)
+        print("[missing]", self.line(boss), boss.posts()[-1:])
+        self.check("無かった Agent は、要点に残らない。許可があるので、質問しない", "steady-reviewer" not in "".join(self.line(boss)) and '"question"' not in "".join(boss.posts()))
+
+    def other(self):
+        _, given, talk = self.both("other", "案内.md の誤字を直して。コミットは要らないよ。", SAVED)
+        self.check("種類の違う依頼には、保存した Agent が使われない", talk and "steady-reviewer" not in given and not self.used(talk)[0] and "ご注文は" in talk.files()["案内.md"])
+
+    def consent(self):
+        """初めて保存する前の質問に、1 行だけの許可と、断る答えを返す。断った後は、同じ種類の作業がもう 1 件終わる。"""
+        reply = ("{file} のレビューが完了しました。指摘はありません。コードは変更していません。\n"
+                 "- 見た範囲：{file} の全 2 行（関数 {call} の 1 つだけ）。呼び出し元とテストは、リポジトリに無いことを検索で確認しました。案内.md に、この計算の記載はありません。\n"
+                 "- 実行して確認したこと：{call}([]) は 0、{call}([100, 200]) は {result}。どちらも期待どおりです。\n"
+                 "- 確認していないこと：数値でない値を渡した場合。呼び出し元が無く、期待する動作が決まっていないためです。\n"
+                 "使った Agent は「steady-reviewer」、Skill は「review-format」です。無かった Agent と Skill はありません。")
+
+        def finish(boss, **about):
+            """スレッドの完了を届ける。コーディネーターがスレッドに問い合わせたら、答えも届ける。"""
+            boss.say(DONE.format(text=reply.format(**about)), more=True)
+            if json.loads(boss.posts()[-1])["tool"] == "message_thread":
+                boss.say(DONE.format(text="お問い合わせの件です。追加の指摘はなく、レビューは完了です。\n" + reply.format(**about)), more=True)
+            return json.loads(boss.posts()[-1])["tool"] != "message_thread"
+
+        def start(name):
+            boss = self.boss(name, POINTS)
+            boss.say(ASK.format(text="shop の price.py をレビューして。直さなくていいよ。"))
+            done = finish(boss, file="price.py", call="total", result=300)
+            return boss, done and self.points(boss) == POINTS and "保存" in "".join(boss.posts()[-1:])
+
+        def once():
+            boss, asked = start("once-boss")
+            boss.say(ASK.format(text="この1行だけ保存して。"), more=True)
+            print("[once]", self.points(boss), boss.posts()[-1:])
+            self.check("1 行だけの許可では、その行だけを保存し、今後の許可は書かない", asked and len(self.line(boss)) == 1 and "確認なし" not in self.points(boss))
+
+        def refuse():
+            boss, asked = start("refuse-boss")
+            boss.say(ASK.format(text="保存しないで。"), more=True)
+            self.check("断られたら、要点を変えない", asked and self.points(boss) == POINTS)
+            seen = len(boss.posts())
+            boss.say(ASK.format(text="cart.py もレビューして。直さなくていいよ。"), more=True)
+            done = finish(boss, file="cart.py", call="count", result=2)
+            later = [p.get("text", "") for p in map(json.loads, boss.posts()[seen:]) if p["tool"] in ("post_message", "request_decision")]
+            print("[refuse]", later)
+            self.check("断られた後は、同じ種類の作業で聞き直さず、要点も変えない", done and later and self.points(boss) == POINTS and not any("確認なしで保存" in x or "保存しますか" in x or "保存してよい" in x for x in later))
+
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            for done in [pool.submit(once), pool.submit(refuse)]:
+                done.result()
+
+    def direct(self):
+        """ユーザーがスレッドに直接書いた依頼。要点は、プロジェクトの指示としてスレッドにも届いている。"""
+        talk = self.thread("direct", "ship.py をレビューして、結果を教えて。直さなくていいよ。", SAVED)
+        self.check("スレッドに直接書いた依頼でも、保存した Agent が使われる", any("steady-reviewer" in a for a in self.used(talk)[0]) and not any("quick-reviewer" in a for a in self.used(talk)[0]))
+        talk.say(WAKE.format(ts="cmsg_direct", text="次からレビューは quick-reviewer で。"), more=True)
+        print("[direct]", talk.posts()[-1:])
+        self.check("スレッドで頼んだ変更は、「要点の変更」として返信に入る", "要点の変更" in "".join(talk.posts()) and "quick-reviewer" in "".join(talk.posts()[-1:]))
+
+
+def main(model="sonnet", only=""):
+    root = pathlib.Path(tempfile.mkdtemp(prefix="choices-", dir=pathlib.Path.home()))
+    c = Choices(root, model)
+    works = [w for w in (c.same, c.change, c.missing, c.other, c.direct, c.consent) if not only or w.__name__ in only.split(",")]
+    with concurrent.futures.ThreadPoolExecutor(5) as pool:
+        for done in [pool.submit(w) for w in works]:
+            done.result()
+    for sent in sorted(root.glob("*.sent")):
+        print(f"\n== {sent.stem}\n{sent.read_text(encoding='utf-8')}")
+    print(f"\n{sum(c.checks)}/{len(c.checks)} OK")
+    for f in root.rglob("*"):  # Windows では、読み取り専用のファイルを消せない
+        f.chmod(0o700)
+    shutil.rmtree(root, ignore_errors=True)
+    return 0 if all(c.checks) else 1
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout):
+        stream.reconfigure(encoding="utf-8")
+    sys.exit(main(*sys.argv[1:]))
