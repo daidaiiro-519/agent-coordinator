@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  Claude に、窓口と担当を分けたチームのように働いてもらうための、Claude Code のプラグインです。
+  窓口と担当に分かれて、Claude が作業を進めるプラグインです。
 </p>
 
 <p align="center">
