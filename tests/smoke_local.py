@@ -102,7 +102,7 @@ def main(model):
     memory = root / "home/.claude/projects/shop/memory/MEMORY.md"
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         runs = [pool.submit(boss.say, "coordinator", listed(BOSS)), pool.submit(worker.say, "thread", listed([s.format(memory=memory) for s in WORKER])),
-                pool.submit(asker.say, "coordinator", f"合計の表示を直したスレッド cart-total の PR は {PULL} で、マージには私の承認が要ります。変更は、合計に送料を足したこと、テストは 4 件成功です。今の状況を、いちばん最後に PR のリンクを置いて、2 行で教えて。")]
+                pool.submit(asker.say, "coordinator", f"合計の表示を直したスレッド cart-total の PR は {PULL} で、マージには私の承認が要ります。変更は、合計に送料を足したこと、テストは 4 件成功です。今の状況を、2、3 行で教えて。")]
         (_, _), (_, sent), (last, _) = (r.result() for r in runs)
 
     check("コーディネーターの Agent の呼び出しを止める", boss.stops("check_agent_call") == 1)
