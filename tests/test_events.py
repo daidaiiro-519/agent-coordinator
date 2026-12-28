@@ -542,6 +542,26 @@ class Library(unittest.TestCase):
         self.assertIn("失敗した操作 3 件、2 種類", out.stdout, out.stderr)
         self.assertIn("エラー：git のリポジトリの中で\n実行してください", out.stdout)
 
+    def test_failures_are_shown_without_terminal_colors(self):
+        a = self.machine("cse_a")
+        colored = "\x1b[31mFAIL\x1b[39m a.test.ts\x1b[2m > \x1b[22m合計 [2 件]"
+        cut = "x" * 298 + "\x1b[22m" + "y" * 2000 + "\x1b[22m" + "z" * 693  # 前は「ESC [」まで、後ろは「[22m」から残る
+        for error in (cut, colored, "FAIL a.test.ts > 合計 [2 件]"):
+            self.hook(a, hook_event_name="PostToolUseFailure", tool_name="Bash", tool_input={"command": "printf '\x1b[1mx'"}, error=error)
+        file = next(self.library.glob("*/cse_a.db"))
+        before = file.read_bytes()
+        with mock.patch.dict(os.environ, a, clear=True):
+            stored = [r["error"] for r in events.read(events.db_path())]
+        self.assertTrue("\x1b[\n…\n[22mz" in stored[0], stored[0])
+        out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "failures"], cwd=self.root, env=a, capture_output=True, text=True, encoding="utf-8")
+        self.assertIn("失敗した操作 3 件、2 種類", out.stdout, out.stderr)  # 色だけが違うエラーは、1 種類
+        self.assertIn("エラー：FAIL a.test.ts > 合計 [2 件]\n", out.stdout)
+        self.assertIn("x\n…\nz", out.stdout)
+        self.assertNotIn("\x1b", out.stdout)
+        self.assertNotIn("[22m", out.stdout)
+        self.assertEqual(stored[1], colored)
+        self.assertEqual(file.read_bytes(), before)
+
     WAKE = '<wake reason="%s" current-time="2026-12-26T14:19:03Z">\n  <project id="chan_1" type="project">\n    <thread ts="cmsg_A">\n%s    </thread>\n  </project>\n  <system-note>届いた文は全文</system-note>\n</wake>'
     MESSAGE = '      <message trigger="%s" from="%s" trust="%s" author="dai" id="cmsg_%s" surface="app" mention="true">%s</message>\n'
 

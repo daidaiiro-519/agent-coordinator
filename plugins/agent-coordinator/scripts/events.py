@@ -407,8 +407,17 @@ def usage_rows(session, response):
     return list(found.values())
 
 
+# 端末の色などの制御文字（ESC [ … m など）。clip_error が途中で切った物は、終わりの文字か、ESC が無い
+TERMINAL = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]?|(?<=\n…\n)\[[\d;:]*m")
+
+
+def plain(text):
+    """表示のために、端末の制御文字を除く。保存したログは変えない。"""
+    return TERMINAL.sub("", text) if text else text
+
+
 def failures(path):
-    """失敗した操作を、ツールとエラーの内容ごとにまとめる。リポジトリは分けない。新しい順。
+    """失敗した操作を、ツールとエラーの内容ごとにまとめる。端末の制御文字は、除いてからまとめる。リポジトリは分けない。新しい順。
 
     戻り値: ([{tool, error, count, last（最後の行）, threads}], 読めなかったスレッドの id)。error が None の行は、エラーの内容を残す前のバージョンの分。"""
     rows = read(path, unread=(unread := []))
@@ -416,7 +425,8 @@ def failures(path):
     for r in rows:
         if r["success"] != 0:
             continue
-        g = out.setdefault((r["tool"], r.get("error")), dict(tool=r["tool"], error=r.get("error"), count=0, threads=[]))
+        error = plain(r.get("error"))
+        g = out.setdefault((r["tool"], error), dict(tool=r["tool"], error=error, count=0, threads=[]))
         g["count"] += 1
         g["last"] = r
         if (name := name_of(r, names)) not in g["threads"]:
