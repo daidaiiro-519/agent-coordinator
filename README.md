@@ -35,12 +35,20 @@
 
 **Claude Code（ローカル）**
 
+[uv](https://docs.astral.sh/uv/)、Python 3.11以上、[GitHub CLI](https://cli.github.com/)（`gh`）を使います。プラグインを入れます。
+
 ```
 /plugin marketplace add daidaiiro-519/agent-coordinator
 /plugin install agent-coordinator@agent-coordinator
 ```
 
-起動の方法と、リポジトリごとの設定は[使い方](docs/USAGE.md)にあります。
+コーディネーターを起動して、依頼します。`<一覧の名前>` は、スレッドと共有するタスク一覧の名前です。
+
+```
+CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claude --agent agent-coordinator:coordinator
+```
+
+起動コマンドの省略と、リポジトリごとの設定は[使い方](docs/USAGE.md)にあります。
 
 ## 責務の範囲
 
