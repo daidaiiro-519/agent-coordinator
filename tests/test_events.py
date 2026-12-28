@@ -425,7 +425,7 @@ class Library(unittest.TestCase):
         out = self.wait(chat, 15)
         self.assertEqual([x in out for x in ("35 分", "「今の状況」", "「長い作業の途中経過」の行", "不在の間も", "このスレッドに")], [True, True, True, True, False])
         self.assertEqual(self.wait(chat, 10), "")  # 案内は、30 分に 1 回まで
-        self.send(chat, "post_message", text="**今の状況**\n検索画面：検証中")
+        self.send(chat, "post_message", kind=None, text="**今の状況**\n検索画面：検証中")
         self.assertEqual(self.wait(chat, 40), "")  # 投稿の後に、進んでいない
         self.send(chat, "ask_decision", "needs_you")  # チャットのカードも、連絡に数える
         self.checklist(b, text="✓ 実装\n✓ 検証\n✱ PR")

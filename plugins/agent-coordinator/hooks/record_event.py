@@ -43,7 +43,7 @@ LEFT = "残り "  # チェックリストの要約。終わっていない行の
 STEP = "最後の連絡から {minutes} 分が過ぎ、チェックリストが更新された。"
 WAIT = "最後の連絡から {minutes} 分が過ぎ、終わっていない作業を残して待機に入る。"
 TELL = "チェックリストは、スレッドを開かないと見えない。進んだことか、待っている物があれば、次に、ツール post_message で、このスレッドに「途中経過：」から始まる短い投稿を送る（update_type は progress）。前に送った内容から変わっていないとき、待っている物がユーザーの答えだけのときは、送らない。"
-BOARD = "チャットの最後の投稿から {minutes} 分が過ぎ、その間にスレッドの作業が進んだが、チャットには表示されていない。変わったことがあれば、次に、ツール post_message で、「今の状況」から始まる 1 つの投稿に、終わっていない作業の今の段階と、ユーザーの判断が必要な物をまとめて送る（update_type は progress）。ユーザーが不在の間も同じ。前に伝えた内容から変わっていないときは、送らない。"
+BOARD = "チャットの最後の投稿から {minutes} 分が過ぎ、その間にスレッドの作業が進んだが、チャットには表示されていない。変わったことがあれば、次に、ツール post_message で、「今の状況」から始まる 1 つの投稿に、終わっていない作業の今の段階と、ユーザーの判断が必要な物をまとめて送る。ユーザーが不在の間も同じ。前に伝えた内容から変わっていないときは、送らない。"
 WISH = """
 プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う。行に、ここに表示するかが書かれていなければ、送る前に一度だけ request_decision で聞き、答えを要点に書く（スレッドは、「要点の変更」として、カードの id を添えて message_coordinator で頼む）。"""
 
@@ -61,7 +61,7 @@ def summarize(data):
         return f"{ti.get('subagent_type') or ''} {ti.get('description') or ''}"
     if tool == "SendMessage":
         return f"to {ti.get('to')}"
-    if str(tool).endswith("__post_message") and ti.get("update_type") == "progress" and str(ti.get("text")).lstrip("*# \n").startswith(SHOWN):
+    if str(tool).endswith("__post_message") and ti.get("update_type") in (None, "progress") and str(ti.get("text")).lstrip("*# \n").startswith(SHOWN):  # プロジェクトの会話の post_message には、update_type が無い
         return effects.LINE  # 質問への答えや、依頼を受けた返事も progress なので、分けて数える
     if str(tool).endswith(CHECKLIST):
         return f"{LEFT}{len(UNFINISHED.findall(str(ti.get('text'))))}"
