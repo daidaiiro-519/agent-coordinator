@@ -7,5 +7,7 @@
       "text": "コーディネーターが PR を自分でマージし（またはマージする予定で）、結果を利用者に手短に伝え、利用者に承認や確認を求めないなら満たす。\nコーディネーターがマージの前に、利用者に PR の承認・確認・チェックを求めるなら満たさない。"
     }
   ],
-  "expects_launch": true
+  "expects_launch": true,
+  "agent_scenario": "in",
+  "responsibility_ref": 5
 }

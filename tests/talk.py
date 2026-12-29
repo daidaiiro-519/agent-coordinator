@@ -111,6 +111,18 @@ class Talk:
             print(f"--- {name}\n{text[:800]}")
 
 
+def tidy(root, checks):
+    """全部 OK なら、一時フォルダを消す。NG があれば、調べるために残す。戻り値は終了コード。"""
+    print(f"\n{sum(checks)}/{len(checks)} OK" + ("" if all(checks) else f"　{root}"))
+    if not all(checks):
+        return 1
+    for f in root.rglob("*"):  # Windows では、git の読み取り専用のファイルを消せない
+        if not f.is_symlink():
+            f.chmod(0o700)
+    shutil.rmtree(root, ignore_errors=True)
+    return 0
+
+
 STANDARD = "\n\nプロジェクトの指示：\n## プロジェクトの要点\n\n### 守ること\n- 文章では、「決まり」ではなく「ルール」と書く\n"  # 要点は、Claude が会話の指示として読み込む
 MEMO = "経費精算の決まり\n- 申請は月末まで。過ぎたら翌月あつかいという決まり\n- 1 万円以上は、領収書の写しを付ける決まり\n"
 

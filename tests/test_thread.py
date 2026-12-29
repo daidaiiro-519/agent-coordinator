@@ -118,6 +118,11 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(bg, ["claude", "--bg", "--resume", "s-new", "続き"])
         self.assertIn("session: s-new", out)
 
+    def test_a_request_that_starts_with_a_hyphen_is_not_read_as_a_flag(self):
+        fake = Fake([row("csv-reader", "s-1", 1)])
+        self.run_main(fake, "resume", "csv-reader", "- 見出しを直す")
+        self.assertEqual([c for c in fake.calls if c[:2] == ["claude", "--bg"]][0][-1], "\n- 見出しを直す")
+
     def test_resume_refuses_running_thread(self):
         fake = Fake([row("csv-reader", "s-1", 1, pid=42, status="idle")])
         code, _, err = self.run_main(fake, "resume", "csv-reader", "続き")
@@ -259,7 +264,7 @@ class ThreadCommand(unittest.TestCase):
     def merge_fake(self, body, mergeable="MERGEABLE", checks=None, state="OPEN", findings=True, **kw):
         if findings:
             body += "\n## 分かったこと\n特になし"
-        view = json.dumps({"body": body, "mergeable": mergeable, "statusCheckRollup": checks if checks is not None else [{"name": "review", "conclusion": "SUCCESS"}]})
+        view = json.dumps({"headRefOid": "abc", "body": body, "mergeable": mergeable, "statusCheckRollup": checks if checks is not None else [{"name": "review", "conclusion": "SUCCESS"}]})
         return Fake([row("csv-reader", "s-1", 1)], pr_list=json.dumps([{"url": "https://github.com/o/r/pull/1", "state": state}]), pr_view=view, **kw)
 
     def test_pr_is_looked_up_by_the_branch_the_worktree_is_on(self):
@@ -287,7 +292,7 @@ class ThreadCommand(unittest.TestCase):
         fake = self.merge_fake("## 人の承認が要るか\n要らない")
         code, out, _ = self.run_main(fake, "merge", "csv-reader")
         self.assertEqual(code, 0)
-        self.assertIn(["gh", "pr", "merge", "https://github.com/o/r/pull/1", "--squash", "--delete-branch"], fake.calls)
+        self.assertIn(["gh", "pr", "merge", "https://github.com/o/r/pull/1", "--squash", "--delete-branch", "--match-head-commit", "abc"], fake.calls)
         self.assertIn(["git", "pull", "--ff-only"], fake.calls)
 
     def test_merge_hides_the_warning_gh_prints_on_success(self):
@@ -316,6 +321,22 @@ class ThreadCommand(unittest.TestCase):
         code, _, err = self.run_main(fake, "merge", "csv-reader")
         self.assertEqual(code, 1)
         self.assertIn("人の承認が要るか", err)
+
+    def test_a_comment_left_under_the_heading_is_skipped(self):
+        fake = self.merge_fake("## 人の承認が要るか\n<!-- 「要らない」か「要る」 -->\n要る（画面が変わる）")
+        code, _, err = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("人の承認が要る PR", err)
+
+    def test_a_failed_update_of_the_local_main_still_tells_that_it_is_merged(self):
+        base = self.merge_fake("## 人の承認が要るか\n要らない")
+
+        def run(cmd, **kw):
+            return subprocess.CompletedProcess(cmd, 1, "", "diverged") if cmd[:2] == ["git", "pull"] else base(cmd, **kw)
+        code, out, err = self.run_main(run, "merge", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("merged: ", out)
+        self.assertIn("マージは済んでいます", err)
 
     def test_an_approved_merge_does_not_need_the_headings(self):
         fake = self.merge_fake("作業だけ", findings=False)

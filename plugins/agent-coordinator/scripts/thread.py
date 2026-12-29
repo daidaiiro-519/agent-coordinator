@@ -317,7 +317,7 @@ def pr_info(name, row=None):
 
 
 def needs_approval(body):
-    m = re.search(r"人の承認が要るか[\s:：#*]*(要らない|要る)", body or "")
+    m = re.search(r"人の承認が要るか[\s:：#*]*(要らない|要る)", re.sub(r"<!--.*?-->", "", body or "", flags=re.S))
     return None if not m else m.group(1) == "要る"
 
 
@@ -357,13 +357,13 @@ def merge(name, approved=False):
         print(output)
     if not merged:
         fail("マージに失敗しました。直さずに、理由を利用者に伝えてください。")
+    print(f"merged: {url}")
+    log(root, "thread_merge", name, f"{url} approved={bool(approved)}")
     if not pulls.cloud():  # クラウドのコンテナは、自分の作業ブランチに居る。main の作業コピーは無い
         r = subprocess.run(["git", "pull", "--ff-only"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
         print((r.stdout + r.stderr).strip())
         if r.returncode:
-            fail("git pull --ff-only に失敗しました。直さずに、理由を利用者に伝えてください。")
-    print(f"merged: {url}")
-    log(root, "thread_merge", name, f"{url} approved={bool(approved)}")
+            fail("マージは済んでいますが、手元の main の更新（git pull --ff-only）に失敗しました。直さずに、理由を利用者に伝えてください。")
     try:
         sweep()
     except (Exception, SystemExit):  # マージは終わっている。片づけの失敗（fail）で、失敗したことにしない

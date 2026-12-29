@@ -60,11 +60,17 @@ class Thread(unittest.TestCase):
                 self.assertIn("コーディネーターに返信", out["hookSpecificOutput"]["permissionDecisionReason"])
 
     def test_push_to_default_branch_is_denied(self):
-        for command in ["git push origin main", "git push --all", "git push origin --all", "git push --mirror", "git push origin --branches", "git push origin master", "git push origin HEAD:main", "git push origin x:refs/heads/main",
+        for command in ["git push origin main", "git push --all", "(git push origin main)", "{ git push origin main; }", "git push origin --all", "git push --mirror", "git push origin --branches", "git push origin master", "git push origin HEAD:main", "git push origin x:refs/heads/main",
                         "git -C /r push origin main"]:
             with self.subTest(command=command):
                 self.assertIsNotNone(call(command, THREAD))
         self.assertIsNotNone(call("git push origin trunk", THREAD, default="trunk"))
+
+    def test_the_folder_after_cd_is_used(self):
+        seen = []
+        with mock.patch.object(hook, "run_git", lambda cwd, *args: seen.append(cwd)):
+            hook.decide({}, json.dumps({"agent_type": THREAD, "tool_name": "Bash", "cwd": "/work", "tool_input": {"command": "cd ../other && git push"}}))
+        self.assertEqual(set(seen), {"/work/../other"})
 
     def test_push_without_refspec_depends_on_current_branch(self):
         self.assertIsNotNone(call("git push", THREAD, branch="main"))

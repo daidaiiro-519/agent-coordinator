@@ -164,7 +164,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 
 ### 定義と描画
 
-Skill 4 つと Agent 2 つは、定義の JSON（`skills/<名前>/skill.json`、`agents/<名前>/agent.json`）がマスターです。`SKILL.md` と `agents/<名前>.md` は、Builder（agents-skills-schema の `plugins/builder`）が JSON から描いた物で、手で直しません。直すときは JSON を直し、`check` で構成を確かめ、`render`（Skill）か `render_agent`（Agent）で描き直します。試すケースは、`skills/<名前>/evals/scenarios/` と `agents/<名前>/evals/scenarios/` にあり、Builder の `evaluate` が動かします。
+Skill 4 つと Agent 2 つは、定義の JSON（`skills/<名前>/skill.json`、`agents/<名前>/agent.json`）がマスターです。`SKILL.md` と `agents/<名前>.md` は、Builder（プラグイン agents-skills-builder）が JSON から描いた物で、手で直しません。直すときは JSON を直し、`check` で構成を確かめ、`render skill` か `render agent` で描き直します。試すケースは、`skills/<名前>/evals/scenarios/` と `agents/<名前>/evals/scenarios/` にあり、Builder の `evaluate` が動かします。
 
 評価ケース（`claude plugin eval`）は使いません。ケースの frontmatter に、実行するエージェントを選ぶ項目が無いためです。
 
@@ -176,7 +176,7 @@ Skill 4 つと Agent 2 つは、定義の JSON（`skills/<名前>/skill.json`、
 
 ## 更新の届け方
 
-main にマージした内容が、入れてある所に届きます。届けたい変更では、プラグインの版（`plugin.json` 2 つと、ルールの Skill の見出しと `skill.json` の版）を上げます。
+main にマージした内容が、入れてある所に届きます。届けたい変更では、プラグインの版（`plugin.json` と、ルールの Skill の見出しと `skill.json` の版）を上げます。
 
 ## テスト
 
@@ -190,4 +190,4 @@ MCP サーバーは公式の MCP SDK で動くので、MCP のやり取りの試
 uv run --with 'mcp>=2.4,<3' python -m unittest discover -s tests
 ```
 
-判断の場面は、各定義の `evals/scenarios/` に置いてあります。Builder の `evaluate` で動かし、`review acceptance` で採点基準を判定します。
+判断の場面は、各定義の `evals/scenarios/` に置いてあります。`responsibility_ref` は、ルールの判断表の行の番号（0 から）なので、行を足すか消したら、番号も直します。Builder の `evaluate` で動かし、`review acceptance` で採点基準を判定します。

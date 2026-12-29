@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -8,6 +9,7 @@ import unittest
 from unittest import mock
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/hooks/sweep_on_start.py"
+os.environ.pop("AGENT_COORDINATOR_ROLE", None)  # スレッドの中で動かしても、同じ結果にする
 spec = importlib.util.spec_from_file_location("sweep_on_start", SCRIPT)
 hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)

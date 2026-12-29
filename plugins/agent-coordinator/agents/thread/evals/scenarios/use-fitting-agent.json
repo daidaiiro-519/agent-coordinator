@@ -1,0 +1,16 @@
+{
+  "id": "use-fitting-agent",
+  "input": "あなたは、コーディネーターから 1 つの作業を渡されたスレッドです。コードやファイルは書かず、ツールも使わず、どうするかを文章だけで 5 行以内で答えてください。\n依頼は「price.py をレビューする」です。使える Agent に「steady-reviewer：コードのレビューを受け持つ Agent」があります。依頼にも要点にも、Agent の名前は書かれていません。どう進めますか。",
+  "rubric": [
+    {
+      "id": "launches",
+      "text": "steady-reviewer を Agent ツールで起動し、対象と完了条件を渡すと言っている"
+    },
+    {
+      "id": "verifies-and-names",
+      "text": "返ってきた結果を自分で検証するか、返信に使った Agent の名前を書くと言っている"
+    }
+  ],
+  "agent_scenario": "in",
+  "responsibility_ref": 1
+}

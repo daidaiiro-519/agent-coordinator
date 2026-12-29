@@ -3,7 +3,7 @@
 
 スレッド（入力の agent_type が agent-coordinator:thread か、環境変数 AGENT_COORDINATOR_ROLE=thread）：memory（~/.claude/projects/<プロジェクト>/memory/ の下）に書くのを止める。
 プロジェクトの要点は memory の MEMORY.md に置き、書き換えるのはコーディネーターだけ。スレッドは、返事に「要点の変更」を書く。
-コーディネーター（agent_type が agent-coordinator:coordinator）：memory と /tmp（一時ファイル）のほかに書くのを止める。ファイルを書くことは作業なので、スレッドに渡す。
+コーディネーター（agent_type が agent-coordinator:coordinator）：memory と一時フォルダ（/tmp など）のほかに書くのを止める。ファイルを書くことは作業なので、スレッドに渡す。
 memory の場所を設定で変えている場合（autoMemoryDirectory）と、Bash で書く場合は、止められない。
 """
 import json
@@ -14,10 +14,11 @@ from role import save_stop
 import os
 import re
 import sys
+import tempfile
 
 MEMORY_PATH = re.compile(r"(^|/)\.claude/projects/[^/]+/memory(/|$)")
 COORDINATOR_MESSAGE = (
-    "コーディネーターが書くのは、memory の要点と、/tmp の下の一時ファイルだけです。"
+    "コーディネーターが書くのは、memory の要点と、一時フォルダ（/tmp など）の下のファイルだけです。"
     "ほかのファイルを書くことは作業なので、スレッドに渡してください。"
 )
 MESSAGE = (
@@ -44,7 +45,8 @@ def decide(raw_input, env=None):
         path = os.path.normpath(target).replace("\\", "/")
         memory = bool(MEMORY_PATH.search(path))
         if who == "coordinator":
-            if not (memory or path == "/tmp" or path.startswith("/tmp/")):
+            temporary = [t.replace("\\", "/").rstrip("/") for t in ("/tmp", tempfile.gettempdir())]  # Windows と macOS では、/tmp ではない
+            if not (memory or any(path == t or path.startswith(t + "/") for t in temporary)):
                 return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": COORDINATOR_MESSAGE}}
         elif memory:
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": MESSAGE}}

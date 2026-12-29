@@ -53,6 +53,12 @@ class Claims(unittest.TestCase):
         out = self.hook(env, "PreToolUse", tool_name=tool, tool_input=given or {"file_path": "/repo/a.py"})
         return out and out["permissionDecision"]
 
+    def test_only_a_commit_or_a_push_is_a_change(self):
+        for command in ("git commit -m x", "git -C /repo commit", "git -c user.name=a push origin x", "cd a && git push", "git --no-pager commit"):
+            self.assertTrue(check_claims.changes({"tool_name": "Bash", "tool_input": {"command": command}}), command)
+        for command in ("git stash push", "git log --grep commit", "git show HEAD:commit", "git status"):
+            self.assertFalse(check_claims.changes({"tool_name": "Bash", "tool_input": {"command": command}}), command)
+
     def test_a_request_shows_what_other_threads_are_changing(self):
         self.assertIsNone(self.ask(self.b))  # 担当中の作業が無ければ、何も足さない
         self.hook(self.a, "UserPromptSubmit", hook=RECORD, prompt=ASK.format("cmsg_A"))

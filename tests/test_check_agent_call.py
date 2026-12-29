@@ -1,9 +1,11 @@
 import importlib.util
 import json
+import os
 import pathlib
 import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/hooks/check_agent_call.py"
+os.environ.pop("AGENT_COORDINATOR_ROLE", None)  # スレッドの中で動かしても、同じ結果にする
 spec = importlib.util.spec_from_file_location("check_agent_call", SCRIPT)
 hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)

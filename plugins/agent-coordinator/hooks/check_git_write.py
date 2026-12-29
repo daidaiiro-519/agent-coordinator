@@ -3,7 +3,7 @@
 
 コーディネーター（agent_type が agent-coordinator:coordinator）：git commit、git push、ブランチの作成。
 スレッド（agent_type が agent-coordinator:thread か、環境変数 AGENT_COORDINATOR_ROLE=thread）：強制の push、既定のブランチへの push、gh pr merge。
-command は、&& || ; | 改行で分け、shlex で読む。先頭の環境変数の代入と、git -C <dir>・git -c k=v は飛ばして見る。読めないときは止めない。
+command は、&& || ; | 改行で分け、( ) と { } を外し、shlex で読む。cd の後は、移った先のフォルダで見る。先頭の環境変数の代入と、git -C <dir>・git -c k=v は飛ばして見る。読めないときは止めない。
 """
 import json
 import os as _os, sys as _sys
@@ -134,8 +134,11 @@ def decide(env, raw_input):
         base = data.get("cwd") if isinstance(data.get("cwd"), str) else None
         for part in SPLIT.split(command):
             try:
-                tokens = shlex.split(part)
+                tokens = shlex.split(part.strip().lstrip("({").rstrip(")}") if part.strip()[:1] in ("(", "{") or part.strip()[-1:] in (")", "}") else part)
             except ValueError:
+                continue
+            if tokens[:1] == ["cd"] and len(tokens) == 2:
+                base = os.path.join(base or "", os.path.expanduser(tokens[1]))
                 continue
             parsed = git_command(tokens)
             if not parsed:

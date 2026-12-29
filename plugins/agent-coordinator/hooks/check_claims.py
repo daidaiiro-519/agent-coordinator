@@ -24,7 +24,7 @@ import stops  # noqa: E402
 SHOW_SECONDS = CHECK_SECONDS = 3600
 RESEND_SECONDS = 2  # 止めてからこれより早い変更は、同じ応答の物とみなす
 TEXT_MAX = 6000
-GIT = re.compile(r"\bgit\b[^|;&\n]*\s(commit|push)\b")
+GIT = re.compile(r"\bgit(?:\s+-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*\s+(?:commit|push)\b")  # git log --grep commit や git stash push は、変更ではない
 
 MINE = "この会話が担当中の作業（終えた物は、ツール claim に end と key を渡して終える）："
 SHOWN = """ほかのスレッドが担当中の作業：

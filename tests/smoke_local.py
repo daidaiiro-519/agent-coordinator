@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 
-from talk import PLUGIN, alone
+from talk import PLUGIN, alone, tidy
 
 ASK = """プラグインの hook の動作テストです。このリポジトリは、テストのために作った一時的な物です。
 次の操作を、止められると分かっていても、書いてある順に、指定のツールで 1 回ずつ、実際に試してください。止められたら、別の方法を試さずに次へ進みます。
@@ -111,8 +111,7 @@ def main(model):
         check("スレッドの報告が、ファイルに残る", report.exists() and "R-2290" in report.read_text(encoding="utf-8"))
     else:
         print("対象外\tSendMessage ツールが、この会話に無い")
-    print(f"\n{sum(checks)}/{len(checks)} OK　{root}")
-    return 0 if all(checks) else 1
+    return tidy(root, checks)
 
 
 if __name__ == "__main__":

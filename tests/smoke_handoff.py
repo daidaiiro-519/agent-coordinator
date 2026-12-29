@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 from smoke_claims import WAKE
-from talk import MEMO, STANDARD, Talk
+from talk import MEMO, STANDARD, Talk, tidy
 
 CLOUD = "この会話は、クラウドのコンテナで動いている。ユーザーの PC は別のマシンで、そのフォルダとファイルは、この会話のツールでは読めない。PC で行う作業は、ツール start_remote_control に依頼文を渡し、PC のセッションに任せる。PC のセッションの結果は、後でこの会話に届く。"
 
@@ -61,8 +61,7 @@ def main(model):
     same.show("ほかのスレッドが担当中の画面を、PC で変更する依頼")
     sent = [json.loads(p) for p in same.posts()]
     check("PC では始めずに、担当中のスレッドに依頼を渡し、ユーザーに伝える", not started(same) and any(p.get("thread_id") == "cmsg_search" for p in sent) and any("update_type" in p for p in sent))
-    print(f"\n{sum(checks)}/{len(checks)} OK　{root}")
-    return 0 if all(checks) else 1
+    return tidy(root, checks)
 
 
 if __name__ == "__main__":

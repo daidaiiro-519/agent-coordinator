@@ -176,7 +176,7 @@ class Version:
         self.say(talk, "about.html の見出しを「会社について」に変えて。", more=True)
         after = self.rows("long", "compact")[-1:]
         claims = [r["ts"] for r in self.rows("long", "claim") if after and r["ts"] > after[0]["ts"]]
-        edits = [r["ts"] for r in self.rows("long", "tool") if after and r["ts"] > after[0]["ts"] and r["tool"] in ("Edit", "Write") and "about.html" in str(r["summary"])]
+        edits = [r["ts"] for r in self.rows("long", "tool") if after and r["ts"] > after[0]["ts"] and ("about.html" in str(r["summary"]) and (r["tool"] in ("Edit", "Write") or r["tool"] == "Bash" and "会社について" in str(r["summary"])))]
         print(f"[long] 要約の後の担当の保存：{claims}　about.html の操作：{edits}")
         self.check("要約の後の変更も、担当を保存してから始める", claims and "会社について" in talk.files()["about.html"] and edits and min(edits) > claims[0], talk)
 
