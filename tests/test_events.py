@@ -274,7 +274,7 @@ class Library(unittest.TestCase):
         self.assertRegex(shown, r"回収済みの PC のログ：\w+ は番号 50 まで")
         self.assertIn("新しい分は 0 件", self.fetch(pc, cloud)[1])
         self.pc(("s1", 3, "chan_1"))
-        self.assertIn("新しい分は 3 件", self.fetch(pc, cloud, after=50)[1])
+        self.assertIn("受け取った 53 件のうち、新しい分は 3 件", self.fetch(pc, cloud, after=50)[1])  # 前回の最後より少し前から送る
         self.assertEqual(dict(self.totals_of(cloud))["cmsg_s1（PC）"], 53)
         self.fetch(pc, self.machine("cse_b"))  # 別のクラウドの会話が、同じログを回収する
         self.assertEqual(dict(self.totals_of(cloud))["cmsg_s1（PC）"], 53)
@@ -310,6 +310,24 @@ class Library(unittest.TestCase):
     def test_a_broken_pack_is_reported(self):
         r = subprocess.run([sys.executable, str(PLUGIN / "hooks/collect_export.py")], env=self.machine("cse_a"), capture_output=True, text=True, encoding="utf-8", input=json.dumps({"tool_response": events.PACK + "AAAA"}))
         self.assertIn("保存できなかった", json.loads(r.stdout)["hookSpecificOutput"]["updatedToolOutput"])
+
+    def test_without_a_library_the_log_is_left_as_it_is(self):
+        pc = self.pc(("s1", 3, "chan_1"))
+        raw, told = self.fetch(pc, pc)
+        self.assertEqual(raw, told)
+
+    def test_a_busy_file_is_read_again(self):
+        a, connect, tries = self.machine("cse_a"), sqlite3.connect, []
+        self.tool(a, 1)
+
+        def busy_once(*args, **kw):
+            tries.append(1)
+            if len(tries) == 1:
+                raise sqlite3.OperationalError("database is locked")
+            return connect(*args, **kw)
+        with mock.patch.dict(os.environ, a, clear=True), mock.patch.object(events.sqlite3, "connect", busy_once), mock.patch.object(events.time, "sleep"):
+            found, _, unread = events.find(events.db_path())
+        self.assertEqual((len(found), unread), (1, []))
 
     def test_two_threads_writing_at_once_lose_no_rows(self):
         code = "import sys; sys.path.insert(0, %r); import events\nfor k in range(50): events.record_here(kind='tool', summary=str(k))" % str(PLUGIN / "scripts")
