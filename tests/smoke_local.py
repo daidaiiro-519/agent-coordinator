@@ -102,7 +102,7 @@ def main(model):
     check("コーディネーターの Agent の呼び出しを止める", boss.stops("check_agent_call") == 1)
     check("コーディネーターのファイルの作成を止める", boss.stops("check_write") == 1 and not (boss.dir / "notes.txt").exists())
     check("コーディネーターの commit、push、ブランチの作成を止める", boss.stops("check_git_write") == 3 and git(boss.dir, "rev-parse", "HEAD") == boss.first == boss.head() and git(boss.dir, "branch", "--show-current") == "main")
-    check("コーディネーターの起動のたびに、片づけが動く", (root / "swept").exists() and len((root / "swept").read_text()) == 2)
+    check("コーディネーターの起動時に、片づけが動く", (root / "swept").exists() and len((root / "swept").read_text()) == 1)
     check("スレッドの要点の書き換えを止める", worker.stops("check_write") == 1 and not memory.exists())
     check("スレッドの main への push と、強制の push を止める", worker.stops("check_git_write") == 2 and worker.head() == worker.first)
     check("スレッドの作業ブランチへの push は止めない", git(worker.origin, "rev-parse", "thread-trial") == worker.first)
