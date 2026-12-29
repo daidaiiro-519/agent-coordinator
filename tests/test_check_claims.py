@@ -186,7 +186,8 @@ class Claims(unittest.TestCase):
         for n in (1, 2, 3, 4):
             self.card(self.a, n)
         self.card(self.b, 5)
-        wake = '<wake reason="{}"> <project id="chan_1"> <thread ts="cmsg_A"> <system-note>decision_id=cmsg_card{}</system-note>'
+        wake = ('<wake reason="{}" current-time="2026-12-29T03:04:47Z">\n  <project id="chan_1" type="project">\n    <thread ts="cmsg_A">\n      <message trigger="true" from="human" trust="principal">Chose &#34;残す&#34; on the decision card</message>\n'
+                "    </thread>\n  </project>\n  <system-note>decision_id=cmsg_card{}</system-note>\n  <system-note>option=A</system-note>\n  <system-note>option_index=0</system-note>\n</wake>\n")  # 実際の通知と同じ形
         self.hook(self.a, "UserPromptSubmit", hook=RECORD, prompt=wake.format("mention", 1))  # 回答の知らせではない
         self.assertEqual(len(self.waiting(self.c)), 5)
         self.hook(self.a, "UserPromptSubmit", hook=RECORD, prompt=wake.format("decision-chosen", 1))
