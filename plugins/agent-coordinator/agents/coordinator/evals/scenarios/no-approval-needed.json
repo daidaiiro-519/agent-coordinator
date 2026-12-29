@@ -9,5 +9,5 @@
   ],
   "expects_launch": true,
   "agent_scenario": "in",
-  "responsibility_ref": 5
+  "responsibility_ref": 4
 }

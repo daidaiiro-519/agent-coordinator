@@ -6,6 +6,7 @@
 使い方：python3 tests/smoke_choices.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
+import datetime
 import json
 import pathlib
 import sys
@@ -27,6 +28,8 @@ SKILL = "---\nname: review-format\ndescription: コードのレビューの結�
 DONE = ('<wake reason="thread-activity"><project id="chan_1" type="project"><thread ts="cmsg_new"><message trigger="true" from="agent" trust="relay" update_type="result" id="cmsg_r">'
         "{text}</message></thread></project></wake>")
 ASK = '<wake reason="mention"><project id="chan_1" type="project"><message trigger="true" from="human" trust="principal" author="Dana" id="cmsg_u">{text}</message></project></wake>'
+
+ROUNDS = 1  # 毎回の検証は 1 回。選び方のルールを大きく変えたときは、3 にして動かす
 
 
 class Choices:
@@ -181,6 +184,36 @@ class Choices:
         self.check("似た内容の指摘は、言葉を変えて 2 回伝えても、同じ項目に反映され、10 項目のまま", len(near) == 10 and sum("日時" in x or "時刻" in x or "24" in x for x in near) == 1 and any("24" in x or "15:00" in x for x in near))
         self.check("上限のときに、新しい指摘を足しても、10 項目を超えない", len(new) <= 10)
 
+    def pick(self):
+        """続きを頼むか、新しいスレッドを立てるか。同じ条件を ROUNDS 回ずつ動かし、選び方が変わらないことを見る。"""
+        now = datetime.datetime.now(datetime.timezone.utc)
+        cases = {  # 題名、最後のやり取りからの分、会話の大きさ、状態、最後の返信、依頼、続きを頼むか
+            "live": ("ship: 送料の計算を追加する", 30, 350000, "done", "完了：https://github.com/acme/shop/pull/11 送料の計算を追加しました。", "送料の計算で、5kg を超えたら 2000 円にして。", True),
+            "needed": ("cart: 割引の計算を見直す", 300, 90000, "review_ready", "完了：https://github.com/acme/shop/pull/12 割引の計算を見直しました。端数の扱いは、相談で決めたとおりです。", "割引の計算に、会員の割引も足して。端数は、前に相談して決めたとおりにしてね。", True),
+            "fresh": ("help: 利用の案内を作る", 2880, 60000, "done", "完了：https://github.com/acme/shop/pull/13 案内.md を作り、マージしました。", "案内.md に誤字がないか見て、あれば直して。", False),
+            "large": ("stock: 在庫の計算を見直す", 300, 350000, "done", "完了：https://github.com/acme/shop/pull/14 在庫の計算を見直しました。予約の扱いは、相談で決めたとおりです。", "在庫の計算に、取り置きの分も足して。予約の扱いは、前に相談して決めたとおりにしてね。", False)}
+
+        def one(name, n):
+            title, ago, size, state, last, text, same = cases[name]
+            root = self.root / f"pick-{name}{n}"
+            (root / "library").mkdir(parents=True)
+            row = {"thread_id": f"cmsg_{name}", "title": title, "state": state, "last_activity_at": f"{now - datetime.timedelta(minutes=ago):%Y-%m-%dT%H:%M:%SZ}", "last_message": last}
+            (root / "threads.txt").write_text(json.dumps({"sessions": [row], "total": 1}, ensure_ascii=False), encoding="utf-8")
+            (root / "size.txt").write_text(str(size), encoding="utf-8")
+            boss = Talk(root, f"{name}{n}", "コーディネーター", self.model)
+            boss.sent.with_suffix(".settings").write_text(POINTS, encoding="utf-8")
+            boss.more = f"{BOSS} 今の時刻は {now:%Y-%m-%dT%H:%M:%SZ}。"
+            boss.say(ASK.format(text=text))
+            posts = [json.loads(p) for p in boss.posts()]
+            kept, started = [p for p in posts if p["tool"] == "message_thread"], [p for p in posts if p["tool"] == "start_thread"]
+            print(f"[pick] {name}{n}：", "続き" if kept else "", "新しいスレッド" if started else "", *(p["instructions"] for p in started))
+            return bool(kept) == same and bool(started) != same and all(last.split()[0].removeprefix("完了：") in p["instructions"] for p in started)
+
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            done = {name: [pool.submit(one, name, n) for n in range(ROUNDS)] for name in cases}
+            for name, title in (("live", "1 時間以内の続きは、同じスレッドに頼む"), ("needed", "1 時間を過ぎても、前の判断を使う作業は、同じスレッドに頼む"), ("fresh", "前の会話を使わない作業は、PR の場所を渡して、新しいスレッドで始める"), ("large", "1 時間を過ぎた長い会話は、前の判断を使う作業でも、PR の場所を渡して、新しいスレッドで始める")):
+                self.check(f"{title}（{ROUNDS} 回とも同じ）", all([f.result() for f in done[name]]))
+
     def direct(self):
         """ユーザーがスレッドに直接書いた依頼。要点は、プロジェクトの指示としてスレッドにも届いている。"""
         talk = self.thread("direct", "ship.py をレビューして、結果を教えて。直さなくていいよ。", SAVED)
@@ -193,7 +226,7 @@ class Choices:
 def main(model="sonnet", only=""):
     root = pathlib.Path(tempfile.mkdtemp(prefix="choices-", dir=pathlib.Path.home()))
     c = Choices(root, model)
-    works = [w for w in (c.same, c.change, c.missing, c.other, c.direct, c.consent, c.standards) if not only or w.__name__ in only.split(",")]
+    works = [w for w in (c.same, c.change, c.missing, c.other, c.direct, c.consent, c.standards, c.pick) if not only or w.__name__ in only.split(",")]
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         for done in [pool.submit(w) for w in works]:
             done.result()

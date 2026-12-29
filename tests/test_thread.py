@@ -362,10 +362,12 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(self.follow_out([row("csv-reader", "s-1", 1, pid=99)], (9000.0, 100, 3600))[0], "send")
         self.assertEqual(self.follow_out([row("csv-reader", "s-1", 1)], (9000.0, 100, 3600))[0], "resume")
 
-    def test_follow_without_cache_starts_a_new_thread(self):
+    def test_follow_without_cache_shows_both_ways(self):
         word, out = self.follow_out([row("csv-reader", "s-1", 1, pid=99)], (1000.0, 100, 300))
         self.assertEqual(word, "new")
         self.assertIn("PR と報告の場所", out)
+        self.assertIn("同じスレッドに SendMessage で頼む", out)  # 前の会話を使う作業は、キャッシュが切れても続ける
+        self.assertIn("同じスレッドに resume で頼む", self.follow_out([row("csv-reader", "s-1", 1)], (1000.0, 100, 300))[1])
         self.assertEqual(self.follow_out([row("csv-reader", "s-1", 1)], None)[0], "new")
 
     def test_merge_without_checks_needs_the_user(self):

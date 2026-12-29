@@ -152,8 +152,11 @@ def follow(row):
         if row.get("pid"):
             return "send", f"キャッシュが有効（経過 {int(age // 60)}分）で動いているので、SendMessage で頼む。"
         return "resume", f"キャッシュが有効（経過 {int(age // 60)}分）で止まっているので、resume で頼む。"
-    why = "会話の記録が読めない" if a is None else f"キャッシュが切れている（経過 {int(age // 60)}分）"
-    return "new", f"{why}ので、別の名前で新しいスレッドを start し、前のスレッドの PR と報告の場所を依頼文に書く。"
+    fresh = "別の名前で新しいスレッドを start し、前のスレッドの PR と報告の場所を依頼文に書く。"
+    if a is None:
+        return "new", f"会話の記録が読めないので、{fresh}"
+    way = "SendMessage" if row.get("pid") else "resume"
+    return "new", f"キャッシュが切れている（経過 {int(age // 60)}分、会話 {a[1]:,} トークン）。途中の作業か、前の変更、指摘、判断を使う作業で会話が 20 万トークン以下なら、同じスレッドに {way} で頼む。ほかは、{fresh}"
 
 
 def service_running():
