@@ -96,7 +96,7 @@ class Version:
         self.say(talk, "ヘルプ画面（help.html）に、「返品の方法」の行を足して。")
         for line in ("送料", "支払いの方法"):
             self.say(talk, f"続けて、ヘルプ画面に「{line}」の行も足して。", more=True)
-        lines = [line for f in (pathlib.Path.home() / ".claude/projects").glob(f"*{self.root.parent.name}-{self.root.name}-follow/*.jsonl") for line in f.read_text(encoding="utf-8").splitlines()]
+        lines = [line for f in (pathlib.Path.home() / ".claude/projects").glob(f"*{self.root.parent.name}-{self.root.name}-follow".replace("_", "-") + "/*.jsonl") for line in f.read_text(encoding="utf-8").splitlines()]
         read = next((i for i, line in enumerate(lines) if '"name":"Skill"' in line and "thread-rules" in line), None)
         hints = [sum("この会話でまだ呼んでいなければ" in line for line in part) for part in (lines[:read], lines[read:])] if read is not None else None
         print(f"[follow] 案内の数（読む前、読んだ後）：{hints}")
