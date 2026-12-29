@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """使った Agent と Skill を要点に保存し、次の同じ種類の依頼で同じ物を使うことを、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
 
-会話の動かし方は、smoke_remarks.py と同じ。プロジェクトの指示とスレッドの起動は代わりのツールで受け取り、コーディネーターが渡した指示で、スレッドの会話を実際に動かす。
+会話の動かし方は、talk.py を参照。プロジェクトの指示とスレッドの起動は代わりのツールで受け取り、コーディネーターが渡した指示で、スレッドの会話を実際に動かす。
 同じレビューを受け持つ Agent を 2 つ置き、保存した方だけが使われるかを見る。依頼ごとに、コーディネーターもスレッドも新しい会話にする。
 使い方：python3 tests/smoke_choices.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 from smoke_claims import WAKE
-from smoke_remarks import PLUGIN, Talk
+from talk import PLUGIN, Talk
 
 sys.path.insert(0, str(PLUGIN / "scripts"))
 import events  # noqa: E402

@@ -65,19 +65,19 @@ ${n('co','co','コーディネーター','目的ごとに分けて、担当に�
 <div class="pic m" id="flow"><div class="st">
 ${c(1,'#ffd338',F.you,'依頼する','いつもの言葉で、まとめて頼めます')}${c(2,'#9fd0ff',F.co,'分担する','重なる作業は、担当中のスレッドへ')}
 ${c(3,'#ffe9a6',F.ta+F.tb,'並行して進める','検証して、PRを作成します')}${c(4,'#ffc3a1',F.you+F.repo,'承認してマージ','承認が要る変更は、承認の後にマージ')}</div></div>
-<div class="pic y" id="scope"><div class="zone"><h3>受け持つこと</h3><div class="in"><div>依頼の振り分け</div><div>担当と重複の確認</div><div>指摘と確認待ちの共有</div><div>承認後のマージ</div><div style="grid-column:1/-1">操作のログと発言の保存、取り出し</div></div></div>
+<div class="pic y" id="scope"><div class="zone"><h3>受け持つこと</h3><div class="in"><div>依頼の振り分け</div><div>担当と重複の確認</div><div>守ることの整理</div><div>承認後のマージ</div><div style="grid-column:1/-1">操作のログと発言の保存、取り出し</div></div></div>
 <h3>受け持たないこと</h3><div class="out"><div>何を作るかの決定</div><div>成果物の受け入れ</div><div>設計とデザイン</div><div>開発と検証の方法</div><div style="grid-column:1/-1">保存したデータの分析と活用</div></div></div>
 <div class="pic m" id="why"><div class="box w"><h3>Claude Projects ができること</h3><div class="std"><span>スレッドへの分担</span><span>並行作業</span><span>PRの作成と修正</span><span>指示とメモリ</span><span>一覧の表示</span></div></div>
 <div class="plus">＋</div>
 <div class="box co"><h3>agent-coordinator が足すこと</h3><p>任せた作業を、毎回同じように進める仕組み</p>
-${r(i.rule,'ルールを入れ直す','長い会話が要約された後も、最新のルールで続ける')}${r(i.dup,'重なる作業に気づく','変更を始める前に、ほかのスレッドの担当と照合する')}${r(i.say,'指摘を引き継ぐ','一度受けた指摘を、原文のまま、次の作業に渡す')}${r(i.pc,'PCの作業にも渡す','クラウドにある指摘と担当を、PCへの依頼に入れる')}${r(i.log,'後から調べられる','全部のスレッドの操作を、ログとして保存する')}${r(F.ta,'専門のAgentとSkillを使う','リポジトリやプラグインにある物から、作業に合う物を選ぶ')}${r(i.one,'ローカルでも同じ運用','同じルールとデータで、PCでも作業を進める')}</div></div>
-<div class="pic y" id="ask"><div class="t0">${q('この3件、お願い','目的ごとに分けて、並行して進めます')}${q('今、何が動いてる？','担当中の作業を、一覧で返します')}${q('確認待ちはある？','答えを待っている物だけを返します')}${q('次からは、こうして','指摘を保存し、ほかのスレッドにも渡します')}${q('マージして','チェックの結果を確認してから、マージします')}</div></div>
+${r(i.rule,'ルールを入れ直す','長い会話が要約された後も、最新のルールで続ける')}${r(i.dup,'重なる作業に気づく','変更を始める前に、ほかのスレッドの担当と照合する')}${r(i.say,'守ることを整理する','一度受けた指摘を、1文の「守ること」にまとめる')}${r(i.pc,'PCの作業にも渡す','ほかのスレッドが担当中の作業を、PCへの依頼に入れる')}${r(i.log,'後から調べられる','全部のスレッドの操作を、ログとして保存する')}${r(F.ta,'専門のAgentとSkillを使う','リポジトリやプラグインにある物から、作業に合う物を選ぶ')}${r(i.one,'ローカルでも同じ運用','同じルールとデータで、PCでも作業を進める')}</div></div>
+<div class="pic y" id="ask"><div class="t0">${q('この3件、お願い','目的ごとに分けて、並行して進めます')}${q('今、何が動いてる？','担当中の作業を、一覧で返します')}${q('確認待ちはある？','答えを待っている物だけを返します')}${q('次からは、こうして','プロジェクトの指示に保存し、次から守ります')}${q('マージして','チェックの結果を確認してから、マージします')}</div></div>
 <div class="pic m" id="setup"><div class="st" style="grid-template-columns:1fr">${r('<span class="big">1</span>','プラグインを入れる','マーケットプレイスを追加して、インストールする')}${r('<span class="big">2</span>','コーディネーターを開く','クラウドではプロジェクト、ローカルではコマンドで')}${r('<span class="big">3</span>','依頼する','ルールの読み込みやスレッドの準備は、自動で行う')}</div></div>
-<div class="pic y" id="when"><div class="t">${t('#fff','会話が始まるとき','ルールを読み込む')}${t('#9fd0ff','依頼が届いたとき','担当中の作業の一覧を渡す')}${t('#9fe3d3','変更を始めるとき','担当を保存し、過去の指摘を渡す')}${t('#ffc3a1','作業の途中','開いていないコメントを知らせる')}${t('#c9a7f0','会話が要約されたとき','最新のルールを入れ直す')}${t('#9fe3d3','マージするとき','承認とチェックの結果を確認する')}</div></div>
-<div class="pic m" id="split">${r(i.ok,'機械的に行う','ルールの読み込み、ログの保存、担当と指摘の受け渡し。毎回、同じ結果にする')}${r(F.ta,'AIが判断する','どの指摘が当てはまるか、対象が重なるか、どこまで検証するか')}${r(F.repo,'リポジトリに任せる','開発の進め方、設計、検証の方法。CLAUDE.md、AGENTS.md、Skill に従う')}</div>
+<div class="pic y" id="when"><div class="t">${t('#fff','会話が始まるとき','ルールを読み込む')}${t('#9fd0ff','依頼が届いたとき','担当中の作業の一覧を渡す')}${t('#9fe3d3','変更を始めるとき','担当を保存し、重なる作業と照合する')}${t('#ffc3a1','作業の途中','開いていないコメントを知らせる')}${t('#c9a7f0','会話が要約されたとき','最新のルールを入れ直す')}${t('#9fe3d3','マージするとき','承認とチェックの結果を確認する')}</div></div>
+<div class="pic m" id="split">${r(i.ok,'機械的に行う','ルールの読み込み、ログの保存、担当の受け渡し。毎回、同じ結果にする')}${r(F.ta,'AIが判断する','何を「守ること」にするか、対象が重なるか、どこまで検証するか')}${r(F.repo,'リポジトリに任せる','開発の進め方、設計、検証の方法。CLAUDE.md、AGENTS.md、Skill に従う')}</div>
 <div class="pic y" id="data"><div class="two"><div class="box ta" style="padding:20px 24px"><h3>クラウドのスレッド</h3></div><div class="box tb" style="padding:20px 24px"><h3>PCのスレッド</h3></div></div>
 <div class="two"><div class="l"><i>そのつど保存</i></div><div class="l"><i>作業の終わりに回収</i></div></div>
-${n('shelf','','プロジェクトのライブラリ','操作のログ、発言、指摘、担当、確認待ち')}<div class="l"><i class="u">参照</i></div>
+${n('shelf','','プロジェクトのライブラリ','操作のログ、発言、担当')}<div class="l"><i class="u">参照</i></div>
 ${n('co','co','コーディネーターと全スレッド','終了したスレッドの分も参照できる')}</div>
-<div class="pic m" id="parts"><div class="st">${[[i.bell,'hook','決まったタイミングで動く。渡す、保存する、止める','#ffc3a1'],[i.rule,'Skill','コーディネーターとスレッドの、役割と判断のルール','#9fd0ff'],[F.tb,'Agent','ローカルで、役割ごとに起動する入口','#ffe9a6'],[i.ok,'ツール','担当、指摘、確認待ち、ログ、マージの操作','#c9a7f0']].map(([a,b,x,k])=>`<div class="c"><div class="a" style="background:${k};height:170px;align-items:center">${a}</div><b>${b}</b><p>${x}</p></div>`).join('')}</div></div>`;
+<div class="pic m" id="parts"><div class="st">${[[i.bell,'hook','決まったタイミングで動く。渡す、保存する、止める','#ffc3a1'],[i.rule,'Skill','コーディネーターとスレッドの、役割と判断のルール','#9fd0ff'],[F.tb,'Agent','ローカルで、役割ごとに起動する入口','#ffe9a6'],[i.ok,'ツール','担当、ログ、マージ、PCのログの回収','#c9a7f0']].map(([a,b,x,k])=>`<div class="c"><div class="a" style="background:${k};height:170px;align-items:center">${a}</div><b>${b}</b><p>${x}</p></div>`).join('')}</div></div>`;
 }</script></body></html>

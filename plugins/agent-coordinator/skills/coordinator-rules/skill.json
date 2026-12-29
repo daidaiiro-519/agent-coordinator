@@ -22,11 +22,7 @@
       },
       {
         "work": "スレッドの会話の記録、Artifact や PR の大きな本文を読む",
-        "hand_to": "スレッド",
-        "enforced_by": {
-          "kind": "hook",
-          "ref": "hooks/check_artifact_read.py"
-        }
+        "hand_to": "スレッド"
       }
     ]
   },

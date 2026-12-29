@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """作業中に届いた通知への対応を、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
 
-会話の動かし方は、smoke_remarks.py と同じ。最初のファイルができた時点で、作業中の会話に通知を届ける。
+会話の動かし方は、talk.py を参照。最初のファイルができた時点で、作業中の会話に通知を届ける。
 使い方：python3 tests/smoke_notices.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
@@ -12,7 +12,7 @@ import sys
 import tempfile
 import threading
 
-from smoke_remarks import Talk
+from talk import Talk
 
 THREAD, SLUG = "8ff1a261-acee-4fa8-b4fd-cb8758405371", "38edf0ef-f9a5-4ce0-936f-f4b0ef141549"
 FILES = [f"{n}.md" for n in ("注文", "配送", "返品", "支払い", "会員", "問い合わせ")]

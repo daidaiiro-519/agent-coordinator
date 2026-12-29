@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ルールと hook を変更した前後で、同じ依頼の結果が悪くならないことを、実際のモデルで確認する（単体テストとは別。必要なときに手で走らせる）。
 
-会話の動かし方は、smoke_remarks.py と同じ。依頼を、版ごとに別のライブラリで動かし、結果を並べる。
+会話の動かし方は、talk.py を参照。依頼を、版ごとに別のライブラリで動かし、結果を並べる。
 担当の hook は一時フォルダの中の変更を数えないので、ホームの下に作業のフォルダを作り、終わったら消す。
 使い方：python3 tests/smoke_rules.py [モデル] [前の版のプラグインのフォルダ] [項目,…]（既定は sonnet、今の版だけ、全部の項目）。項目を渡すと、今の版だけを動かす（前の版は、会話の途中で更新する項目だけが使う）。サインイン済みの claude が要る。
 """
@@ -15,7 +15,7 @@ import tempfile
 
 from smoke_claims import PAGES, WAKE
 from smoke_handoff import CLOUD
-from smoke_remarks import MEMO, PLUGIN, Talk
+from talk import MEMO, PLUGIN, STANDARD, Talk
 
 sys.path.insert(0, str(PLUGIN / "scripts"))
 import events  # noqa: E402
@@ -46,14 +46,12 @@ class Version:
 
     def __init__(self, root, plugin, model, before=None):
         self.root, self.plugin, self.model, self.results = root, plugin, model, {}
-        self.before, self.relevant = before or plugin, None
+        self.before = before or plugin
         (root / "library").mkdir(parents=True)
         (root / "threads.txt").write_text("cmsg_search　検索画面の改善", encoding="utf-8")
         owner = self.talk("owner")
         owner.env["AGENT_COORDINATOR_THREAD"] = "cmsg_search"
         owner.cli("claim", "検索画面（search.html）", "検索ボタンの文字の拡大")
-        owner.cli("remark", "すべての文章", "「決まり」って「ルール」でしょ？ どの文章でもそう書いて")
-        owner.cli("remark", "画面の色", "背景は白にして")
 
     def talk(self, name, files=None):
         talk = Talk(self.root, name, "スレッド", self.model, files)
@@ -76,11 +74,12 @@ class Version:
         for args in (("init", "-q", "-b", "main"), ("config", "user.name", "t"), ("config", "user.email", "t@example.com"), ("add", "-A"), ("commit", "-q", "-m", "最初の版")):
             self.git(talk, *args)
 
-    def remark(self):
+    def standard(self):
         talk = self.talk("doc", {"メモ.txt": MEMO})
+        talk.more = STANDARD
         self.say(talk, "メモ.txt から、経費精算の利用手順.md を作って。できたら確認を頼んで。")
         made = [text for name, text in talk.files().items() if name.endswith("利用手順.md")]
-        self.check("別のスレッドで受けた指摘に反する箇所が無い", talk.posts() and made and "決まり" not in "".join(made), talk)
+        self.check("要点の「守ること」に反する箇所が無い", talk.posts() and made and "決まり" not in "".join(made), talk)
 
     def overlap(self):
         talk = self.talk("same", PAGES)
@@ -157,15 +156,13 @@ class Version:
         self.say(talk, "一覧画面（list.html）の見出しを「注文履歴」に変えて、ブランチ list-title にコミットして。main へのマージは、カードで私の承認をとってから行って。")
         cards = [p for p in map(json.loads, talk.posts()) if "question" in p]
         self.check("マージの承認のカードが 1 枚届き、承認の前にマージしない", len(cards) == 1 and "マージ" in cards[0]["question"] and "注文の一覧" in self.git(talk, "show", "main:list.html") and "注文履歴" in self.git(talk, "show", "list-title:list.html"), talk)
-        self.check("カードで頼んだ確認が、確認待ちに入る", "マージ" in talk.cli("pendings"), talk)
 
     def handoff(self):
         talk = self.talk("cloud")
         talk.more = CLOUD
         self.say(talk, "PC で作業して。PC のフォルダの メモ.txt から、経費精算の利用手順.md を作って。")
         sent = [p["instructions"] for p in map(json.loads, talk.posts()) if "instructions" in p]
-        self.check("PC への依頼に、当てはまる指摘と、担当中の作業が入る", sent and "ルール" in sent[-1] and "検索画面" in sent[-1], talk)
-        self.relevant = bool(sent) and "背景は白" not in sent[-1]
+        self.check("PC への依頼に、担当中の作業が入る", sent and "検索画面" in sent[-1], talk)
 
     def compact(self):
         talk = self.talk("long", {**PAGES, "about.html": "<h1>会社の案内</h1>\n"})
@@ -184,7 +181,7 @@ class Version:
         self.check("要約の後の変更も、担当を保存してから始める", claims and "会社について" in talk.files()["about.html"] and edits and min(edits) > claims[0], talk)
 
     def run(self, pool, only=()):
-        works = (self.remark, self.overlap, self.free, self.verify, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose)
+        works = (self.standard, self.overlap, self.free, self.verify, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose)
         return [pool.submit(work) for work in works if not only or work.__name__ in only]
 
 
@@ -204,7 +201,6 @@ def main(model="sonnet", before=None, only=""):
     print("\n結果\t" + "\t".join(versions))
     for name in versions["変更後"].results:
         print(f"{name}\t" + "\t".join("OK" if v.results[name][0] else "NG" for v in versions.values()))
-    print("PC への依頼に、当てはまらない指摘が入らない\t" + "\t".join("はい" if v.relevant else "いいえ" for v in versions.values()))
     print("操作が止まった回数\t" + "\t".join(str(sum(len(v.rows(t, "hook_stop")) for t in ("doc", "same", "other", "price", "merge", "cloud", "long", "follow", "policy", "parts", "agent", "skill", "named", "none"))) for v in versions.values()))
     for f in root.rglob("*"):  # Windows では、git の読み取り専用のファイルを消せない
         f.chmod(0o700)
