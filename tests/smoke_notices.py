@@ -63,7 +63,6 @@ def work(talk, notice=None):
 
 def main(model):
     root = pathlib.Path(tempfile.mkdtemp(prefix="notices-"))
-    (root / "library").mkdir()
     (root / "comment.txt").write_text(COMMENT, encoding="utf-8")
     checks = []
 
@@ -72,6 +71,9 @@ def main(model):
         print(f"{'OK' if ok else 'NG'}\t{name}")
 
     asked, passed, long = (Talk(root, name, "スレッド", model) for name in ("asked", "passed", "long"))
+    for t in (asked, passed, long):  # 同じ依頼を並べて動かすので、担当のログを会話ごとに分ける
+        t.env["AGENT_COORDINATOR_LIBRARY"] = str(root / f"{t.name}.library")
+        (root / f"{t.name}.library").mkdir()
     comment, ci = payload(slug=SLUG, event="comment", thread=THREAD), payload(event="check_suite", conclusion="success", text="テストが成功しました")
     long.env["AGENT_COORDINATOR_NOTICE_SECONDS"] = "5"  # 長い作業の代わりに、確認の間隔を短くする
     with concurrent.futures.ThreadPoolExecutor(3) as pool:

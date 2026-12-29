@@ -454,6 +454,10 @@ def mine(r, session):
     return r["source"] == cloud_session() if r["source"] is not None else bool(session) and r["session"] == session
 
 
+def when(ts):
+    return datetime.datetime.fromtimestamp(ts).astimezone().strftime("%m-%d %H:%M %Z")
+
+
 def claims(path, repo=None, session=None):
     """担当中の作業。始めた順。戻り値: ([{key, ts, name（スレッド）, target, work, last（スレッドの最後の操作の時刻。マシンの中の記録では None）, mine}], 読めなかったスレッドの id)
 
@@ -490,8 +494,42 @@ def end_claims(repo, session, key=None, name=None):
 
 
 def claim_line(c):
-    when = lambda ts: datetime.datetime.fromtimestamp(ts).astimezone().strftime("%m-%d %H:%M %Z")
     return f"対象「{c['target']}」、内容「{c['work']}」、スレッド {c['name']}、開始 {when(c['ts'])}" + (f"、最後の操作 {when(c['last'])}" if c["last"] else "")
+
+
+# 確認のカード。出したときに card、回答か取り下げで card_end を足す。質問は tool 列、カードの id は summary 列に入れる。
+# Claude Projects の一覧は、カードを出した後に別の作業が続くと、回答の無いカードを「Waiting on you」に出さないことがあるため、ここで分かるようにする。
+CARD = re.compile(r"cmsg_\w+")
+ANSWERED = re.compile(r"<system-note>decision_id=(cmsg_\w+)</system-note>")
+
+
+def card_rows(data):
+    """hook の入力から、カードの投稿、回答、取り下げの行を作る。"""
+    tool, given, text = str(data.get("tool_name")), data.get("tool_input") or {}, str(data.get("prompt") or "")
+    if data.get("hook_event_name") == "UserPromptSubmit":
+        return [dict(kind="card_end", summary=card) for card in dict.fromkeys(ANSWERED.findall(text))] if '<wake reason="decision-chosen"' in text else []
+    if data.get("hook_event_name") != "PostToolUse":
+        return []
+    if tool.endswith(("__request_decision", "__ask_decision")):
+        found = CARD.search(json.dumps(data.get("tool_response"), ensure_ascii=False))
+        return [dict(kind="card", tool=clip(given.get("question")), summary=found.group(0))] if found else []
+    if tool.endswith("__close_decision") and given.get("message_id"):
+        return [dict(kind="card_end", summary=given["message_id"])]
+    if tool.endswith("__set_thread_resolved") and str(given.get("resolved")).lower() == "true":
+        return [dict(kind="card_end", summary=c["card"]) for c in cards(db_path(), data.get("session_id")) if (c["name"] == given["thread_id"] if given.get("thread_id") else c["mine"])]
+    return []
+
+
+def cards(path, session=None):
+    """回答の無いカード。出した順。同じカードは、1 件だけ。戻り値: [{card, ts, name（スレッド）, question, mine}]"""
+    rows = read(path, "WHERE kind IN ('card', 'card_end', 'prompt')", unread=[])
+    names, ended = thread_names(rows), {r["summary"] for r in rows if r["kind"] == "card_end"}
+    return list({r["summary"]: dict(card=r["summary"], ts=r["ts"], name=name_of(r, names), question=r["tool"], mine=mine(r, session)) for r in rows if r["kind"] == "card" and r["summary"] not in ended}.values())
+
+
+def card_line(c):
+    link = f"、リンク #{c['name']}/{c['card']}" if CARD.fullmatch(c["name"]) else ""
+    return f"質問「{c['question']}」、スレッド {c['name']}、投稿 {when(c['ts'])}{link}"
 
 
 def usage_totals(transcript):

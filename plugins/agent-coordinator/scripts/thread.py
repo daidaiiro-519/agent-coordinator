@@ -19,7 +19,7 @@ thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧
 thread.py accept <名前> --done <番号>    その番号の指摘を確認済みにし、一覧の全部を出す
 thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
 thread.py events [件数] [--kind <種類>] [--thread <スレッド>] [--text <語>] [--failed] [--after <番号>]    条件に合うログの行を、日時 ・ スレッド ・ 番号を付けて、古い順で出す（既定は新しい方から 30）。--after は、その行の後の、同じ会話の行
-thread.py claims    担当中の作業を、スレッド ・ 対象 ・ 開始日時を付けて、始めた順で出す（終えた作業は含まない）
+thread.py claims    担当中の作業を、スレッド ・ 対象 ・ 開始日時を付けて、始めた順で出す（終えた作業は含まない）。Claude Projects では、回答の無い確認のカードも出す
 thread.py claim <対象> <内容>    この会話が担当する作業を保存し、ほかのスレッドが担当中の作業を出す
 thread.py claim --end [<番号>]    この会話の担当を終える（番号を渡せば、その 1 件）
 thread.py export <プロジェクトの id> [<番号>]    PC で、そのプロジェクトのスレッドの記録を、ライブラリに保存するための文にして出す（番号より後の分）
@@ -88,6 +88,11 @@ def show_claims():
     print(f"担当中の作業 {len(found)} 件")
     for c in found:
         print(f"- {events.claim_line(c)}、番号 {c['key']}{'（この会話）' if c['mine'] else ''}")
+    waiting = events.cards(events.db_path(), events.session_id())
+    if waiting:
+        print(f"\n回答の無いカード {len(waiting)} 件")
+        for c in waiting:
+            print(f"- {events.card_line(c)}")
     if unread:
         print(f"読めなかったログ：{'、'.join(unread)}")
 

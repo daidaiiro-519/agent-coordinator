@@ -3,6 +3,7 @@
 
 入力を、記録の保存先（手元はプラグインの保存場所の events.db、Claude Projects のクラウドはライブラリ）に 1 行にして足す。記録の失敗では、何も返さず、作業を止めない。
 プラグインの更新の直後は、動いている会話の MCP サーバーが止まり、ツールが失敗する（hook は更新後の版で動く）。そのときは、同じ操作をここで実行して、結果を会話に足す。
+確認のカードは、投稿と、回答か取り下げを保存する（回答の無いカードは、ツール claims で一覧になる）。
 途中経過を送る時期が来たら、案内を会話に足す（progress.py）。プロジェクトの指示の「守ること」が更新されたら、動作中のスレッドに渡すために保存する（渡すのは restore_rules.py）。
 ツールの出力や、プロンプトの全文は、保存しない（要約は 200 文字まで）。失敗したときのエラーの内容と、Claude Projects で利用者が書いた発言の本文だけ、1,000 文字まで残す。
 クラウドの Stop には transcript が無いので、トークンは、セッションログを取得するツール（list_events）の結果から残す。
@@ -122,6 +123,8 @@ def main():
             if data["hook_event_name"] == "UserPromptSubmit":
                 for text in events.said_in(data.get("prompt")):
                     events.record_here(repo=repo, **{**fields, "kind": "said", "summary": text})
+            for card in events.card_rows(data):
+                events.record_here(repo=repo, **{**fields, "success": None, "duration_ms": None, **card})
             if data["hook_event_name"] == "PostToolUse" and str(data.get("tool_name")).endswith("__list_events"):
                 for used in events.usage_rows((data.get("tool_input") or {}).get("session_id"), data.get("tool_response")):
                     events.record_here(repo=repo, **used)

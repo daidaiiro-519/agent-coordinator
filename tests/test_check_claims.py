@@ -162,6 +162,41 @@ class Claims(unittest.TestCase):
         blocker.write_text("x")
         self.assertIsNone(self.edit({**self.a, "AGENT_COORDINATOR_DATA": str(blocker / "x")}))
 
+    def card(self, env, n, question="マージしますか？"):
+        self.hook(env, "PostToolUse", hook=RECORD, tool_name="mcp__hearthbot__request_decision", tool_input={"question": question}, tool_response=[{"type": "text", "text": json.dumps({"message_id": f"cmsg_card{n}"})}])
+
+    def waiting(self, env):
+        out = self.cli(env, "claims")
+        return out.split("回答の無いカード")[1].strip().splitlines()[1:] if "回答の無いカード" in out else []
+
+    def test_an_unanswered_card_stays_listed_once_whatever_the_thread_does_next(self):
+        self.ask(self.a, "cmsg_A")
+        self.hook(self.a, "UserPromptSubmit", hook=RECORD, prompt=ASK.format("cmsg_A"))
+        self.card(self.a, 1)
+        self.card(self.a, 1)  # hook が 2 回動いても、1 件
+        self.hook(self.a, "PostToolUse", hook=RECORD, tool_name="mcp__hearthbot__update_progress_checklist", tool_input={"text": "✱ 検証中"}, tool_response="ok")
+        self.hook(self.a, "Stop", hook=RECORD)
+        lists = [self.waiting(env) for env in (self.a, self.b, self.c) for _ in range(3)]
+        self.assertEqual(len(lists[0]), 1)
+        self.assertIn("質問「マージしますか？」、スレッド cmsg_A", lists[0][0])
+        self.assertIn("#cmsg_A/cmsg_card1", lists[0][0])
+        self.assertTrue(all(found == lists[0] for found in lists))  # どのスレッドから何回読んでも、同じ
+
+    def test_an_answer_a_withdrawal_and_a_resolved_thread_end_the_card(self):
+        for n in (1, 2, 3, 4):
+            self.card(self.a, n)
+        self.card(self.b, 5)
+        wake = '<wake reason="{}"> <project id="chan_1"> <thread ts="cmsg_A"> <system-note>decision_id=cmsg_card{}</system-note>'
+        self.hook(self.a, "UserPromptSubmit", hook=RECORD, prompt=wake.format("mention", 1))  # 回答の知らせではない
+        self.assertEqual(len(self.waiting(self.c)), 5)
+        self.hook(self.a, "UserPromptSubmit", hook=RECORD, prompt=wake.format("decision-chosen", 1))
+        self.hook(self.a, "PostToolUse", hook=RECORD, tool_name="mcp__hearthbot__close_decision", tool_input={"message_id": "cmsg_card2"}, tool_response="ok")
+        self.assertEqual(len(self.waiting(self.c)), 3)
+        self.hook(self.a, "PostToolUse", hook=RECORD, tool_name="mcp__hearthbot__set_thread_resolved", tool_input={"resolved": True}, tool_response="ok")
+        self.assertEqual(len(self.waiting(self.c)), 1)
+        self.card(self.a, 1)  # 回答の後に同じ行が足されても、戻らない
+        self.assertEqual(len(self.waiting(self.c)), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
