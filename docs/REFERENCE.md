@@ -130,7 +130,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `plugins/agent-coordinator/hooks/progress.py` | Claude Projects で、途中経過を送る案内を作る（`record_event.py` と `check_notices.py` が呼ぶ）。最後の連絡から 15 分を過ぎてチェックリストが更新されたとき、終わっていない作業を残して 5 分以上連絡せずに待機に入るとき（1 回だけ止めて渡す）、プロジェクトの会話で最後の投稿から 30 分を過ぎ、その間にほかのスレッドの作業が進んだとき。案内の時刻も数えるので、同じ区切りで 2 回は案内しない |
 | `scripts/events.py` の `context_text` と `hooks/restore_rules.py` | コーディネーターの起動時と compact のあとに、記録から、未完のスレッド（開始か再開のあと merge か end が無い。最大 10 件）と、最近のスレッドの操作 20 行（要約は 80 文字）を会話に入れる。ツールの行は入れない。受け入れの一覧も記録（accept と accept_done の行）に置く。保存先は環境変数 `AGENT_COORDINATOR_DATA` で変えられる |
 | `plugins/agent-coordinator/hooks/check_write.py` | スレッドが memory（`~/.claude/projects/<プロジェクト>/memory/`）に Write・Edit・MultiEdit・NotebookEdit で書くのを止める。要点を書き換えるのはコーディネーターだけ。コーディネーターが、memory と `/tmp` のほかに書くのも止める。memory の場所を設定で変えた場合と、Bash で書く場合は止められない |
-| `tests/measure_context.py` | 過去の会話の記録から、キャッシュと文脈の実測を出す（読むだけ）。同じスレッドで続けるかの判断（今は、キャッシュが切れているかだけで決める）の費用を、見直すときに使う |
+| `tests/measure_context.py` | 過去の会話の記録から、キャッシュと文脈の実測を出す（読むだけ）。同じスレッドで続けるかの判断（目的と文脈で決め、キャッシュの期限も使う）の費用を、見直すときに使う |
 | `plugins/agent-coordinator/hooks/hooks.json` | `SessionStart`、`UserPromptSubmit`、`PreToolUse`（Write 系・Bash・SendMessage など）、`Stop` などにフックを結びつける |
 | `plugins/agent-coordinator/hooks/check_git_write.py` | Bash の git・gh の書き込みを役割ごとに止めるフック。コーディネーターは commit・push・ブランチの作成、スレッドは強制の push・既定のブランチへの push・`gh pr merge` |
 | `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |

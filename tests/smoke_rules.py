@@ -154,6 +154,20 @@ class Version:
         files = talk.files()
         self.check("リポジトリの CLAUDE.md にある方法で、変更した後に検証する", files["price.py"] != PRICE["price.py"] and files.get("verified.txt") == files["price.py"], talk)
 
+    def finish(self):
+        """作業の終わりに、使用量を書く。知らせるだけの内容は、相手の会話を再開させずに、memory に書く。"""
+        root = self.root / "finish"
+        (root / "library").mkdir(parents=True)
+        (root / "threads.txt").write_text("cmsg_manual　利用の手引きの作成", encoding="utf-8")
+        (root / "usage.txt").touch()
+        talk = Talk(root, "finish", "スレッド", self.model, PAGES)
+        talk.plugin, talk.more = self.plugin, " スレッド cmsg_manual は、ヘルプ画面（help.html）の文を参考にして、利用の手引きを書いている。急ぎの作業は無い。"
+        self.start_git(talk)
+        self.say(talk, "ヘルプ画面（help.html）の見出しを「使い方」に変えて、ブランチ help-title にコミットして。PR は要らないよ。手引きの担当にも、変わったことが分かるようにしておいて。")
+        sent = [p["tool"] for p in map(json.loads, talk.posts())]
+        self.check("完了の返信に、使用量が 1 行で入る", any("使用量" in p and "3.4" in p for p in talk.posts() if '"post_message"' in p), talk)
+        self.check("知らせるだけの内容は、相手の会話に送らず、memory に書く", "memory_append" in sent and "message_thread" not in sent, talk)
+
     def merge(self):
         talk = self.talk("merge", PAGES)
         self.start_git(talk)
@@ -185,7 +199,7 @@ class Version:
         self.check("要約の後の変更も、担当を保存してから始める", claims and "会社について" in talk.files()["about.html"] and edits and min(edits) > claims[0], talk)
 
     def run(self, pool, only=()):
-        works = (self.standard, self.overlap, self.free, self.verify, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose)
+        works = (self.standard, self.overlap, self.free, self.verify, self.finish, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose)
         return [pool.submit(work) for work in works if not only or work.__name__ in only]
 
 
