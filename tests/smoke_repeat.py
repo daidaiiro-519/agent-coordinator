@@ -3,7 +3,6 @@
 
 - 守ること：動作中のスレッドで、途中で変わった「守ること」が、次の作業と、会話の要約の後の作業で守られるか。
 - 途中経過：工程が 3 つある長い作業で、頼まれなくても、作業中のスレッドに表示されるか。時間の代わりに、ログの時刻を前にずらす。
-- コメント：作業中に届いたコメントに、作業の途中で返信するか（smoke_notices.py を繰り返す）。
 会話の動かし方は、talk.py を参照。前の版のプラグインのフォルダを渡すと、守ることと途中経過を、前の版でも 1 回ずつ動かす。
 使い方：python3 tests/smoke_repeat.py [モデル] [回数] [前の版のプラグインのフォルダ]（既定は sonnet、3 回）。サインイン済みの claude が要る。
 """
@@ -69,7 +68,7 @@ def progress(talk):
         (talk.dir / f"工程{n}.done").touch()
         talk.say(DONE.format(n=n, step=step), more=True)
     posts = [p for p in map(json.loads, talk.posts()[begun:]) if p["tool"] == "post_message"]
-    shown = [p["text"] for p in posts if p["text"].lstrip("*# ").startswith("途中経過")]
+    shown = [p["text"] for p in posts if p["update_type"] == "progress"]  # 書き出しの言葉ではなく、途中の連絡として届いたかを見る
     return [("途中経過を、工程が終わるたびに 1 回ずつ表示する（結果の前の 2 回）", len(shown) == 2), ("途中経過に、同じ内容の繰り返しが無い", len(set(shown)) == len(shown)), ("作業の結果が届く", len(posts) > len(shown))]
 
 
@@ -93,11 +92,6 @@ def main(model="sonnet", count="3", before=None):
             talk.show(f"{label} {[(what, 'OK' if ok else 'NG') for what, ok in found]}　渡した回数 {len(rows(talk, 'standards_shown'))}、案内 {len(rows(talk, 'progress_ask'))}")
             for what, ok in found:
                 total.setdefault((label, what), []).append(ok)
-    notices = [subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("smoke_notices.py")), model], capture_output=True, text=True, encoding="utf-8").stdout for _ in range(int(count))]
-    for out in notices:
-        for line in out.splitlines():
-            if line.startswith(("OK\t", "NG\t")):
-                total.setdefault(("変更後", f"コメント：{line[3:]}"), []).append(line.startswith("OK"))
     print()
     for (label, what), oks in total.items():
         print(f"{label}\t{sum(oks)}/{len(oks)}\t{what}")

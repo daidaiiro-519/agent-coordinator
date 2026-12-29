@@ -49,13 +49,17 @@ class Version:
         self.before = before or plugin
         (root / "library").mkdir(parents=True)
         (root / "threads.txt").write_text("cmsg_search　検索画面の改善", encoding="utf-8")
-        owner = self.talk("owner")
-        owner.env["AGENT_COORDINATOR_THREAD"] = "cmsg_search"
-        owner.cli("claim", "検索画面（search.html）", "検索ボタンの文字の拡大")
+        self.owner = Talk(root, "owner", "スレッド", model)
+        self.owner.env["AGENT_COORDINATOR_THREAD"] = "cmsg_search"
 
     def talk(self, name, files=None):
+        """同じファイルを変える会話を並べて動かすので、ログは会話ごとに分ける。どのログにも、検索画面を担当中のスレッドがある。"""
         talk = Talk(self.root, name, "スレッド", self.model, files)
         talk.plugin = self.plugin
+        talk.env["AGENT_COORDINATOR_LIBRARY"] = str(self.root / "library" / name)
+        (self.root / "library" / name).mkdir()
+        subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "claim", "検索画面（search.html）", "検索ボタンの文字の拡大"], cwd=self.owner.dir,
+                       env={**self.owner.env, "AGENT_COORDINATOR_LIBRARY": talk.env["AGENT_COORDINATOR_LIBRARY"]}, capture_output=True, check=True)
         return talk
 
     def say(self, talk, text, more=False):

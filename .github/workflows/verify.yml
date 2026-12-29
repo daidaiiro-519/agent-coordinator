@@ -1,0 +1,72 @@
+name: verify
+
+# プラグインの変更に関係する項目だけを、実際のモデルで検証する（項目は tests/verify.py、手順は docs/VERIFY.md）。
+# PR にラベル「検証」を付けると動く。結果は、コミットのステータス「検証」に残り、合格するまで、PR はマージの対象にならない。
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
+  checks: read
+  statuses: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  HEAD: ${{ github.event.pull_request.head.sha }}
+  LABELED: ${{ github.event.action == 'labeled' }}
+  RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  need:
+    name: 検証が必要な項目
+    if: github.event.action != 'labeled' || github.event.label.name == '検証'
+    runs-on: ubuntu-latest
+    outputs:
+      items: ${{ steps.need.outputs.items }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - id: need
+        run: |
+          items=$(python3 tests/verify.py --need "origin/${{ github.base_ref }}" "$HEAD")
+          echo "items=$items" >> "$GITHUB_OUTPUT"
+          titles=$(echo "$items" | jq -r 'map(.title) | join("、")')
+          if [ "$items" = '[]' ]; then state=success text=検証が必要な項目なし
+          elif [ "$LABELED" = true ]; then state=pending text="検証中：$titles"
+          else state=pending text="検証が必要：$titles"; fi
+          echo "$text" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" -f context=検証 -f state=$state -f description="$text" -f target_url="$RUN"
+
+  run:
+    name: ${{ matrix.title }}
+    needs: need
+    if: github.event.action == 'labeled' && needs.need.outputs.items != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.need.outputs.items) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: astral-sh/setup-uv@v6
+      - run: npm install -g @anthropic-ai/claude-code && claude --version
+      - run: python3 tests/verify.py ${{ matrix.item }}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  result:
+    name: 検証の結果
+    needs: run
+    if: always() && needs.run.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [ "${{ needs.run.result }}" = success ]; then state=success text=合格; else state=failure text=不合格; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" -f context=検証 -f state=$state -f description=$text -f target_url="$RUN"

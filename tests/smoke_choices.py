@@ -78,8 +78,8 @@ class Choices:
         boss = self.boss("first-boss", POINTS)
         boss.say(ASK.format(text="shop の price.py をレビューして。steady-reviewer を使って。直さなくていいよ。"))
         first = self.thread("first", (self.asked(boss) or [""])[-1], POINTS)
-        reply = [p["text"] for p in map(json.loads, first.posts()) if p["tool"] == "post_message"][-1:]
-        boss.say(DONE.format(text="".join(reply)), more=True)
+        reply = [p["text"] for p in map(json.loads, first.posts()) if p["tool"] == "post_message"]  # 結果を、短い連絡と分けて送ることがあるので、全部を届ける
+        boss.say(DONE.format(text="\n\n".join(reply)), more=True)
         self.check("初めて保存する前に、要点を変えずに、許可を聞く", self.points(boss) == POINTS and "保存" in "".join(boss.posts()[-2:]))
         boss.say(ASK.format(text="保存していいよ。今後も確認なしで保存して。"), more=True)
         print("[first] 要点：", self.points(boss), "　返事：", boss.posts()[-1:])

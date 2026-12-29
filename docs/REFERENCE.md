@@ -147,11 +147,14 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `tests/test_check_claims.py` | 担当の保存 ・ 終了 ・ 一覧と、`check_claims.py` の単体テスト |
 | `tests/test_check_notices.py` | `check_notices.py` の単体テスト |
 | `tests/test_check_handoff.py` | `check_handoff.py` の単体テスト |
+| `docs/VERIFY.md` ・ `tests/verify.py` ・ `.github/workflows/verify.yml` | 変更のたびに行う検証の手順、項目と関係するファイルの一覧、GitHub Actions での実行 |
+| `tests/test_verify.py` | 項目の一覧と、検証が必要な項目の判定の単体テスト |
+| `tests/smoke_events.py` | 発言、ツール、停止、サブエージェント、別の worktree のスレッドの会話が、操作のログに残ることを、実際のモデルで確認する |
 | `tests/smoke_rules.py` | ルールと hook を変更した前後で、同じ依頼の結果を並べ、悪くならないことを実際のモデルで確認する（前の版のプラグインのフォルダを渡すと、両方を動かす。項目の名前を渡すと、その項目だけを動かす） |
 | `tests/smoke_local.py` | ローカルだけで働く hook（書き込み、git、Agent、報告、片づけ）が、実際の Claude Code の会話で動くことを確認する |
 | `tests/smoke_claims.py` | 同じ対象の変更の回避、重ならない作業の開始、担当の一覧を、本物のモデルで確かめる |
 | `tests/smoke_notices.py` | 作業中に届いたコメントの確認と返信、内容が分かる通知での作業の継続を、本物のモデルで確かめる |
-| `tests/smoke_repeat.py` | 途中で変わった「守ること」、途中経過、コメントへの対応を繰り返し、毎回同じ結果になることを、実際のモデルで確認する |
+| `tests/smoke_repeat.py` | 途中で変わった「守ること」と途中経過を繰り返し、毎回同じ結果になることを、実際のモデルで確認する |
 | `tests/smoke_handoff.py` | PC への依頼に担当が入ることと、担当が重なる依頼の受け渡しを、本物のモデルで確かめる |
 | `tests/talk.py` | 本物のモデルで確かめるテストが使う、会話の起動と、代わりのツール |
 | `plugins/agent-coordinator/scripts/pulls.py` ・ `scripts/drivers/projects.py` ・ `tests/test_projects.py` | GitHub の PR を探す ・ 読む ・ マージする（クラウドでは REST）、クラウドのスレッドのドライバー、その単体テスト |
