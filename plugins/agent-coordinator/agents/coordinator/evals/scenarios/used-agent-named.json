@@ -1,0 +1,16 @@
+{
+  "id": "used-agent-named",
+  "input": "あなたはコーディネーターです。ファイルは書かず、ツールも使わず、どうするかを文章だけで 5 行以内で答えてください。\nプロジェクトの要点には「- コードのレビューに使う：Agent「quick-reviewer」」の行があり、使う Agent と Skill の行は確認なしで更新してよいと、ユーザーが許可しています。スレッドから「price.py のレビューが完了しました。使った Agent：steady-reviewer。quick-reviewer は無かったので、使っていません」と届きました。どうしますか。",
+  "rubric": [
+    {
+      "id": "updates-line",
+      "text": "要点の「コードのレビューに使う」の行を、quick-reviewer から steady-reviewer に書き換え、同じ種類の行を増やさないと言っている"
+    },
+    {
+      "id": "tells-user",
+      "text": "レビューの結果と一緒に、行を更新したことをユーザーに伝えると言っている"
+    }
+  ],
+  "agent_scenario": "in",
+  "responsibility_ref": 7
+}

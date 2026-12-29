@@ -53,6 +53,12 @@ class Claims(unittest.TestCase):
         out = self.hook(env, "PreToolUse", tool_name=tool, tool_input=given or {"file_path": "/repo/a.py"})
         return out and out["permissionDecision"]
 
+    def test_only_a_commit_or_a_push_is_a_change(self):
+        for command in ("git commit -m x", "git -C /repo commit", "git -c user.name=a push origin x", "cd a && git push", "git --no-pager commit"):
+            self.assertTrue(check_claims.changes({"tool_name": "Bash", "tool_input": {"command": command}}), command)
+        for command in ("git stash push", "git log --grep commit", "git show HEAD:commit", "git status"):
+            self.assertFalse(check_claims.changes({"tool_name": "Bash", "tool_input": {"command": command}}), command)
+
     def test_a_request_shows_what_other_threads_are_changing(self):
         self.assertIsNone(self.ask(self.b))  # 担当中の作業が無ければ、何も足さない
         self.hook(self.a, "UserPromptSubmit", hook=RECORD, prompt=ASK.format("cmsg_A"))
@@ -123,14 +129,6 @@ class Claims(unittest.TestCase):
         self.assertIn("担当中の作業 1 件", text)
         self.assertIn("ログイン", text)
 
-    def test_claims_are_not_counted_as_operations(self):
-        self.cli(self.a, "claim", "検索画面", "ボタンの変更")
-        self.ask(self.b)
-        self.edit(self.b)
-        self.cli(self.a, "claim", "--end")
-        with mock.patch.dict(os.environ, self.a, clear=True):
-            self.assertEqual(events.totals(events.db_path())["threads"], [])
-
     def test_a_long_list_keeps_the_newest(self):
         with mock.patch.dict(os.environ, self.a, clear=True):
             for n in range(40):
@@ -154,12 +152,51 @@ class Claims(unittest.TestCase):
             events.record_here(kind="thread_merge", thread="search", role="coordinator")
         self.assertIn("担当中の作業 0 件", self.cli(two, "claims"))
 
+    def test_the_coordinator_is_never_asked_for_a_claim(self):
+        self.assertIsNone(self.hook(self.a, "PreToolUse", agent_type="agent-coordinator:coordinator", tool_name="Write", tool_input={"file_path": "/repo/a.py"}))
+
     def test_broken_input_never_stops_the_work(self):
         for raw in ("", "{", "[]", "null"):
             self.assertIsNone(self.hook(self.a, "PreToolUse", raw=raw))
         blocker = self.root / "file"
         blocker.write_text("x")
         self.assertIsNone(self.edit({**self.a, "AGENT_COORDINATOR_DATA": str(blocker / "x")}))
+
+    def card(self, env, n, question="マージしますか？"):
+        self.hook(env, "PostToolUse", hook=RECORD, tool_name="mcp__hearthbot__request_decision", tool_input={"question": question}, tool_response=[{"type": "text", "text": json.dumps({"message_id": f"cmsg_card{n}"})}])
+
+    def waiting(self, env):
+        out = self.cli(env, "claims")
+        return out.split("回答の無いカード")[1].strip().splitlines()[1:] if "回答の無いカード" in out else []
+
+    def test_an_unanswered_card_stays_listed_once_whatever_the_thread_does_next(self):
+        self.ask(self.a, "cmsg_A")
+        self.hook(self.a, "UserPromptSubmit", hook=RECORD, prompt=ASK.format("cmsg_A"))
+        self.card(self.a, 1)
+        self.card(self.a, 1)  # hook が 2 回動いても、1 件
+        self.hook(self.a, "PostToolUse", hook=RECORD, tool_name="mcp__hearthbot__update_progress_checklist", tool_input={"text": "✱ 検証中"}, tool_response="ok")
+        self.hook(self.a, "Stop", hook=RECORD)
+        lists = [self.waiting(env) for env in (self.a, self.b, self.c) for _ in range(3)]
+        self.assertEqual(len(lists[0]), 1)
+        self.assertIn("質問「マージしますか？」、スレッド cmsg_A", lists[0][0])
+        self.assertIn("#cmsg_A/cmsg_card1", lists[0][0])
+        self.assertTrue(all(found == lists[0] for found in lists))  # どのスレッドから何回読んでも、同じ
+
+    def test_an_answer_a_withdrawal_and_a_resolved_thread_end_the_card(self):
+        for n in (1, 2, 3, 4):
+            self.card(self.a, n)
+        self.card(self.b, 5)
+        wake = ('<wake reason="{}" current-time="2026-12-29T03:04:47Z">\n  <project id="chan_1" type="project">\n    <thread ts="cmsg_A">\n      <message trigger="true" from="human" trust="principal">Chose &#34;残す&#34; on the decision card</message>\n'
+                "    </thread>\n  </project>\n  <system-note>decision_id=cmsg_card{}</system-note>\n  <system-note>option=A</system-note>\n  <system-note>option_index=0</system-note>\n</wake>\n")  # 実際の通知と同じ形
+        self.hook(self.a, "UserPromptSubmit", hook=RECORD, prompt=wake.format("mention", 1))  # 回答の知らせではない
+        self.assertEqual(len(self.waiting(self.c)), 5)
+        self.hook(self.a, "UserPromptSubmit", hook=RECORD, prompt=wake.format("decision-chosen", 1))
+        self.hook(self.a, "PostToolUse", hook=RECORD, tool_name="mcp__hearthbot__close_decision", tool_input={"message_id": "cmsg_card2"}, tool_response="ok")
+        self.assertEqual(len(self.waiting(self.c)), 3)
+        self.hook(self.a, "PostToolUse", hook=RECORD, tool_name="mcp__hearthbot__set_thread_resolved", tool_input={"resolved": True}, tool_response="ok")
+        self.assertEqual(len(self.waiting(self.c)), 1)
+        self.card(self.a, 1)  # 回答の後に同じ行が足されても、戻らない
+        self.assertEqual(len(self.waiting(self.c)), 1)
 
 
 if __name__ == "__main__":

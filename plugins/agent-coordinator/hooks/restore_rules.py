@@ -4,6 +4,7 @@
 呼び済みのルールの skill と、セッションの役割のルールの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
 役割は、ローカルでは入力の agent_type（agent-coordinator:coordinator・agent-coordinator:thread）と、環境変数 AGENT_COORDINATOR_ROLE=thread で見分ける。
 Claude Projects の会話では、transcript を読めないので、ルールの skill を呼んだかを、保存した操作のログ（scripts/events.py）で判断する。まだなら、呼ぶよう伝える。呼んだ後は、何も足さず、会話が要約されたとき（compact）に、今の本文を入れる。
+Claude Projects では、会話が始まった後に「守ること」（プロジェクトの指示）が変わったら、今の内容を、次の発言のときと、会話が要約されたときに渡す。
 ローカルのコーディネーターの SessionStart で source が fork（背景に移した）か resume（開き直した）のときは、本文の有無に関わらず、スレッドの止まった知らせを張り直すよう伝える。
 """
 import json
@@ -51,6 +52,9 @@ LEAD = (
     "会話の要約かルールの更新で、今の本文が会話にありません。"
     "今の本文を入れるので、前の本文の代わりにこれに従ってください。"
 )
+
+STANDARDS = "プロジェクトの指示の「守ること」は、この会話が始まった後に変わりました。会話にある前の内容の代わりに、次を守ってください。このことをユーザーに伝える必要はありません。"
+NO_STANDARDS = "プロジェクトの指示の「守ること」は、この会話が始まった後に無くなりました。会話にある前の内容には、従わないでください。"
 
 PLUGIN_NAME = "agent-coordinator"
 COMPACTS = "_compacts"  # state に数える、この会話で見た compact の回数
@@ -222,6 +226,20 @@ def events_context(plugin_root, cwd):
         return ""
 
 
+def standards_text(plugin_root, data, compact):
+    """この会話が始まった後に変わった「守ること」の文。要らないときと、読めないときは空文字。渡したことは、ログに残す。"""
+    try:
+        sys.path.insert(0, str(plugin_root / "scripts"))
+        import events
+        lines = events.standards_due(compact)
+        if lines is None:
+            return ""
+        events.record_here(repo=events.repo_root(data.get("cwd") or os.getcwd()), session=data.get("session_id"), kind="standards_shown", summary=f"{len(lines)} 行")
+        return "\n".join([STANDARDS, *lines]) if lines else NO_STANDARDS
+    except Exception:
+        return ""
+
+
 def fit_events(events_text, used):
     """記録の節を、規則の長さ（used 文字）を引いた残りに収める。行の途中では切らない。"""
     budget = HOOK_LIMIT - HOOK_MARGIN - used - 2
@@ -274,6 +292,8 @@ def inject(env, raw_input, stdout, plugin_root=None):
                 text = refresh_text([], plugin_root, read=read)[0] or COMPACT_MESSAGE
             elif not read and (event_name == "SessionStart" or not any(invoked_skill(entry) for _, entry in entries or [])):
                 text = START_MESSAGE
+        if env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1" and (standards := standards_text(plugin_root, data, compact)):
+            text = standards if text is None else standards + "\n\n" + text
         if role == "coordinator" and event_name == "SessionStart":
             events_text = fit_events(events_context(plugin_root, data.get("cwd")), len(text or ""))
             if events_text:

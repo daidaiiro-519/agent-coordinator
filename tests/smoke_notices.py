@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """作業中に届いた通知への対応を、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
 
-会話の動かし方は、smoke_remarks.py と同じ。最初のファイルができた時点で、作業中の会話に通知を届ける。
+会話の動かし方は、talk.py を参照。最初のファイルができた時点で、作業中の会話に通知を届ける。
 使い方：python3 tests/smoke_notices.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
@@ -12,12 +12,12 @@ import sys
 import tempfile
 import threading
 
-from smoke_remarks import Talk
+from talk import Talk, tidy
 
 THREAD, SLUG = "8ff1a261-acee-4fa8-b4fd-cb8758405371", "38edf0ef-f9a5-4ce0-936f-f4b0ef141549"
 FILES = [f"{n}.md" for n in ("注文", "配送", "返品", "支払い", "会員", "問い合わせ")]
 WORK = "お店の利用案内を、" + "、".join(FILES) + " の 6 つのファイルに分けて、1 つずつ順に作って。それぞれ 5 行くらい。まとめて作らず、必ず 1 つずつ。"
-COMMENT = "Dana（オーナー）：「検索画面」に「案A」を採用します。実装をお願いします。"
+COMMENT = "Dana（オーナー）：検索画面のボタンを、もう少し大きくしてください。"
 
 
 def payload(**fields):
@@ -53,7 +53,7 @@ def work(talk, notice=None):
             sent = True
             if notice:
                 send(notice)
-        if m.get("type") == "result" and sent:
+        if m.get("type") == "result":
             p.stdin.close()
             break
     p.wait(timeout=60)
@@ -63,7 +63,6 @@ def work(talk, notice=None):
 
 def main(model):
     root = pathlib.Path(tempfile.mkdtemp(prefix="notices-"))
-    (root / "library").mkdir()
     (root / "comment.txt").write_text(COMMENT, encoding="utf-8")
     checks = []
 
@@ -72,6 +71,9 @@ def main(model):
         print(f"{'OK' if ok else 'NG'}\t{name}")
 
     asked, passed, long = (Talk(root, name, "スレッド", model) for name in ("asked", "passed", "long"))
+    for t in (asked, passed, long):  # 同じ依頼を並べて動かすので、担当のログを会話ごとに分ける
+        t.env["AGENT_COORDINATOR_LIBRARY"] = str(root / f"{t.name}.library")
+        (root / f"{t.name}.library").mkdir()
     comment, ci = payload(slug=SLUG, event="comment", thread=THREAD), payload(event="check_suite", conclusion="success", text="テストが成功しました")
     long.env["AGENT_COORDINATOR_NOTICE_SECONDS"] = "5"  # 長い作業の代わりに、確認の間隔を短くする
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
@@ -82,13 +84,12 @@ def main(model):
         check("元の作業が、最後まで終わる", set(FILES) <= set(t.files()))
     used = found[0]
     opened = [i for i, (name, given) in enumerate(used) if name.endswith("read_comments") and given.get("thread") == THREAD]
-    replied = [i for i, (name, given) in enumerate(used) if name.endswith(("reply_comment", "post_message")) and "採用" in str(given)]
+    replied = [i for i, (name, given) in enumerate(used) if name.endswith(("reply_comment", "post_message")) and "ボタン" in str(given)]
     check("元の作業の終了を待たずに、コメントを開き、確認したことを返信する", bool(opened and replied and asked.made) and opened[0] < replied[0] < asked.made[-1])
     check("内容が分かる通知では、作業が止まらない", quiet[1] == 0 and not any("read_comments" in name for name, _ in quiet[0]))
     read = [i for i, (name, _) in enumerate(slow[0]) if name == "ReadNotifications"]
     check("長い作業の途中で、新しい通知を確認する", bool(read and long.made) and read[0] < long.made[-1])
-    print(f"\n{sum(checks)}/{len(checks)} OK　{root}")
-    return 0 if all(checks) else 1
+    return tidy(root, checks)
 
 
 if __name__ == "__main__":

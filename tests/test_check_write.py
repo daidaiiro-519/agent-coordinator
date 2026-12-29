@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/hooks/check_write.py"
 spec = importlib.util.spec_from_file_location("check_write", SCRIPT)
@@ -70,6 +71,10 @@ class CheckCoordinatorWrite(unittest.TestCase):
     def test_coordinator_may_write_memory_and_tmp(self):
         self.assertIsNone(call(MEM, agent_type=self.C))
         self.assertIsNone(call("/tmp/approval-1.html", agent_type=self.C))
+        self.assertIsNotNone(call("/tmpfiles/a.html", agent_type=self.C))
+        with mock.patch.object(hook.tempfile, "gettempdir", return_value="C:\\Users\\u\\Temp"):
+            self.assertIsNone(call("C:\\Users\\u\\Temp\\a.html", agent_type=self.C))
+            self.assertIsNotNone(call("C:\\Users\\u\\repo\\a.py", agent_type=self.C))
         self.assertIsNone(call("/tmp/claude-1000/s/1/scratchpad/approval.json", agent_type=self.C, tool="Edit"))
 
     def test_coordinator_other_files_are_denied(self):

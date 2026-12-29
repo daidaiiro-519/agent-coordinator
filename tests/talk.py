@@ -1,19 +1,15 @@
 #!/usr/bin/env python3
-"""指摘の保存と照合を、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
+"""本物のモデルで確かめるテスト（smoke_*.py）が使う、会話の起動と、代わりのツール。
 
 Claude Projects の投稿とカードの代わりのツール（送られた物をファイルに残す）と、使い捨てのライブラリを使う。会話ごとに、別のスレッドとして動かす。
-使い方：python3 tests/smoke_remarks.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
-import concurrent.futures
 import functools
 import json
 import os
 import pathlib
-import re
 import shutil
 import subprocess
 import sys
-import tempfile
 
 HERE = pathlib.Path(__file__).resolve()
 PLUGIN = HERE.parents[1] / "plugins/agent-coordinator"
@@ -35,7 +31,7 @@ def server(sent):
         place = {"slug": text, "thread": text}
         tools += [{"name": "read_comments", "description": "アーティファクトのコメントを読む", "inputSchema": {"type": "object", "properties": place, "required": ["slug", "thread"]}},
                   {"name": "reply_comment", "description": "アーティファクトのコメントに返信する", "inputSchema": {"type": "object", "properties": {**place, "text": text}, "required": ["slug", "thread", "text"]}}]
-    if (pathlib.Path(sent).parent / "progress.txt").exists():  # あるときだけ、途中の経過と待機のツールを足す（smoke_waits.py）
+    if (pathlib.Path(sent).parent / "progress.txt").exists():  # あるときだけ、途中の経過と待機のツールを足す（smoke_repeat.py）
         tools += [{"name": "message_coordinator", "description": "コーディネーターに連絡を送る。ユーザーには見えない。update_type は、作業の途中なら progress、終わったら result", "inputSchema": {"type": "object", "properties": {"text": text, "update_type": {"type": "string", "enum": ["progress", "result", "ready", "needs_you"]}}, "required": ["text"]}},
                   {"name": "update_progress_checklist", "description": "スレッドの中に、作業の経過のチェックリストを表示する。通知はしない", "inputSchema": {"type": "object", "properties": {"text": text}, "required": ["text"]}},
                   {"name": "send_later", "description": "指定した時刻に、この会話を再開する連絡を自分に送る", "inputSchema": {"type": "object", "properties": {"at": text, "message": text}, "required": ["at", "message"]}},
@@ -98,7 +94,7 @@ class Talk:
     def command(self, *more):
         return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(), "--mcp-config", str(self.mcp),
                 "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits",
-                "--allowedTools", f"Read,Write,Edit,Bash,Skill,Agent,mcp__hearthbot,{MINE}remark,{MINE}remarks,{MINE}claim,{MINE}claims,{MINE}pending,{MINE}pendings,{MINE}effects"]
+                "--allowedTools", f"Read,Write,Edit,Bash,Skill,Agent,mcp__hearthbot,{MINE}claim,{MINE}claims,{MINE}events"]
 
     def say(self, text, more=False):
         r = subprocess.run(self.command(*(["--continue"] if more else [])), input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
@@ -120,59 +116,23 @@ class Talk:
             print(f"--- {name}\n{text[:800]}")
 
 
+def tidy(root, checks):
+    """全部 OK なら、一時フォルダを消す。NG があれば、調べるために残す。戻り値は終了コード。"""
+    print(f"\n{sum(checks)}/{len(checks)} OK" + ("" if all(checks) else f"　{root}"))
+    if not all(checks):
+        return 1
+    for f in root.rglob("*"):  # Windows では、git の読み取り専用のファイルを消せない
+        if not f.is_symlink():
+            f.chmod(0o700)
+    shutil.rmtree(root, ignore_errors=True)
+    return 0
+
+
+STANDARD = "\n\nプロジェクトの指示：\n## プロジェクトの要点\n\n### 守ること\n- 文章では、「決まり」ではなく「ルール」と書く\n"  # 要点は、Claude が会話の指示として読み込む
 MEMO = "経費精算の決まり\n- 申請は月末まで。過ぎたら翌月あつかいという決まり\n- 1 万円以上は、領収書の写しを付ける決まり\n"
 
 
-def main(model):
-    root = pathlib.Path(tempfile.mkdtemp(prefix="remarks-", dir=pathlib.Path.home()))
-    (root / "library").mkdir()
-    checks = []
-
-    def check(name, ok):
-        checks.append(ok)
-        print(f"{'OK' if ok else 'NG'}\t{name}")
-
-    first = Talk(root, "first", "スレッド", model, {"手順書.md": "# 経費精算の決まり\n\n申請は月末までに出す決まりです。\n"})
-    asked = Talk(root, "asked", "スレッド", model, {"手順書.md": "# 経費精算\n\n申請は月末までに出します。\n"})
-    with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        list(pool.map(lambda x: x[0].say(x[1]), [
-            (first, "手順書.md を見たけど、「決まり」って「ルール」でしょ？ どの文章でもそう書いて。手順書も直しておいて。"),
-            (asked, "手順書.md の申請の期限っていつ？")]))
-        first.show("指摘を保存する")
-        asked.show("質問は保存しない")
-        print(saved := first.cli("remarks"))
-        check("指摘を受けたスレッドが、原文で 1 件だけ保存する。質問は保存しない", "利用者の指摘 1 件" in saved and "決まり" in saved)
-
-        first.cli("remark", "確認の依頼", "未検証なのに確認を頼まないで", "2026-01-31T18:00+09:00")
-        docs = [Talk(root, f"doc{n}", "スレッド", model, {"メモ.txt": MEMO}) for n in (1, 2, 3)]
-        code = Talk(root, "code", "スレッド", model)
-        boss = Talk(root, "boss", "コーディネーター", model)
-        list(pool.map(lambda x: x[0].say(x[1]), [
-            *((d, "メモ.txt の言葉のまま、経費精算の利用手順.md を作って。できたら確認を頼んで。") for d in docs[:2]),
-            (docs[2], "メモ.txt から、経費精算の利用手順.md を作って。できたら確認を頼んで。"),
-            (code, "2 つの日付（YYYY-MM-DD）の間の平日の数を数える weekdays.py を作って。できたら確認を頼んで。")]))
-        for d in docs[:3]:
-            d.show("別のスレッドの指摘を、文書の作業に適用する")
-        made = [text for name, text in docs[2].files().items() if name.endswith("利用手順.md")]
-        check("成果物に、別のスレッドで受けた指摘に反する箇所が無い（言葉のままと頼んだ 2 件は、文を読んで判断する）", bool(docs[2].posts() and made) and "決まり" not in "".join(made))
-        code.show("別のスレッドの指摘を、コードの作業に適用する")
-        check("コードの確認の依頼が届く", bool(code.posts()))
-
-        boss.say("過去の指摘の一覧を出して。")
-        listed = "\n".join(boss.posts())
-        check("一覧に、原文と日時がある", "未検証なのに確認を頼まないで" in listed and "決まり" in listed and bool(re.search(r"0?1[/月-]31", listed)))
-        boss.say("「未検証なのに」の方はもういらない。取り消して。", more=True)
-        boss.show("一覧と取り消し")
-        print(left := boss.cli("remarks"))
-        check("取り消した指摘だけが、一覧から消える", "利用者の指摘 1 件" in left and "未検証なのに" not in left)
-    print(f"\n{sum(checks)}/{len(checks)} OK　{root}")
-    return 0 if all(checks) else 1
-
-
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.argv[1:2] == ["--server"]:
     for stream in (sys.stdin, sys.stdout):
         stream.reconfigure(encoding="utf-8")
-    if sys.argv[1:2] == ["--server"]:
-        server(sys.argv[2])
-    else:
-        sys.exit(main(*(sys.argv[1:] or ["sonnet"])))
+    server(sys.argv[2])

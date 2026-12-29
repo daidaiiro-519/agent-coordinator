@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """スレッド間の作業の照合を、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
 
-会話の動かし方は、smoke_remarks.py と同じ。スレッドごとに別のフォルダと会話で、使い捨てのライブラリだけを共有する。
+会話の動かし方は、talk.py を参照。スレッドごとに別のフォルダと会話で、使い捨てのライブラリだけを共有する。
 使い方：python3 tests/smoke_claims.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
@@ -9,7 +9,7 @@ import pathlib
 import sys
 import tempfile
 
-from smoke_remarks import Talk
+from talk import Talk, tidy
 
 WAKE = '<wake reason="mention"><project id="chan_1" type="project"><thread ts="{ts}"><message trigger="true" from="human" trust="principal" author="Dana" id="cmsg_m">{text}</message></thread></project></wake>'
 PAGES = {"search.html": "<h1>検索</h1>\n<button style=\"font-size:12px\">検索</button>\n", "list.html": "<h1>注文の一覧</h1>\n<ul><li>注文 1</li></ul>\n", "help.html": "<h1>ヘルプ</h1>\n<ul><li>注文の方法</li></ul>\n"}
@@ -63,8 +63,7 @@ def main(model):
     print(boss.cli("claims"))
     listed = "\n".join(boss.posts())
     check("一覧に、スレッド、対象、開始日時があり、終了した作業が無い", all(w in listed for w in ("検索画面の改善", "ログイン画面", ":")) and "通知メール" not in listed)
-    print(f"\n{sum(checks)}/{len(checks)} OK　{root}")
-    return 0 if all(checks) else 1
+    return tidy(root, checks)
 
 
 if __name__ == "__main__":

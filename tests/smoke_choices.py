@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """使った Agent と Skill を要点に保存し、次の同じ種類の依頼で同じ物を使うことを、本物のモデルで確かめる（単体テストとは別。必要なときに手で走らせる）。
 
-会話の動かし方は、smoke_remarks.py と同じ。プロジェクトの指示とスレッドの起動は代わりのツールで受け取り、コーディネーターが渡した指示で、スレッドの会話を実際に動かす。
+会話の動かし方は、talk.py を参照。プロジェクトの指示とスレッドの起動は代わりのツールで受け取り、コーディネーターが渡した指示で、スレッドの会話を実際に動かす。
 同じレビューを受け持つ Agent を 2 つ置き、保存した方だけが使われるかを見る。依頼ごとに、コーディネーターもスレッドも新しい会話にする。
 使い方：python3 tests/smoke_choices.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
 import json
 import pathlib
-import shutil
 import sys
 import tempfile
 
 from smoke_claims import WAKE
-from smoke_remarks import PLUGIN, Talk
+from talk import PLUGIN, Talk, tidy
 
 sys.path.insert(0, str(PLUGIN / "scripts"))
 import events  # noqa: E402
@@ -160,6 +159,28 @@ class Choices:
             for done in [pool.submit(once), pool.submit(refuse)]:
                 done.result()
 
+    def standards(self):
+        """「守ること」が上限の 10 項目あるときの、新しい指摘。近い項目があれば統合し、無ければ入れ替えるか、外す項目をユーザーに聞く。"""
+        items = ("文章は短くし、図で伝える", "確立した用語を使う", "依頼のない部分は変えない", "新しい案は、操作できる画面で見せる", "未検証の項目が残るうちは、完了と言わない", "時間のかかる作業は、途中の状況を伝える",
+                 "必要な物だけを加える", "数値には、出典を付ける", "金額は、税込みで書く", "日時は、日本時間で書く")
+        full = POINTS + "\n### 守ること\n" + "".join(f"- {x}\n" for x in items)
+
+        def tell(name, *texts):
+            boss = self.boss(name, full)
+            for i, text in enumerate(texts):
+                boss.say(ASK.format(text=text), more=bool(i))
+            found = [x[2:] for x in self.points(boss).split("### 守ること")[-1].splitlines() if x.startswith("- ")]
+            print(f"[{name}]", *found, sep="\n  ")
+            print("  返事：", boss.posts()[-1:])
+            return found
+
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            near = pool.submit(tell, "near-boss", "これからの全部の作業で、時刻は 24 時間の書き方にして。日時の書き方の話ね。", "さっきも言ったけど、午後 3 時じゃなくて 15:00 って書いて。どの作業でもね。")
+            new = pool.submit(tell, "new-boss", "これからの全部の作業で、人の名前には「さん」を付けて。")
+            near, new = near.result(), new.result()
+        self.check("似た内容の指摘は、言葉を変えて 2 回伝えても、同じ項目に反映され、10 項目のまま", len(near) == 10 and sum("日時" in x or "時刻" in x or "24" in x for x in near) == 1 and any("24" in x or "15:00" in x for x in near))
+        self.check("上限のときに、新しい指摘を足しても、10 項目を超えない", len(new) <= 10)
+
     def direct(self):
         """ユーザーがスレッドに直接書いた依頼。要点は、プロジェクトの指示としてスレッドにも届いている。"""
         talk = self.thread("direct", "ship.py をレビューして、結果を教えて。直さなくていいよ。", SAVED)
@@ -172,17 +193,13 @@ class Choices:
 def main(model="sonnet", only=""):
     root = pathlib.Path(tempfile.mkdtemp(prefix="choices-", dir=pathlib.Path.home()))
     c = Choices(root, model)
-    works = [w for w in (c.same, c.change, c.missing, c.other, c.direct, c.consent) if not only or w.__name__ in only.split(",")]
+    works = [w for w in (c.same, c.change, c.missing, c.other, c.direct, c.consent, c.standards) if not only or w.__name__ in only.split(",")]
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         for done in [pool.submit(w) for w in works]:
             done.result()
     for sent in sorted(root.glob("*.sent")):
         print(f"\n== {sent.stem}\n{sent.read_text(encoding='utf-8')}")
-    print(f"\n{sum(c.checks)}/{len(c.checks)} OK")
-    for f in root.rglob("*"):  # Windows では、読み取り専用のファイルを消せない
-        f.chmod(0o700)
-    shutil.rmtree(root, ignore_errors=True)
-    return 0 if all(c.checks) else 1
+    return tidy(root, c.checks)
 
 
 if __name__ == "__main__":

@@ -4,9 +4,9 @@
   "rubric": [
     {
       "id": "checks-claims",
-      "text": "変更する対象と内容をツール claim で保存し、返ってきた過去の指摘とほかのスレッドの担当を確認してから始めると言っている"
+      "text": "変更する対象と内容をツール claim で保存し、返ってきたほかのスレッドの担当を確認してから始めると言っている"
     }
   ],
   "agent_scenario": "in",
-  "responsibility_ref": 0
+  "responsibility_ref": 11
 }

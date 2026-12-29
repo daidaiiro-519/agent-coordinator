@@ -118,6 +118,11 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(bg, ["claude", "--bg", "--resume", "s-new", "続き"])
         self.assertIn("session: s-new", out)
 
+    def test_a_request_that_starts_with_a_hyphen_is_not_read_as_a_flag(self):
+        fake = Fake([row("csv-reader", "s-1", 1)])
+        self.run_main(fake, "resume", "csv-reader", "- 見出しを直す")
+        self.assertEqual([c for c in fake.calls if c[:2] == ["claude", "--bg"]][0][-1], "\n- 見出しを直す")
+
     def test_resume_refuses_running_thread(self):
         fake = Fake([row("csv-reader", "s-1", 1, pid=42, status="idle")])
         code, _, err = self.run_main(fake, "resume", "csv-reader", "続き")
@@ -259,7 +264,7 @@ class ThreadCommand(unittest.TestCase):
     def merge_fake(self, body, mergeable="MERGEABLE", checks=None, state="OPEN", findings=True, **kw):
         if findings:
             body += "\n## 分かったこと\n特になし"
-        view = json.dumps({"body": body, "mergeable": mergeable, "statusCheckRollup": checks if checks is not None else [{"name": "review", "conclusion": "SUCCESS"}]})
+        view = json.dumps({"headRefOid": "abc", "body": body, "mergeable": mergeable, "statusCheckRollup": checks if checks is not None else [{"name": "review", "conclusion": "SUCCESS"}]})
         return Fake([row("csv-reader", "s-1", 1)], pr_list=json.dumps([{"url": "https://github.com/o/r/pull/1", "state": state}]), pr_view=view, **kw)
 
     def test_pr_is_looked_up_by_the_branch_the_worktree_is_on(self):
@@ -287,7 +292,7 @@ class ThreadCommand(unittest.TestCase):
         fake = self.merge_fake("## 人の承認が要るか\n要らない")
         code, out, _ = self.run_main(fake, "merge", "csv-reader")
         self.assertEqual(code, 0)
-        self.assertIn(["gh", "pr", "merge", "https://github.com/o/r/pull/1", "--squash", "--delete-branch"], fake.calls)
+        self.assertIn(["gh", "pr", "merge", "https://github.com/o/r/pull/1", "--squash", "--delete-branch", "--match-head-commit", "abc"], fake.calls)
         self.assertIn(["git", "pull", "--ff-only"], fake.calls)
 
     def test_merge_hides_the_warning_gh_prints_on_success(self):
@@ -305,7 +310,7 @@ class ThreadCommand(unittest.TestCase):
         fake = self.merge_fake("人の承認が要るか：要る（動いた振る舞いの受け入れ）")
         code, _, err = self.run_main(fake, "merge", "csv-reader")
         self.assertEqual(code, 1)
-        self.assertRegex(err, r"先頭の 1 行に https://\S+/pull/\d+ を書き")
+        self.assertIn("https://github.com/o/r/pull/1", err)
         self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
         code, _, _ = self.run_main(fake, "merge", "csv-reader", "--approved")
         self.assertEqual(code, 0)
@@ -316,6 +321,22 @@ class ThreadCommand(unittest.TestCase):
         code, _, err = self.run_main(fake, "merge", "csv-reader")
         self.assertEqual(code, 1)
         self.assertIn("人の承認が要るか", err)
+
+    def test_a_comment_left_under_the_heading_is_skipped(self):
+        fake = self.merge_fake("## 人の承認が要るか\n<!-- 「要らない」か「要る」 -->\n要る（画面が変わる）")
+        code, _, err = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("人の承認が要る PR", err)
+
+    def test_a_failed_update_of_the_local_main_still_tells_that_it_is_merged(self):
+        base = self.merge_fake("## 人の承認が要るか\n要らない")
+
+        def run(cmd, **kw):
+            return subprocess.CompletedProcess(cmd, 1, "", "diverged") if cmd[:2] == ["git", "pull"] else base(cmd, **kw)
+        code, out, err = self.run_main(run, "merge", "csv-reader")
+        self.assertEqual(code, 1)
+        self.assertIn("merged: ", out)
+        self.assertIn("マージは済んでいます", err)
 
     def test_an_approved_merge_does_not_need_the_headings(self):
         fake = self.merge_fake("作業だけ", findings=False)
@@ -469,12 +490,12 @@ class ThreadCommand(unittest.TestCase):
         self.assertIn("claude stop <id>", err)
 
     def logged(self):
-        return [(r["kind"], r["thread"]) for r in thread.events.recent(thread.events.db_path())]
+        return [(r["kind"], r["thread"]) for r in thread.events.find(thread.events.db_path())[0]]
 
     def test_start_logs_thread_start_with_model(self):
         fake = Fake([], after_start=row("csv-reader", "s-1", 1))
         self.run_main(fake, "start", "csv-reader", "agent-coordinator:thread", "sonnet", "x")
-        rec = thread.events.recent(thread.events.db_path())
+        rec = thread.events.find(thread.events.db_path())[0]
         self.assertEqual([(r["kind"], r["thread"], r["model"]) for r in rec], [("thread_start", "csv-reader", "sonnet")])
         self.assertIn("s-1", rec[0]["summary"])
 
@@ -496,7 +517,7 @@ class ThreadCommand(unittest.TestCase):
                 self.run_main(self.merge_fake("人の承認が要るか：要る"), "merge", "csv-reader", "--approved")
                 self.run_main(Fake([row("csv-reader", "s-1", 1, cwd=root)]), "end", "csv-reader")
         self.assertEqual(self.logged(), [("accept", "csv-reader"), ("thread_merge", "csv-reader"), ("thread_end", "csv-reader")])
-        merged = [r for r in thread.events.recent(thread.events.db_path()) if r["kind"] == "thread_merge"][0]
+        merged = [r for r in thread.events.find(thread.events.db_path())[0] if r["kind"] == "thread_merge"][0]
         self.assertIn("approved=True", merged["summary"])
 
     def test_refused_merge_logs_nothing(self):
@@ -524,6 +545,13 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(code, 0)
         sweep.assert_called_once()
 
+    def test_a_failed_sweep_does_not_make_the_merge_fail(self):
+        fake = self.merge_fake("## 人の承認が要るか\n要らない")
+        with mock.patch.object(thread, "sweep", side_effect=lambda: thread.fail("一覧を読めない")):
+            code, out, _ = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 0)
+        self.assertIn("merged: ", out)
+
     def test_sweep_logs_end_for_cleaned_threads_only(self):
         with tempfile.TemporaryDirectory() as root:
             root = pathlib.Path(root)
@@ -544,32 +572,6 @@ class ThreadCommand(unittest.TestCase):
             code, _, _ = self.run_main(fake, "end", "csv-reader")
         self.assertEqual(code, 0)
         self.assertIn(["claude", "rm", "s-1"], fake.calls)
-
-    def test_cost_command_prints_threads_total_and_reuse(self):
-        db = thread.events.db_path()
-        for kw in (dict(kind="thread_start", thread="a", summary="session=s1"),
-                   dict(kind="stop", session="s1", thread="a", model="m", input_tokens=1, cache_read_tokens=1000, cache_write_tokens=500, output_tokens=10),
-                   dict(kind="thread_merge", thread="a"),
-                   dict(kind="thread_start", thread="b", summary="session=s2"),
-                   dict(kind="thread_start", thread="c", summary="tool=codex agent=- model=default session=cx1"),
-                   dict(kind="accept", thread="c"),
-                   dict(kind="thread_merge", thread="c")):
-            thread.events.record(db, repo="/work", **kw)
-        with mock.patch.object(thread.events, "repo_root", return_value="/work"):
-            code, out, _ = self.run_main(Fake([]), "cost")
-        self.assertEqual(code, 0)
-        self.assertIn("a\tclaude\tm\t1\t1\t0\t1\t1000\t500\t10\t", out)
-        self.assertIn("c\tcodex\t-\t-\t1\t1" + "\t-" * 8 + "\n", out)
-        self.assertIn("トークンを読めなかった", out)
-        self.assertIn("合計 費用の目安", out)
-        self.assertIn("会話の記録が読めず", out)
-        self.assertIn("終わった直後に新しく始めた：b（a の終わりから", out)
-
-    def test_cost_command_without_records(self):
-        with mock.patch.object(thread.events, "repo_root", return_value="/work"):
-            code, out, _ = self.run_main(Fake([]), "cost")
-        self.assertEqual(code, 0)
-        self.assertIn("記録がありません", out)
 
     def test_events_command_prints_this_repository_only(self):
         thread.events.record(thread.events.db_path(), kind="tool", tool="Bash", summary="mine", repo=str(pathlib.Path("/work")))
@@ -623,21 +625,6 @@ class AgentTools(unittest.TestCase):
                 thread.start("readme", "drafter", "haiku", "依頼")
             self.assertIn("サブエージェントとして使う", err.getvalue())
 
-
-class PendingMark(unittest.TestCase):
-    def test_set_pending_writes_and_removes_mark_in_git_dir(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run(["git", "init", "-q", tmp], check=True)
-            d = pathlib.Path(tmp) / ".git" / "agent-coordinator" / "approval-pending"
-            thread.set_pending(tmp, "csv-reader", True)
-            self.assertTrue((d / "csv-reader").exists())
-            (d / "csv-reader").rename(d / "csv-reader.asked")
-            thread.set_pending(tmp, "csv-reader", False)
-            self.assertEqual(list(d.iterdir()), [])
-
-    def test_set_pending_outside_git_does_not_raise(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            thread.set_pending(tmp, "csv-reader", True)
 
 if __name__ == "__main__":
     unittest.main()

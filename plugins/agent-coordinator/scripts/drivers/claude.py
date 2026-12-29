@@ -86,7 +86,7 @@ def resume(root, row, body):
     name = row["name"]
     if row.get("pid"):
         return f"スレッド「{name}」は動いています。SendMessage でスレッドの名前あてに頼み、thread.py wait を Monitor で張ってください。"
-    r = subprocess.run(["claude", "--bg", "--resume", row["sessionId"], body], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    r = subprocess.run(["claude", "--bg", "--resume", row["sessionId"], "\n" + body if body.startswith("-") else body], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
     print(r.stdout + r.stderr)
     m = re.search(r"started a copy as ([0-9a-f]+)", r.stdout + r.stderr)
     if m:

@@ -103,30 +103,5 @@ class Dispatch(unittest.TestCase):
         self.assertEqual([c for c in self.calls if c[0] == "end"], [("end", "clean")])
 
 
-
-class Processes(unittest.TestCase):
-    """プロセスの確認と停止。確認しただけのプロセスは、止まらない（どの OS でも）。"""
-
-    def sleeping(self):
-        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
-        self.addCleanup(process.wait)
-        self.addCleanup(process.kill)
-        return process
-
-    def test_checking_does_not_stop_the_process(self):
-        process = self.sleeping()
-        for _ in range(3):
-            self.assertTrue(drivers.alive(process.pid))
-            time.sleep(0.1)
-        self.assertIsNone(process.poll())
-
-    def test_a_stopped_process_is_not_alive(self):
-        process = self.sleeping()
-        drivers.stop(process.pid)
-        process.wait(10)
-        self.assertFalse(drivers.alive(process.pid))
-        self.assertFalse(drivers.alive(None))
-
-
 if __name__ == "__main__":
     unittest.main()

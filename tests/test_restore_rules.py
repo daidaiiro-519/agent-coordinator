@@ -379,10 +379,6 @@ class InjectRules(unittest.TestCase):
         self.assertIn("SessionStart", result.stdout)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class EventsContext(unittest.TestCase):
     def setUp(self):
         self._data = tempfile.TemporaryDirectory()

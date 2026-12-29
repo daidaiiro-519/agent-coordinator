@@ -17,20 +17,20 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import effects  # noqa: E402
 import events  # noqa: E402
 import role  # noqa: E402
+import stops  # noqa: E402
 
 SHOW_SECONDS = CHECK_SECONDS = 3600
 RESEND_SECONDS = 2  # 止めてからこれより早い変更は、同じ応答の物とみなす
 TEXT_MAX = 6000
-GIT = re.compile(r"\bgit\b[^|;&\n]*\s(commit|push)\b")
+GIT = re.compile(r"\bgit(?:\s+-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*\s+(?:commit|push)\b")  # git log --grep commit や git stash push は、変更ではない
 
 MINE = "この会話が担当中の作業（終えた物は、ツール claim に end と key を渡して終える）："
 SHOWN = """ほかのスレッドが担当中の作業：
 {list}
 これから変更する対象と重なるかを確認する。重なるときの進め方は、ルールの「変更を始める前と、終えたとき」にある。"""
-FIRST = """この操作は止めたので、まだ実行していない。ツール claim で、この会話が変更する対象と内容を保存し、返ってきた担当と過去の指摘を確認してから、同じ操作をもう一度行う。"""
+FIRST = """この操作は止めたので、まだ実行していない。ツール claim で、この会話が変更する対象と内容を保存し、返ってきた担当を確認してから、同じ操作をもう一度行う。"""
 NEXT = """この会話には、担当中の作業が無い（この操作は止めていない）。変更を続けるなら、次に、ツール claim で、変更する対象と内容を保存する。この操作で変更が終わるなら、保存しない。"""
 
 
@@ -113,7 +113,7 @@ def main():
         return 0
     if out:
         if out.get("permissionDecision") == "deny":
-            effects.stopped(data, "check_claims")
+            stops.stopped(data, "check_claims")
         print(json.dumps({"hookSpecificOutput": out}, ensure_ascii=False))
     return 0
 

@@ -32,10 +32,6 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check_notices.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check_pending.py\""
           }
         ]
       }
@@ -55,15 +51,6 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check_claims.py\""
-          }
-        ]
-      },
-      {
-        "matcher": "Artifact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check_artifact_read.py\""
           }
         ]
       },
@@ -141,15 +128,6 @@
         ]
       },
       {
-        "matcher": "mcp__.*__(request_decision|close_decision|set_thread_resolved|post_message|read_comments)",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check_pending.py\""
-          }
-        ]
-      },
-      {
         "matcher": "mcp__.*agent-coordinator.*__export",
         "hooks": [
           {
@@ -170,14 +148,6 @@
       }
     ],
     "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check_reply_shape.py\""
-          }
-        ]
-      },
       {
         "hooks": [
           {

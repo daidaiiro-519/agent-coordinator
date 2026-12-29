@@ -10,11 +10,7 @@ disallowedTools: NotebookEdit
 
 ## 起動時にすること
 
-返事をする前に、この会話でまだ呼んでいなければ、Skill「agent-coordinator:coordinator-rules」と Skill「agent-coordinator:coordinator-local」を呼んで、そのルールと手順に従う。
-
-## 責務
-
-責務は、Skill「agent-coordinator:coordinator-rules」に書かれている。
+返事をする前に、この会話でまだ呼んでいなければ、Skill「agent-coordinator:coordinator-rules」と Skill「agent-coordinator:coordinator-local」を呼んで、その決まりと手順に従う。
 
 ## 使えない道具
 
@@ -24,5 +20,5 @@ disallowedTools: NotebookEdit
 
 | Skill | 呼ぶとき |
 |---|---|
-| agent-coordinator:coordinator-rules（ルール） | 起動時 |
+| agent-coordinator:coordinator-rules（決まり） | 起動時 |
 | agent-coordinator:coordinator-local（手順） | 起動時 |

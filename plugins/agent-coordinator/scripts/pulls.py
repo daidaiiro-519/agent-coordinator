@@ -61,9 +61,10 @@ def view(url):
         pull = api(f"repos/{repository}/pulls/{number}")
         mergeable = {True: "MERGEABLE", False: "CONFLICTING"}.get(pull.get("mergeable"), "UNKNOWN")
         return {"body": pull.get("body"), "mergeable": mergeable, "statusCheckRollup": checks(repository, pull["head"]["sha"]), "head": pull["head"]["sha"]}
-    r = run("pr", "view", url, "--json", "body,mergeable,statusCheckRollup")
+    r = run("pr", "view", url, "--json", "body,mergeable,statusCheckRollup,headRefOid")
     try:
-        return json.loads(r.stdout)
+        found = json.loads(r.stdout)
+        return {**found, "head": found.get("headRefOid")}
     except ValueError:
         raise ValueError(f"PR を読めませんでした。{r.stdout}{r.stderr}") from None
 
@@ -71,7 +72,7 @@ def view(url):
 def merge(url, head=None):
     """squash でマージし、PR のブランチを消す。(成功したか, 出力)。head は、確かめたコミット。その後に push があれば、マージしない。"""
     if not cloud():
-        r = run("pr", "merge", url, "--squash", "--delete-branch")
+        r = run("pr", "merge", url, "--squash", "--delete-branch", *(["--match-head-commit", head] if head else []))
         # 成功したときの stderr は、スレッドが使っている worktree を gh が消せないという警告。片づけは sweep が行うので、出さない
         return not r.returncode, (r.stdout + (r.stderr if r.returncode else "")).strip()
     repository, number = URL.search(url).groups()
