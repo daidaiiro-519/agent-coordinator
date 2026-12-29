@@ -1,6 +1,6 @@
 name: verify
 
-# 実際のモデルで、毎回同じ検証を行う（項目と回数は tests/verify.py、手順は docs/VERIFY.md）。
+# プラグインの変更に関係する項目だけを、実際のモデルで検証する（項目は tests/verify.py、手順は docs/VERIFY.md）。
 # PR にラベル「検証」を付けると動く。結果は、コミットのステータス「検証」に残り、合格するまで、PR はマージの対象にならない。
 
 on:
@@ -9,47 +9,48 @@ on:
 
 permissions:
   contents: read
+  checks: read
   statuses: write
 
 env:
   GH_TOKEN: ${{ github.token }}
   HEAD: ${{ github.event.pull_request.head.sha }}
+  LABELED: ${{ github.event.action == 'labeled' }}
   RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
 jobs:
   need:
-    name: 検証が必要かの判定
-    if: github.event.action != 'labeled'
+    name: 検証が必要な項目
+    if: github.event.action != 'labeled' || github.event.label.name == '検証'
     runs-on: ubuntu-latest
+    outputs:
+      items: ${{ steps.need.outputs.items }}
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-      - run: python3 scripts/verify_state.py "origin/${{ github.base_ref }}" "$HEAD"
-
-  list:
-    if: github.event.action == 'labeled' && github.event.label.name == '検証'
-    runs-on: ubuntu-latest
-    outputs:
-      items: ${{ steps.list.outputs.items }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-      - id: list
-        run: echo "items=$(python3 tests/verify.py --list)" >> "$GITHUB_OUTPUT"
-      - run: gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" -f context=検証 -f state=pending -f description=検証中 -f target_url="$RUN"
+      - id: need
+        run: |
+          items=$(python3 tests/verify.py --need "origin/${{ github.base_ref }}" "$HEAD")
+          echo "items=$items" >> "$GITHUB_OUTPUT"
+          titles=$(echo "$items" | jq -r 'map(.title) | join("、")')
+          if [ "$items" = '[]' ]; then state=success text=検証が必要な項目なし
+          elif [ "$LABELED" = true ]; then state=pending text="検証中：$titles"
+          else state=pending text="検証が必要：$titles"; fi
+          echo "$text" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" -f context=検証 -f state=$state -f description="$text" -f target_url="$RUN"
 
   run:
     name: ${{ matrix.title }}
-    needs: list
+    needs: need
+    if: github.event.action == 'labeled' && needs.need.outputs.items != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.list.outputs.items) }}
+        include: ${{ fromJSON(needs.need.outputs.items) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -62,8 +63,8 @@ jobs:
 
   result:
     name: 検証の結果
-    needs: [list, run]
-    if: always() && needs.list.result != 'skipped'
+    needs: run
+    if: always() && needs.run.result != 'skipped'
     runs-on: ubuntu-latest
     steps:
       - run: |
