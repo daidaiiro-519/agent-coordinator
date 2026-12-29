@@ -152,6 +152,9 @@ class Claims(unittest.TestCase):
             events.record_here(kind="thread_merge", thread="search", role="coordinator")
         self.assertIn("担当中の作業 0 件", self.cli(two, "claims"))
 
+    def test_the_coordinator_is_never_asked_for_a_claim(self):
+        self.assertIsNone(self.hook(self.a, "PreToolUse", agent_type="agent-coordinator:coordinator", tool_name="Write", tool_input={"file_path": "/repo/a.py"}))
+
     def test_broken_input_never_stops_the_work(self):
         for raw in ("", "{", "[]", "null"):
             self.assertIsNone(self.hook(self.a, "PreToolUse", raw=raw))
