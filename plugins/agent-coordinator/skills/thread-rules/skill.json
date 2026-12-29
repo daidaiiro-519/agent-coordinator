@@ -54,8 +54,8 @@
       },
       {
         "situation": "作業の始めと終わり",
-        "good": "始める前に、`git fetch origin` と `git merge origin/main` で main の最新を取り込む。終えるときは、`details/finish.md` の順で進め、結果を PR の説明文に書き、「完了：<プルリクエストの URL>」と返信する。Claude Projects では、使用量も 1 行で書く",
-        "why": "古い main から始めるとコンフリクトが起きる。コーディネーターは、PR の説明文だけで判断する"
+        "good": "始める前に、`git fetch origin` と `git merge origin/main` で main の最新を取り込む。終えるときは、`details/finish.md` の順で進め、結果を PR の説明文に書き、「完了：<プルリクエストの URL>」と返信する。Claude Projects では、使用量（ツール `get_session` の `cost_usd`）も 1 行で書く",
+        "why": "コーディネーターは、PR の説明文だけで判断するため"
       },
       {
         "situation": "Claude Projects で、ユーザーがマージを承認したとき",
