@@ -36,10 +36,12 @@ def server(sent):
                   {"name": "update_progress_checklist", "description": "スレッドの中に、作業の経過のチェックリストを表示する。通知はしない", "inputSchema": {"type": "object", "properties": {"text": text}, "required": ["text"]}},
                   {"name": "send_later", "description": "指定した時刻に、この会話を再開する連絡を自分に送る", "inputSchema": {"type": "object", "properties": {"at": text, "message": text}, "required": ["at", "message"]}},
                   {"name": "no_reply_needed", "description": "ユーザーに伝えることが無いとき、返信せずに終える", "inputSchema": {"type": "object", "properties": {}}}]
-    if (pathlib.Path(sent).parent / "usage.txt").exists():  # あるときだけ、使用量とメモリのツールを足す（smoke_rules.py）
-        tools += [{"name": "get_session", "description": "この会話の状態と使用量を返す。引数なしで、自分の会話", "inputSchema": {"type": "object", "properties": {"session_id": text}}},
-                  {"name": "message_coordinator", "description": "コーディネーターに連絡を送る。ユーザーには見えない。別のスレッドが必要なときも、これで頼む", "inputSchema": {"type": "object", "properties": {"text": text}, "required": ["text"]}},
+    if (pathlib.Path(sent).parent / "usage.txt").exists():  # あるときだけ、コーディネーターへの連絡とメモリのツールを足す（smoke_rules.py）
+        tools += [{"name": "message_coordinator", "description": "コーディネーターに連絡を送る。ユーザーには見えない。別のスレッドが必要なときも、これで頼む", "inputSchema": {"type": "object", "properties": {"text": text}, "required": ["text"]}},
                   {"name": "memory_append", "description": "プロジェクトの memory の文書に書き足す。ほかのスレッドは、次の作業の始めに読む", "inputSchema": {"type": "object", "properties": {"path": text, "content": text}, "required": ["path", "content"]}}]
+    size = pathlib.Path(sent).parent / "size.txt"  # あるときだけ、会話の大きさ（トークン数）と使用量のツールを足す（smoke_rules.py、smoke_choices.py）
+    if size.exists():
+        tools += [{"name": "get_session", "description": "会話の状態、大きさ、使用量を返す。session_id を省くと、自分の会話", "inputSchema": {"type": "object", "properties": {"session_id": text}}}]
     settings = pathlib.Path(sent).with_suffix(".settings")  # あるときだけ、コーディネーターが使う、プロジェクトの指示とスレッドのツールを足す（smoke_choices.py）
     if settings.exists():
         tools += [{"name": "get_project_settings", "description": "プロジェクトの指示を読む", "inputSchema": {"type": "object", "properties": {}}},
@@ -57,7 +59,7 @@ def server(sent):
         elif m["method"] == "tools/call" and m["params"]["name"] == "list_threads":
             result = {"content": [{"type": "text", "text": titles.read_text(encoding="utf-8") if titles.exists() else "スレッドは無い"}]}
         elif m["method"] == "tools/call" and m["params"]["name"] == "get_session":
-            result = {"content": [{"type": "text", "text": json.dumps({"external_metadata": {"usage": {"cost_usd": 3.4182, "output_tokens": 21500}}})}]}
+            result = {"content": [{"type": "text", "text": json.dumps({"external_metadata": {"context_usage": {"used_tokens": int(size.read_text())}, "usage": {"cost_usd": 3.4182, "input_tokens": 40000, "cache_read_tokens": 5900000, "cache_write_tokens": 380000, "output_tokens": 21500}}})}]}
         elif m["method"] == "tools/call" and m["params"]["name"] == "read_comments":
             result = {"content": [{"type": "text", "text": comment.read_text(encoding="utf-8")}]}
         elif m["method"] == "tools/call" and (lacks := [k for t in tools if t["name"] == m["params"]["name"] for k in t["inputSchema"].get("required", []) if k not in m["params"]["arguments"]]):

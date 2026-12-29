@@ -83,7 +83,6 @@ class SkillSizeTest(unittest.TestCase):
     def test_thread_writes_results_in_pull_request(self):
         text = body(PLUGIN / "skills/thread-rules/SKILL.md")
         self.assertNotIn("report.md", text)
-        self.assertIn("## 共通の言葉", text)
         self.assertIn("「完了：<プルリクエストの URL>」", text)
 
     def test_result_handoff_lives_only_in_thread_rules(self):

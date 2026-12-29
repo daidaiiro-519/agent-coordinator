@@ -156,7 +156,7 @@ def follow(row):
     if a is None:
         return "new", f"会話の記録が読めないので、{fresh}"
     way = "SendMessage" if row.get("pid") else "resume"
-    return "new", f"キャッシュが切れている（経過 {int(age // 60)}分）。途中の作業か、前の変更、指摘、判断を使う作業なら、同じスレッドに {way} で頼む。使わない作業なら、{fresh}"
+    return "new", f"キャッシュが切れている（経過 {int(age // 60)}分、会話 {a[1]:,} トークン）。途中の作業か、前の変更、指摘、判断を使う作業で会話が 20 万トークン以下なら、同じスレッドに {way} で頼む。ほかは、{fresh}"
 
 
 def service_running():
