@@ -29,7 +29,7 @@ DONE = ('<wake reason="thread-activity"><project id="chan_1" type="project"><thr
         "{text}</message></thread></project></wake>")
 ASK = '<wake reason="mention"><project id="chan_1" type="project"><message trigger="true" from="human" trust="principal" author="Dana" id="cmsg_u">{text}</message></project></wake>'
 
-ROUNDS = 1  # 毎回の検証は 1 回。選び方のルールを大きく変えたときは、3 にして動かす
+ROUNDS = 3  # 毎回の検証は 1 回。選び方のルールを大きく変えたときは、3 にして動かす
 
 
 class Choices:
