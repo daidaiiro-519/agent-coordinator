@@ -60,7 +60,7 @@ for script, scenes, args, whole in (("smoke_rules.py", RULES, ("",), ("agents/th
     for k, (title, talks, files, rows) in scenes.items():
         ITEMS[k] = (title, script, (*args, "handoff" if k == "handoffs" else k), (*files, *whole), talks)
         ROWS[k] = rows
-TALK = 22  # 会話 1 件で使うトークン（万）。2026 年 12 月 30 日の実測の平均
+TALK = 16  # 会話 1 件で使うトークン（万）。2026 年 12 月 30 日の実測の平均
 
 
 def out(*args):
