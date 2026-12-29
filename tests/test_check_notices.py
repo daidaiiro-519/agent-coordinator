@@ -67,6 +67,12 @@ class Notices(unittest.TestCase):
         self.assertIsNone(self.use())  # REMIND_MAX 回で終える
         self.assertEqual(self.files(), [])
 
+    def test_a_subagent_is_not_reminded(self):
+        self.arrive(notice())
+        self.later()
+        self.assertIsNone(self.use(more={"agent_id": "sub"}))
+        self.assertIsNotNone(self.use())
+
     def test_the_reminder_ends_when_the_comment_is_opened(self):
         self.arrive(notice())
         self.later()

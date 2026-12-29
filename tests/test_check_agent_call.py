@@ -19,6 +19,7 @@ class CheckAgentCall(unittest.TestCase):
     def test_coordinator_agent_call_is_denied(self):
         out = call("agent-coordinator:coordinator")
         self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIsNotNone(call("agent-coordinator:coordinator", tool="Task"))  # 前の名前
         self.assertIn("thread.py start", out["hookSpecificOutput"]["permissionDecisionReason"])
 
     def test_thread_and_other_sessions_may_call(self):

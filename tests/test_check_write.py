@@ -71,6 +71,7 @@ class CheckCoordinatorWrite(unittest.TestCase):
     def test_coordinator_may_write_memory_and_tmp(self):
         self.assertIsNone(call(MEM, agent_type=self.C))
         self.assertIsNone(call("/tmp/approval-1.html", agent_type=self.C))
+        self.assertIsNotNone(call("/tmpfiles/a.html", agent_type=self.C))
         with mock.patch.object(hook.tempfile, "gettempdir", return_value="C:\\Users\\u\\Temp"):
             self.assertIsNone(call("C:\\Users\\u\\Temp\\a.html", agent_type=self.C))
             self.assertIsNotNone(call("C:\\Users\\u\\repo\\a.py", agent_type=self.C))
