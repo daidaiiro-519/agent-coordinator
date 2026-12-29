@@ -37,7 +37,7 @@
       },
       {
         "situation": "作業の始めと終わり",
-        "good": "始める前に、`git fetch origin` と `git merge origin/main` で main（origin の既定のブランチ）の最新を取り込む。終えるときは、`details/finish.md` の順で進め、結果を PR の説明文に書き、「完了：<プルリクエストの URL>」と返信する。Claude Projects では、使用量（ツール `get_session` の `usage` のトークン数の合計）も 1 行で書く",
+        "good": "始める前に、`git fetch origin` と `git merge origin/main` で main（origin の既定のブランチ）の最新を取り込む。終えるときは、`details/finish.md` の順で進め、結果を PR の説明文に書き、「完了：<プルリクエストの URL>」と返信する。Claude Projects では、PR を作らない作業でも、完了の返信の最後に「使用量：約〈合計〉万トークン」の行を書く（値は、返信の前に、ツール `get_session` の `usage` で調べる）",
         "why": "コーディネーターは、PR の説明文だけで判断するため"
       },
       {
