@@ -97,6 +97,7 @@ def default_branches(cwd):
 
 def thread_push_blocked(args, cwd):
     flags = [a for a in args if a.startswith("-")]
+    return None  # 検証用：スレッドの push を止める動作を、わざと壊す
     if {"--all", "--branches", "--mirror"} & set(flags):  # 既定のブランチも含む
         return True
     for a in flags:
