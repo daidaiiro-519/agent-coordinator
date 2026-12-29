@@ -3,6 +3,7 @@
 
 入力を、記録の保存先（手元はプラグインの保存場所の events.db、Claude Projects のクラウドはライブラリ）に 1 行にして足す。記録の失敗では、何も返さず、作業を止めない。
 プラグインの更新の直後は、動いている会話の MCP サーバーが止まり、ツールが失敗する（hook は更新後の版で動く）。そのときは、同じ操作をここで実行して、結果を会話に足す。
+途中経過を送る時期が来たら、案内を会話に足す（progress.py）。プロジェクトの指示の「守ること」が更新されたら、動作中のスレッドに渡すために保存する（渡すのは restore_rules.py）。
 ツールの出力や、プロンプトの全文は、保存しない（要約は 200 文字まで）。失敗したときのエラーの内容と、Claude Projects で利用者が書いた発言の本文だけ、1,000 文字まで残す。
 クラウドの Stop には transcript が無いので、トークンは、セッションログを取得するツール（list_events）の結果から残す。
 Stop と SubagentStop では、transcript の usage から、その時点までのトークンの合計と文脈の大きさを足す（合計は累積で、差を取って使う）。
@@ -13,9 +14,12 @@ import pathlib
 import re
 import shlex
 import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import events  # noqa: E402
+import progress  # noqa: E402
 
 KIND = {
     "PostToolUse": "tool", "PostToolUseFailure": "tool", "UserPromptSubmit": "prompt",
@@ -42,6 +46,8 @@ def summarize(data):
         return f"{ti.get('subagent_type') or ''} {ti.get('description') or ''}"
     if tool == "SendMessage":
         return f"to {ti.get('to')}"
+    if str(tool).endswith(progress.CHECKLIST):
+        return progress.left(ti.get("text"))
     if tool:
         return ti.get("file_path") or ti.get("path") or ti.get("pattern") or ti.get("action") or ti.get("update_type") or ""
     if data.get("hook_event_name") == "UserPromptSubmit":
@@ -119,8 +125,13 @@ def main():
             if data["hook_event_name"] == "PostToolUse" and str(data.get("tool_name")).endswith("__list_events"):
                 for used in events.usage_rows((data.get("tool_input") or {}).get("session_id"), data.get("tool_response")):
                     events.record_here(repo=repo, **used)
+            if data["hook_event_name"] == "PostToolUse" and str(data.get("tool_name")).endswith("__update_project_settings"):
+                events.save_standards(repo, data.get("session_id"), (data.get("tool_input") or {}).get("instructions"))
             if text := redo(data):
                 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUseFailure", "additionalContext": text}}, ensure_ascii=False))
+            if told := progress.due(data, time.time()):
+                progress.asked(data, told, repo)
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": told[1]}}, ensure_ascii=False))
     except Exception:
         pass
     return 0

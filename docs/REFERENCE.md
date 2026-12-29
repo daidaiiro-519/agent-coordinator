@@ -11,7 +11,7 @@
 - ローカルのスレッドは、既定では `agent-coordinator:thread` で立てます。目的に合う Agent があり、その定義のツールに `Skill` と `SendMessage` があれば（`tools` が無ければ満たす）、その Agent で立てます。選んだ Agent と理由は、タスクの説明に残ります。
 - スレッドは、クラウドでもローカルでも、環境にある Agent と Skill の説明を読み、作業に合う物を使います。Agent は、スレッドの中で起動して作業を任せ、スレッドが結果を検証します。利用者が名前を指定したら、それを使います。合う物が無ければ、スレッドが自分で行います。使った Agent と Skill の名前は、返信に書きます。
 - 使った Agent と Skill は、コーディネーターが、作業の種類ごとに1行で要点に保存します。次の同じ種類の依頼では、その名前をスレッドに渡します。Claude Projects では、要点がプロジェクトの指示（利用者の設定）にあるため、初めて保存する前に、利用者に許可を聞きます。「今後も確認なしで」と答えると、次からは聞きません。同じ種類かは、コーディネーターが作業の内容で判断します。「次からレビューは〈名前〉で」のように頼むと、保存した行を書き換えます。保存した物が環境に無ければ、スレッドは別の方法で進め、無かったことを返信に書きます。
-- 利用者の指摘のうち、プロジェクトの全部の作業に当てはまる物は、守る内容を1文にまとめ、要点の「守ること」に書きます。10項目までにし、近い内容の指摘を受けたら、増やさずに書き換えます。1つのリポジトリだけに当てはまる物は、そのリポジトリの文書に書きます。一度だけの変更の依頼は書きません。要点は、新しいスレッド、PC のスレッド、要約の後の会話に、Claude の標準の機能で読み込まれます。動作中のスレッドは、始めたときの要点を使うので、関係する行は、コーディネーターがメッセージで伝えます。
+- 利用者の指摘のうち、プロジェクトの全部の作業に当てはまる物は、守る内容を1文にまとめ、要点の「守ること」に書きます。10項目までにし、近い内容の指摘を受けたら、増やさずに書き換えます。1つのリポジトリだけに当てはまる物は、そのリポジトリの文書に書きます。一度だけの変更の依頼は書きません。要点は、新しいスレッド、PC のスレッド、要約の後の会話に、Claude の標準の機能で読み込まれます。指示の変更は、標準の機能では動作中のスレッドに届きません（要約の後も、始めた時点の指示のままです）。そこで、コーディネーターが「守ること」を書き換えると hook が保存し、その前に始まった会話に、次の発言のときに1回と、要約のたびに渡します。設定の画面で直接書き換えた変更は、新しいスレッドから有効です。
 - プロジェクトの要点は1か所に置き、コーディネーターだけが書き換えます。ローカルでは、memory（auto memory）の MEMORY.md の「## プロジェクトの要点」の節です（リポジトリには残りません）。Claude Projects では、プロジェクトの指示の「## プロジェクトの要点」です。スレッドは要点を書かず、返事に「要点の変更」を書きます。どちらも古い行を残しません。
 - 渡した目的は、共有のタスク一覧に残ります。タスクの題名が「スレッドの名前: 目的」の形でなければ、フックがタスクの作成を取り消します。
 
@@ -54,8 +54,8 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 
 | 名前 | 分け方 | 理由 |
 |---|---|---|
-| hook `restore_rules.py` | 機械的 | ルールが会話にあることを、毎回同じにするため |
-| hook `record_event.py` | 機械的 | 操作のログを、漏れなく残すため。プラグインの更新の直後にツールが止まったときは、同じ操作を代わりに実行し、同じ結果を返す（マージは、コマンドの案内だけ） |
+| hook `restore_rules.py` | 機械的 | ルールと、変更後の「守ること」が会話にあることを、毎回同じにするため |
+| hook `record_event.py` | 機械的 | 操作のログを、漏れなく残すため。途中経過は、時間だけを計り、送るかと内容は AI が決める（`progress.py`）。プラグインの更新の直後にツールが止まったときは、同じ操作を代わりに実行し、同じ結果を返す（マージは、コマンドの案内だけ） |
 | hook `check_claims.py` | 機械的に渡し、AI が判断 | 一覧の提示と、担当の保存は毎回必要。対象が重なるかは、意味の判断のため |
 | hook `check_notices.py` | 機械的に知らせ、AI が判断 | 届いた依頼に、作業の途中でも気づけるようにするため。操作は止めない |
 | hook `check_handoff.py` | 機械的に渡し、AI が判断 | PC のスレッドは、クラウドのデータを読めないため。対象が重なるかは、意味の判断のため |
@@ -126,7 +126,8 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドのルール。エスカレーション条件、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト。判断表の「作業の始めと終わり」）、結果の書き方（共通の言葉の「結果」の項目） |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。起動時に skill `coordinator-rules` と `coordinator-local` を呼ぶ（定義は `agents/coordinator/agent.json`、`coordinator.md` は描いた物） |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。起動時に skill `thread-rules` を呼ぶ（定義は `agents/thread/agent.json`、`thread.md` は描いた物） |
-| `plugins/agent-coordinator/hooks/record_event.py` ・ `scripts/events.py` | 回し方の記録。ツール・Skill・Agent・プロンプト・停止・要約などを、プラグインの保存場所（`~/.claude/plugins/data/…/events.db`、SQLite、追記のみ。リポジトリは repo 列で区別）に 1 行ずつ足す。Stop では、トークンの累積と文脈の大きさも足す。ツールの出力とプロンプトの全文は保存しない（要約は 200 文字）。Claude Projects で利用者が書いた発言は、本文を 1,000 文字まで保存する。`thread.py events` で見る。分析はしない |
+| `plugins/agent-coordinator/hooks/record_event.py` ・ `scripts/events.py` | 回し方の記録。ツール・Skill・Agent・プロンプト・停止・要約などを、プラグインの保存場所（`~/.claude/plugins/data/…/events.db`、SQLite、追記のみ。リポジトリは repo 列で区別）に 1 行ずつ足す。Stop では、トークンの累積と文脈の大きさも足す。ツールの出力とプロンプトの全文は保存しない（要約は 200 文字）。Claude Projects で利用者が書いた発言は、本文を 1,000 文字まで保存する。プロジェクトの指示の「守ること」が変わったら、動作中のスレッドに渡すために保存する。`thread.py events` で見る。分析はしない |
+| `plugins/agent-coordinator/hooks/progress.py` | Claude Projects で、途中経過を送る案内を作る（`record_event.py` と `check_notices.py` が呼ぶ）。最後の連絡から 15 分を過ぎてチェックリストが更新されたとき、終わっていない作業を残して 5 分以上連絡せずに待機に入るとき（1 回だけ止めて渡す）、プロジェクトの会話で最後の投稿から 30 分を過ぎ、その間にほかのスレッドの作業が進んだとき。案内の時刻も数えるので、同じ区切りで 2 回は案内しない |
 | `scripts/events.py` の `context_text` と `hooks/restore_rules.py` | コーディネーターの起動時と compact のあとに、記録から、未完のスレッド（開始か再開のあと merge か end が無い。最大 10 件）と、最近のスレッドの操作 20 行（要約は 80 文字）を会話に入れる。ツールの行は入れない。受け入れの一覧も記録（accept と accept_done の行）に置く。保存先は環境変数 `AGENT_COORDINATOR_DATA` で変えられる |
 | `plugins/agent-coordinator/hooks/check_write.py` | スレッドが memory（`~/.claude/projects/<プロジェクト>/memory/`）に Write・Edit・MultiEdit・NotebookEdit で書くのを止める。要点を書き換えるのはコーディネーターだけ。コーディネーターが、memory と `/tmp` のほかに書くのも止める。memory の場所を設定で変えた場合と、Bash で書く場合は止められない |
 | `tests/measure_context.py` | 過去の会話の記録から、キャッシュと文脈の実測を出す（読むだけ）。同じスレッドで続けるかの判断（今は、キャッシュが切れているかだけで決める）の費用を、見直すときに使う |
@@ -134,7 +135,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `plugins/agent-coordinator/hooks/check_git_write.py` | Bash の git・gh の書き込みを役割ごとに止めるフック。コーディネーターは commit・push・ブランチの作成、スレッドは強制の push・既定のブランチへの push・`gh pr merge` |
 | `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |
 | `plugins/agent-coordinator/hooks/check_claims.py` | 依頼が届いたときに、担当中の作業を会話に足し、担当の無いスレッドの変更（ファイル ・ git の commit と push ・ アーティファクト）の前に、担当を保存させるフック。一度も保存していない会話では一度だけ止め、保存したことのある会話では、止めずに促す。スレッドを閉じたときに、担当を終える |
-| `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、1 分以上の間隔で 3 回まで、開くよう知らせるフック。操作は止めない。本文のある通知では知らせない。長い作業の間は、3 分ごとに、新しい通知の確認を促す |
+| `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、1 分以上の間隔で 3 回まで、開くよう知らせるフック。操作は止めない。本文のある通知では知らせない。長い作業の間は、3 分ごとに、新しい通知の確認を促す。途中経過の案内（`progress.py`）も、待機に入る前に渡す |
 | `plugins/agent-coordinator/hooks/check_handoff.py` | PC のセッションを始めるとき、ほかのスレッドが担当中の作業を示すフック。全部が依頼文に入るまで止める（3 回まで）。渡す物が無いときは止めない |
 | `plugins/agent-coordinator/scripts/stops.py` ・ `tests/test_stops.py` | hook が操作を止めたことのログの保存と、その単体テスト。ファイルを書くツール、公開するページ、シェルのヒアドキュメントの本文は保存しない |
 | `plugins/agent-coordinator/hooks/check_pending.py` ・ `check_reply_shape.py` ・ `check_artifact_read.py` | 0.71.0 で外した hook の、何もしないファイル。更新の前に始まった会話が呼んでも、止まらないようにする。その会話が無くなったら、消す |
@@ -154,6 +155,8 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `tests/talk.py` | 本物のモデルで確かめるテストが使う、会話の起動と、代わりのツール |
 | `plugins/agent-coordinator/scripts/pulls.py` ・ `scripts/drivers/projects.py` ・ `tests/test_projects.py` | GitHub の PR を探す ・ 読む ・ マージする（クラウドでは REST）、クラウドのスレッドのドライバー、その単体テスト |
 | `tests/test_restore_rules.py` | `restore_rules.py` の単体テスト |
+| `tests/test_standards.py` | 「守ること」の変更の保存と、動作中の会話に渡す回数の単体テスト |
+| `tests/test_progress.py` | `progress.py` の単体テスト |
 | `tests/test_thread.py` | `thread.py` の単体テスト |
 | `tests/test_sweep_on_start.py` | `sweep_on_start.py` の単体テスト |
 | `tests/test_check_agent_call.py` | `check_agent_call.py` の単体テスト |

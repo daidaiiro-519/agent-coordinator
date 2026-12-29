@@ -156,7 +156,7 @@ def record(path, **fields):
     if unknown:
         raise ValueError(f"未知の列: {sorted(unknown)}")
     if "summary" in fields:
-        fields["summary"] = clip(fields["summary"], {"accept": ACCEPT_MAX, "said": SAID_MAX, "hook_stop": STOP_MAX}.get(fields.get("kind"), SUMMARY_MAX))
+        fields["summary"] = clip(fields["summary"], {"accept": ACCEPT_MAX, "said": SAID_MAX, "hook_stop": STOP_MAX, "standards": STOP_MAX}.get(fields.get("kind"), SUMMARY_MAX))
     if fields.get("error"):
         fields["error"] = clip_error(fields["error"])
     fields.setdefault("version", version())
@@ -401,6 +401,42 @@ def usage_rows(session, response):
                 found[model] = dict(kind="usage", session=session, model=model, summary=e["created_at"], input_tokens=u.get("inputTokens"),
                                     cache_read_tokens=u.get("cacheReadInputTokens"), cache_write_tokens=u.get("cacheCreationInputTokens"), output_tokens=u.get("outputTokens"))
     return list(found.values())
+
+
+# プロジェクトの指示の「守ること」。指示の変更は、動作中のスレッドに届かない（会話の要約の後も、始めた時点の指示のまま）。
+# そこで、コーディネーターが書き換えたときに保存し、変更の前に始まった会話に、hook が渡す。
+def standards_in(text):
+    """指示の全文から、見出し「守ること」の節の行を取り出す。次の、同じか上の階層の見出しまで。"""
+    found = re.search(r"^(#{1,6})[ \t]*守ること[ \t]*$", str(text or ""), re.M)
+    if not found:
+        return []
+    rest = re.split(rf"^#{{1,{len(found.group(1))}}}[ \t]", text[found.end():], maxsplit=1, flags=re.M)[0]
+    return [line.rstrip() for line in rest.splitlines() if line.strip()]
+
+
+def save_standards(repo, session, text):
+    """「守ること」が前と変わったときだけ保存する。"""
+    if not isinstance(text, str) or not library():
+        return False
+    lines, before = standards_in(text), read(db_path(), "WHERE kind = 'standards'", unread=[])
+    if lines == (json.loads(before[-1]["summary"]) if before else []):
+        return False
+    record_here(repo=repo, session=session, kind="standards", summary=json.dumps(lines, ensure_ascii=False))
+    return True
+
+
+def standards_due(compact=False):
+    """この会話に渡す「守ること」の行。会話が始まった後の変更だけが対象で、同じ内容は、要約（compact）までに 1 回だけ渡す。要らないときは None、無くなったときは空。"""
+    saved = read(db_path(), "WHERE kind = 'standards'", unread=[]) if library() else []
+    if not saved:
+        return None
+    new = saved[-1]
+    own = [r for r in read(db_path(), "WHERE kind = 'standards_shown' OR id = (SELECT MIN(id) FROM events)", own=True) if r["source"] == cloud_session()]
+    if not own or own[0]["ts"] > new["ts"]:
+        return None
+    if not compact and (new["source"] == cloud_session() or any(r["kind"] == "standards_shown" and r["ts"] > new["ts"] for r in own)):
+        return None
+    return json.loads(new["summary"])
 
 
 # 端末の色などの制御文字（ESC [ … m など）。clip_error が途中で切った物は、終わりの文字か、ESC が無い

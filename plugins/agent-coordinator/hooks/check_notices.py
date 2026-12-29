@@ -5,7 +5,8 @@
 - PostToolUse（ReadNotifications）と UserPromptSubmit：届いた通知から、本文の無いコメントの番号を保存し、すぐ開くよう会話に足す。
 - PreToolUse（全部のツール）：保存した番号があるときは、操作を止めずに、開くよう会話に足す。同じコメントでは、REMIND_SECONDS ごとに REMIND_MAX 回まで。番号を入力に含む操作を、開く操作とみなす。
 - PreToolUse：作業中に届いた通知は、応答が終わるまで Claude に伝わらない。最後に確認してから CHECK_SECONDS がたったら、ReadNotifications を呼ぶよう会話に足す（クラウドのスレッドだけ）。
-操作は止めない。本文のある通知（テストの結果、PR のコメントなど）は、番号を保存しない。
+- PreToolUse（no_reply_needed）：終わっていない作業を残して、連絡せずに待機に入る前に、途中経過を送る案内を、1 回だけ止めて渡す（progress.py）。
+ほかの操作は止めない。本文のある通知（テストの結果、PR のコメントなど）は、番号を保存しない。
 スレッドかコーディネーターでない会話と、サブエージェントでは、何もしない。読み書きの失敗では、作業を止めない。
 """
 import html
@@ -131,6 +132,14 @@ def main():
         out = answer(data, os.environ, now) if isinstance(data, dict) else None
     except Exception:
         return 0
+    try:
+        if data.get("hook_event_name") == "PreToolUse" and str(data.get("tool_name")).endswith("__no_reply_needed"):
+            import progress
+
+            if text := progress.before_wait(data, now):
+                out = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": text}
+    except Exception:
+        pass
     if out:
         print(json.dumps({"hookSpecificOutput": out}, ensure_ascii=False))
     return 0
