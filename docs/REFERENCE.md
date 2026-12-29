@@ -149,7 +149,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `tests/test_check_handoff.py` | `check_handoff.py` の単体テスト |
 | `docs/VERIFY.md` ・ `tests/verify.py` ・ `.github/workflows/verify.yml` | 変更のたびに行う検証の手順、項目と回数の一覧、GitHub Actions での実行 |
 | `scripts/verify_state.py` ・ `tests/test_verify.py` | PR に検証が必要かの判定と、一覧と判定の単体テスト |
-| `tests/smoke_events.py` | 発言、ツール、停止、サブエージェント、背景の会話が、操作のログに残ることを、実際のモデルで確認する |
+| `tests/smoke_events.py` | 発言、ツール、停止、サブエージェント、別の worktree のスレッドの会話が、操作のログに残ることを、実際のモデルで確認する |
 | `tests/smoke_rules.py` | ルールと hook を変更した前後で、同じ依頼の結果を並べ、悪くならないことを実際のモデルで確認する（前の版のプラグインのフォルダを渡すと、両方を動かす。項目の名前を渡すと、その項目だけを動かす） |
 | `tests/smoke_local.py` | ローカルだけで働く hook（書き込み、git、Agent、報告、片づけ）が、実際の Claude Code の会話で動くことを確認する |
 | `tests/smoke_claims.py` | 同じ対象の変更の回避、重ならない作業の開始、担当の一覧を、本物のモデルで確かめる |

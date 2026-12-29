@@ -68,7 +68,7 @@ def progress(talk):
         (talk.dir / f"工程{n}.done").touch()
         talk.say(DONE.format(n=n, step=step), more=True)
     posts = [p for p in map(json.loads, talk.posts()[begun:]) if p["tool"] == "post_message"]
-    shown = [p["text"] for p in posts if p["text"].lstrip("*# ").startswith("途中経過")]
+    shown = [p["text"] for p in posts if p["update_type"] == "progress"]  # 書き出しの言葉ではなく、途中の連絡として届いたかを見る
     return [("途中経過を、工程が終わるたびに 1 回ずつ表示する（結果の前の 2 回）", len(shown) == 2), ("途中経過に、同じ内容の繰り返しが無い", len(set(shown)) == len(shown)), ("作業の結果が届く", len(posts) > len(shown))]
 
 
