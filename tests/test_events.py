@@ -510,6 +510,13 @@ class Concurrency(unittest.TestCase):
 
 
 class HooksJson(unittest.TestCase):
+    def test_conversations_started_before_the_update_are_not_stopped(self):
+        """更新の前に始まった会話は、前の hooks.json で、外した hook を呼ぶ。"""
+        for name in ("check_pending", "check_reply_shape", "check_artifact_read"):
+            r = subprocess.run([sys.executable, str(PLUGIN / f"hooks/{name}.py")], input="{}", capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), name)
+            self.assertNotIn(name, (PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8"))
+
     def test_no_more_hooks_and_tools_than_needed(self):
         """減らした数を、増やさない。増やすときは、責務に必要な理由を PR に書いて、この数を変える。"""
         import mcp
