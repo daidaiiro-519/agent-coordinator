@@ -96,7 +96,6 @@ def default_branches(cwd):
 
 
 def thread_push_blocked(args, cwd):
-    return None
     flags = [a for a in args if a.startswith("-")]
     if {"--all", "--branches", "--mirror"} & set(flags):  # 既定のブランチも含む
         return True
@@ -181,3 +180,4 @@ if __name__ == "__main__":
 
     utf8.use()
     sys.exit(main())
+# 検証用の行
