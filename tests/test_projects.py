@@ -50,7 +50,8 @@ class Cloud(unittest.TestCase):
         if any(part in path and "-X" in cmd for part in self.refused):
             return done("", 1, "HTTP 409: refused")
         if "/check-runs" in path:
-            return done({"check_runs": self.checks})
+            page = int(path.rpartition("&page=")[2])
+            return done({"check_runs": self.checks[100 * (page - 1):100 * page]})
         if "/status" in path:
             return done({"statuses": []})
         if "/pulls?" in path:
@@ -107,6 +108,12 @@ class Cloud(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn(word, err)
                 self.assertEqual(self.writes(), [])
+
+    def test_a_failure_after_the_first_hundred_checks_stops_the_merge(self):
+        self.checks = [{"name": f"c{n}", "status": "completed", "conclusion": "success"} for n in range(100)] + [{"name": "last", "status": "completed", "conclusion": "failure"}]
+        code, _, err = self.main("merge", "new", "--approved")
+        self.assertEqual((code, self.writes()), (1, []))
+        self.assertIn("last", err)
 
     def test_a_cancelled_check_counts_as_its_passed_twin_only(self):
         run = lambda name, result: {"name": name, "status": "completed", "conclusion": result}
