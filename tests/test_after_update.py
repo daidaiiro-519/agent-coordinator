@@ -1,4 +1,3 @@
-import re
 import sys
 import unittest
 
@@ -28,9 +27,9 @@ class AfterUpdate(base.Claims):
         self.failed("claim", given)
         self.assertEqual(self.cli(self.b, "claims").count("検索画面"), 1)
 
-    def test_the_requests_are_listed(self):
-        self.cli(self.b, "pending", "一覧画面の受け入れ")
-        self.assertIn("一覧画面の受け入れ", self.failed("pendings", {}))
+    def test_the_work_of_other_threads_is_listed(self):
+        self.cli(self.b, "claim", "一覧画面", "変更")
+        self.assertIn("一覧画面", self.failed("claims", {}))
 
     def test_wrong_arguments_are_told_and_nothing_is_saved(self):
         text = self.failed("claim", {"target": "検索画面"})
@@ -51,13 +50,13 @@ class AfterUpdate(base.Claims):
         self.assertIsNone(self.failed("claim", given, error="target と work を渡す"))
         self.assertIsNone(self.failed("claim", given, name="mcp__remote-devices__plugin_agent-coordinator_agent-coordinator__"))
         self.assertIsNone(self.failed("claim", given, event="PostToolUse"))
-        self.assertIsNone(self.failed("unknown", given))
+        self.assertNotIn("もう一度実行", self.failed("unknown", given))
         self.assertNotIn("検索画面", self.cli(self.b, "claims"))
 
     def test_a_long_result_is_cut(self):
         for n in range(60):
-            self.cli(self.b, "pending", f"{n} " + "あ" * 190)
-        text = self.failed("pendings", {})
+            self.cli(self.b, "claim", f"{n} " + "あ" * 190, "変更")
+        text = self.failed("events", {"kind": "claim", "count": 60})
         self.assertLess(len(text), 10000)
         self.assertIn("ここまで", text)
 

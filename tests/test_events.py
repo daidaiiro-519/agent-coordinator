@@ -1,5 +1,4 @@
-import contextlib
-import datetime
+import collections
 import importlib.util
 import json
 import os
@@ -15,7 +14,6 @@ from unittest import mock
 PLUGIN = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator"
 os.environ["AGENT_COORDINATOR_LIBRARY"] = ""  # 本物のライブラリに、試験の行を足さない
 sys.path.insert(0, str(PLUGIN / "scripts"))
-import effects  # noqa: E402
 import events  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("record_event", PLUGIN / "hooks/record_event.py")
@@ -31,16 +29,16 @@ class Events(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_record_and_recent_in_order(self):
+    def test_rows_are_found_in_order(self):
         events.record(self.db, kind="tool", tool="Bash", summary="ls")
         events.record(self.db, kind="stop")
-        self.assertEqual([r["kind"] for r in events.recent(self.db)], ["tool", "stop"])
-        self.assertEqual([r["kind"] for r in events.recent(self.db, 1)], ["stop"])
+        self.assertEqual([r["kind"] for r in events.find(self.db)[0]], ["tool", "stop"])
+        self.assertEqual([r["kind"] for r in events.find(self.db, 1)[0]], ["stop"])
 
-    def test_recent_filters_by_repo(self):
+    def test_rows_are_found_by_repository(self):
         events.record(self.db, kind="a", repo="/r1")
         events.record(self.db, kind="b", repo="/r2")
-        self.assertEqual([r["kind"] for r in events.recent(self.db, 30, "/r2")], ["b"])
+        self.assertEqual([r["kind"] for r in events.find(self.db, repo="/r2")[0]], ["b"])
 
     def test_db_path_env_then_newest_then_default(self):
         import os
@@ -71,12 +69,12 @@ class Events(unittest.TestCase):
 
     def test_summary_is_clipped_to_200(self):
         events.record(self.db, kind="prompt", summary="あ" * 500)
-        self.assertEqual(len(events.recent(self.db)[0]["summary"]), 200)
+        self.assertEqual(len(events.find(self.db)[0][0]["summary"]), 200)
 
     def test_accept_text_is_kept_up_to_1000(self):
         events.record(self.db, kind="accept", summary="い" * 900)
         events.record(self.db, kind="accept", summary="い" * 1500)
-        self.assertEqual([len(r["summary"]) for r in events.recent(self.db)], [900, 1000])
+        self.assertEqual([len(r["summary"]) for r in events.find(self.db)[0]], [900, 1000])
 
     def test_unknown_column_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -141,7 +139,7 @@ class HookEndToEnd(unittest.TestCase):
         subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
 
     def rows(self):
-        return events.recent(self.data / "events.db")
+        return events.find(self.data / "events.db")[0]
 
     def test_stdin_to_row(self):
         r = run_hook({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}, "session_id": "s", "cwd": str(self.repo)}, self.data)
@@ -183,125 +181,6 @@ class HookEndToEnd(unittest.TestCase):
         self.assertFalse((self.data / "events.db").exists())
 
 
-class CostReport(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.db = pathlib.Path(self.tmp.name) / "events.db"
-        self.t0 = 1_000_000.0
-
-    def rec(self, ts, **kw):
-        import time
-        with mock.patch.object(events.time, "time", return_value=self.t0 + ts):
-            events.record(self.db, repo="/r", **kw)
-
-    def stop(self, ts, session, thread, i, r, w, o, kind="stop", **kw):
-        self.rec(ts, kind=kind, session=session, thread=thread, model="m", input_tokens=i, cache_read_tokens=r, cache_write_tokens=w, output_tokens=o, **kw)
-
-    def test_empty_database(self):
-        rep = events.cost_report(self.db, "/r")
-        self.assertEqual((rep["threads"], rep["total_cost"], rep["reused"]), ([], 0.0, []))
-
-    def transcript(self, session, first_write, project="p1"):
-        d = pathlib.Path(self.tmp.name) / "projects" / project
-        d.mkdir(parents=True, exist_ok=True)
-        lines = [{"type": "user", "message": {"role": "user", "content": "x"}},
-                 {"type": "assistant", "message": {"id": "m1", "role": "assistant", "usage": {"input_tokens": 2, "cache_creation_input_tokens": first_write, "cache_read_input_tokens": 0, "output_tokens": 5}}},
-                 {"type": "assistant", "message": {"id": "m2", "role": "assistant", "usage": {"input_tokens": 1, "cache_creation_input_tokens": 999, "cache_read_input_tokens": 5, "output_tokens": 5}}}]
-        (d / f"{session}.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
-
-    def report(self):
-        return events.cost_report(self.db, "/r", projects=pathlib.Path(self.tmp.name) / "projects")
-
-    def test_cost_uses_last_cumulative_stop_per_session_and_weights(self):
-        self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")
-        self.stop(10, "s1", "a", 1, 100, 1000, 10)
-        self.stop(20, "s1", "a", 3, 400, 1000, 30)
-        self.transcript("s1", 400)
-        rep = self.report()
-        t = rep["threads"][0]
-        self.assertEqual((t["name"], t["sessions"], t["tokens"]), ("a", 1, [3, 400, 1000, 30]))
-        self.assertAlmostEqual(t["cost"], 3 + 40 + 2000 + 150)
-
-    def test_first_write_comes_from_the_first_response_even_with_one_stop(self):
-        """停止が 1 件しか無いスレッドでも、「初回」と「全体」を分ける。停止の累積を初回として数えない。"""
-        self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")
-        self.stop(10, "s1", "a", 3, 400, 1000, 30)
-        self.transcript("s1", 400)
-        rep = self.report()
-        t = rep["threads"][0]
-        self.assertAlmostEqual(t["first_write"], (400 + 2) * 2)
-        self.assertAlmostEqual(rep["first_write_cost"] / rep["first_base_cost"], 804 / 2193)
-        self.assertEqual(rep["unknown"], 0)
-
-    def test_session_without_a_readable_transcript_is_counted_as_unknown(self):
-        self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")
-        self.stop(10, "s1", "a", 3, 400, 1000, 30)
-        rep = self.report()
-        self.assertIsNone(rep["threads"][0]["first_write"])
-        self.assertEqual((rep["unknown"], rep["first_base_cost"]), (1, 0.0))
-
-    def test_session_id_with_a_slash_is_not_looked_up(self):
-        self.assertIsNone(events.first_turn_write("../x", pathlib.Path(self.tmp.name)))
-
-    def timed_transcript(self, session, steps, project="p1"):
-        """steps: [(秒, 書き込み)]。応答の時刻を、基準から秒でずらして書く。"""
-        d = pathlib.Path(self.tmp.name) / "projects" / project
-        d.mkdir(parents=True, exist_ok=True)
-        base = datetime.datetime(2026, 12, 13, 0, 0, 0, tzinfo=datetime.timezone.utc)
-        lines = []
-        for n, (sec, w) in enumerate(steps):
-            at = (base + datetime.timedelta(seconds=sec)).isoformat().replace("+00:00", "Z")
-            lines.append({"type": "assistant", "timestamp": at, "message": {"id": f"m{n}", "role": "assistant", "usage": {"input_tokens": 1, "cache_creation_input_tokens": w, "cache_read_input_tokens": 0, "output_tokens": 1}}})
-        (d / f"{session}.jsonl").write_text("\n".join(json.dumps(x) for x in lines), encoding="utf-8")
-
-    def test_expired_rewrites_count_only_gaps_over_the_cache_ttl(self):
-        projects = pathlib.Path(self.tmp.name) / "projects"
-        self.timed_transcript("s1", [(0, 9000), (60, 100), (60 + 3601, 8000), (60 + 3601 + 10, 50), (60 + 3601 + 10 + 3601, 7000)])
-        self.assertEqual(events.expired_rewrites("s1", projects), (2, (8000 + 1) + (7000 + 1)))
-
-    def test_exactly_one_hour_is_not_expired_and_unreadable_is_none(self):
-        projects = pathlib.Path(self.tmp.name) / "projects"
-        self.timed_transcript("s1", [(0, 9000), (3600, 100)])
-        self.assertEqual(events.expired_rewrites("s1", projects), (0, 0))
-        self.assertIsNone(events.expired_rewrites("nothing", projects))
-        self.assertIsNone(events.expired_rewrites("../x", projects))
-
-    def test_cost_report_adds_expired_rewrites_per_thread(self):
-        self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")
-        self.stop(10, "s1", "a", 3, 400, 20000, 30)
-        self.timed_transcript("s1", [(0, 9000), (7200, 8000)])
-        rep = self.report()
-        t = rep["threads"][0]
-        self.assertEqual((t["expired"], rep["expired"]), (1, 1))
-        self.assertAlmostEqual(t["expired_write"], (8000 + 1) * 2)
-
-    def test_threads_without_name_are_joined_by_session_and_subagents_are_added(self):
-        self.rec(0, kind="thread_start", thread="a", summary="agent=x session=s1")
-        self.stop(10, "s1", None, 1, 0, 100, 1)
-        self.stop(11, "s1", None, 1, 0, 50, 1, kind="subagent_stop", agent_id="g1")
-        self.stop(12, "s1", None, 2, 0, 150, 2)
-        t = events.cost_report(self.db, "/r")["threads"][0]
-        self.assertEqual(t["tokens"], [3, 0, 200, 3])
-
-    def test_prs_and_accepts_are_counted_and_other_repos_ignored(self):
-        self.rec(0, kind="thread_start", thread="a", summary="session=s1")
-        self.stop(5, "s1", "a", 1, 0, 10, 1)
-        self.rec(6, kind="accept", thread="a", summary="x")
-        self.rec(7, kind="thread_merge", thread="a")
-        events.record(self.db, repo="/else", kind="thread_start", thread="zz", summary="session=s9")
-        rep = events.cost_report(self.db, "/r")
-        self.assertEqual([(t["name"], t["prs"], t["accepts"]) for t in rep["threads"]], [("a", 1, 1)])
-
-    def test_new_thread_right_after_another_ended_is_reported(self):
-        self.rec(0, kind="thread_start", thread="a")
-        self.rec(100, kind="thread_merge", thread="a")
-        self.rec(700, kind="thread_start", thread="b")
-        self.rec(100 + 4000, kind="thread_start", thread="c")
-        rep = events.cost_report(self.db, "/r")
-        self.assertEqual(rep["reused"], [("b", "a", 600)])
-
-
 class Library(unittest.TestCase):
     """Claude Projects のクラウド。スレッドごとにマシンが分かれ、ライブラリだけを共有する。"""
 
@@ -325,7 +204,7 @@ class Library(unittest.TestCase):
     def tool(self, env, n, event="PostToolUse"):
         self.hook(env, hook_event_name=event, tool_name="Bash", tool_input={"command": f"c{n}"}, duration_ms=60000)
 
-    def test_ended_thread_is_still_counted_from_another_thread(self):
+    def test_ended_thread_is_still_found_from_another_thread(self):
         a, b = self.machine("cse_a"), self.machine("cse_b")
         self.hook(a, hook_event_name="UserPromptSubmit", prompt='<wake reason="mention"> <project id="chan_1"> <thread ts="cmsg_A">')
         self.tool(a, 1)
@@ -333,178 +212,12 @@ class Library(unittest.TestCase):
         self.tool(b, 1)
         self.assertFalse((self.root / "cse_a").exists())  # マシンの中には何も無い。消えても失わない
         with mock.patch.dict(os.environ, b, clear=True):
-            rep = events.totals(events.db_path())
-            self.assertEqual([(t["name"], t["count"], t["failed"], t["tool_ms"]) for t in rep["threads"]], [("cmsg_A", 3, 1, 120000), ("cse_b", 1, 0, 60000)])
-            self.assertEqual(rep["unread"], [])
-            self.assertEqual([r["summary"] for r in events.recent(events.db_path(), 2)], ["c2", "c1"])
-        out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "totals"], cwd=self.root, env=b, capture_output=True, text=True, encoding="utf-8")
-        self.assertIn("合計 2 スレッド、4 件、失敗 1 件、ツールの実行時間 3.0 分", out.stdout, out.stderr)
-
-    def checklist(self, env, minutes=0, tool="mcp__hearthbot__update_progress_checklist", event="PostToolUse", text="✓ 変換"):
-        """依頼から minutes 分が過ぎたことにして、ツールを使った後の hook の出力を返す。"""
-        for file in self.library.rglob("*.db"):
-            with contextlib.closing(sqlite3.connect(file)) as con, con:
-                con.execute("DROP TRIGGER IF EXISTS events_no_update")  # ログは追記だけなので、テストの間だけ外す
-                con.execute("UPDATE events SET ts = ts - ?", [minutes * 60])
-        data = {"cwd": str(self.root), "session_id": "s-" + env["CLAUDE_CODE_REMOTE_SESSION_ID"], "hook_event_name": event, "tool_name": tool, "tool_input": {"text": text}}
-        r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(data), env=env, capture_output=True, text=True, encoding="utf-8")
-        self.assertEqual((r.returncode, r.stderr), (0, ""))
-        return r.stdout and json.loads(r.stdout)["hookSpecificOutput"]
-
-    ASK = '<wake reason="mention"><message trigger="true" from="human" trust="principal" id="cmsg_1">移行して</message></wake>'
-
-    def test_progress_is_asked_when_a_work_moves_on_without_a_word(self):
-        a = self.machine("cse_a")
-        self.assertEqual(self.checklist(a), "")  # 依頼がまだ無い
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt=self.ASK)
-        self.assertEqual(self.checklist(a, 10), "")
-        out = self.checklist(a, 10)
-        self.assertEqual((out["hookEventName"], "20 分" in out["additionalContext"], "post_message で、このスレッドに「途中経過：" in out["additionalContext"]), ("PostToolUse", True, True))
-        self.assertIn("プロジェクトの要点の「長い作業の途中経過」の行（ユーザーの希望）に従う", out["additionalContext"])
-        self.assertNotIn("permissionDecision", out)
-        self.assertEqual(self.checklist(a), "")  # 案内した直後は、もう一度案内しない
-        self.assertEqual(self.checklist(a, 20, tool="Bash"), "")
-        self.assertEqual(self.checklist(a, event="PostToolUseFailure"), "")
-        self.assertEqual(self.checklist({**a, "CLAUDE_CODE_REMOTE": ""}), "")  # クラウドのスレッドだけ
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt=self.ASK)  # 次の依頼からは、数え直す
-        self.assertEqual(self.checklist(a, 10), "")
-        self.send(a, "post_message", "result")  # どの返信も、連絡に数える
-        self.assertEqual(self.checklist(a, 10), "")
-        self.send(a, "post_message", event="PostToolUseFailure")  # 届かなかった返信は、数えない
-        self.assertIn("20 分", self.checklist(a, 10)["additionalContext"])
-
-    def wait(self, env, minutes=0, **data):
-        """依頼から minutes 分が過ぎた後に、連絡せずに応答を終える。hook が、1 回だけ止めて渡した案内を返す。"""
-        self.assertEqual(self.checklist(env, minutes, tool="mcp__hearthbot__no_reply_needed"), "")  # 終えた後に足しても、次の知らせまで伝わらない
-        data = {"cwd": str(self.root), "session_id": "s-" + env["CLAUDE_CODE_REMOTE_SESSION_ID"], "hook_event_name": "PreToolUse", "tool_name": "mcp__hearthbot__no_reply_needed", "tool_input": {}, **data}
-        r = subprocess.run([sys.executable, str(HOOK.with_name("check_notices.py"))], input=json.dumps(data), env=env, capture_output=True, text=True, encoding="utf-8")
-        self.assertEqual((r.returncode, r.stderr), (0, ""))
-        if not r.stdout:
-            return ""
-        found = json.loads(r.stdout)["hookSpecificOutput"]
-        self.assertEqual(found["permissionDecision"], "deny")
-        self.assertIn("もう一度行う", found["permissionDecisionReason"])
-        return found["permissionDecisionReason"]
-
-    def test_progress_is_asked_before_a_silent_wait_with_unfinished_work(self):
-        a = self.machine("cse_a")
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt=self.ASK)
-        self.tool(a, 1)
-        self.assertEqual(self.wait(a, 10), "")  # チェックリストが無い
-        self.checklist(a, text="検索\n\n✓ 実装\n✱ 検証\n○ PRの作成")
-        self.send(a, "post_message", "result")
-        self.hook(a, hook_event_name="PostToolUse", tool_name="mcp__claude-code-remote__send_later", tool_input={})  # 再開の予約は、作業に数えない
-        self.assertEqual(self.wait(a, 10), "")  # 最後の連絡の後に、作業をしていない
-        self.send(a, "post_message", "result")
-        self.tool(a, 2)
-        self.assertEqual(self.wait(a, 4), "")
-        out = self.wait(a, 2)
-        self.assertEqual(("6 分" in out, "待機に入る" in out, "待っている物がユーザーの答えだけのとき" in out), (True, True, True))
-        self.assertEqual(self.wait(a), "")  # 送らないと判断して、もう一度終えるとき
-        self.assertEqual(self.wait(a, 10), "")  # 何も進まずに、待機が続くとき
-        self.tool(a, 3)
-        self.assertEqual(self.wait(a, 6, agent_id="sub"), "")
-        self.assertIn("16 分", self.wait(a))
-        self.tool(a, 4)
-        self.checklist(a, text="✓ 実装\n✓ 検証\n✓ PRの作成")
-        self.assertEqual(self.wait(a, 10), "")  # 全部終わっている
-        with mock.patch.dict(os.environ, a, clear=True):
-            self.assertEqual([t["wait"] for t in effects.progress(events.db_path())[0]], [True, True])
-            self.assertFalse([r for r in events.read(events.db_path()) if "検証" in str(r["summary"])])  # チェックリストの本文は保存しない
-
-    def test_the_state_of_all_work_is_asked_for_in_the_chat_when_threads_moved_on(self):
-        chat, b = self.machine("cse_chat"), self.machine("cse_b")
-        self.hook(chat, hook_event_name="UserPromptSubmit", prompt=self.ASK)
-        self.hook(b, hook_event_name="UserPromptSubmit", prompt=self.ASK)
-        self.send(chat, "post_message", "result")
-        self.hook(chat, hook_event_name="UserPromptSubmit", prompt='<wake reason="thread-activity"><thread ts="cmsg_B"></thread></wake>')
-        self.assertEqual(self.wait(chat, 40), "")  # どの作業も進んでいない
-        self.send(chat, "post_message", "result")
-        self.checklist(b, text="✓ 実装\n✱ 検証")
-        self.assertEqual(self.wait(chat, 20), "")  # 会話から 30 分以内
-        out = self.wait(chat, 15)
-        self.assertEqual([x in out for x in ("35 分", "「今の状況」", "「長い作業の途中経過」の行", "不在の間も", "このスレッドに")], [True, True, True, True, False])
-        self.assertEqual(self.wait(chat, 10), "")  # 案内は、30 分に 1 回まで
-        self.send(chat, "post_message", kind=None, text="**今の状況**\n検索画面：検証中")
-        self.assertEqual(self.wait(chat, 40), "")  # 投稿の後に、進んでいない
-        self.send(chat, "ask_decision", "needs_you")  # チャットのカードも、連絡に数える
-        self.checklist(b, text="✓ 実装\n✓ 検証\n✱ PR")
-        self.assertEqual(self.wait(chat, 20), "")
-        with mock.patch.dict(os.environ, chat, clear=True):
-            self.assertEqual([(t["chat"], t["result"], bool(t["shown"])) for t in effects.progress(events.db_path())[0] if t["chat"]], [(True, "sent", True)])
-            self.assertIn("チャットへの状況の投稿、35 分", subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "effects", "progress"], cwd=self.root, env=chat, capture_output=True, text=True, encoding="utf-8").stdout)
-
-    def test_progress_is_counted_from_the_first_notice_without_a_message_of_the_user(self):
-        a = self.machine("cse_a")
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt="<coordinator-relay>移行して</coordinator-relay>")
-        self.assertEqual(self.checklist(a, 10), "")
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt="<system-reminder>通知</system-reminder>")
-        self.assertIn("20 分", self.checklist(a, 10)["additionalContext"])
-
-    def test_progress_is_counted_only_from_the_messages_of_the_same_thread(self):
-        a, b = self.machine("cse_a"), self.machine("cse_b")
-        self.hook(b, hook_event_name="UserPromptSubmit", prompt=self.ASK)
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt=self.ASK)
-        self.checklist(b, 20)
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt=self.ASK)
-        self.send(a, "post_message")
-        self.assertEqual(self.checklist(a, 10), "")
-        self.assertIn("20 分", self.checklist(b, 10)["additionalContext"])  # 利用者が、ほかのスレッドで話した後
-
-    def test_progress_is_counted_from_the_newest_work_the_thread_took_on(self):
-        a, b = self.machine("cse_a"), self.machine("cse_b")
-        take = lambda env: subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "claim", "検索画面", "改善"], cwd=self.root, env=env, capture_output=True, text=True, encoding="utf-8", check=True)
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt=self.ASK)
-        take(b)  # ほかのスレッドの担当では、数え直さない
-        self.assertIn("90 分", self.checklist(a, 90)["additionalContext"])
-        self.checklist(a, 90)
-        take(a)  # 画面のボタンで届いた依頼は、発言が無いので、担当を保存した時刻から数える
-        self.assertEqual(self.checklist(a, 10), "")
-        self.assertIn("20 分", self.checklist(a, 10)["additionalContext"])
-
-    def send(self, env, tool, kind="progress", event="PostToolUse", text="**途中経過**：秘密の本文が完了。次は検証"):
-        self.hook(env, hook_event_name=event, tool_name=f"mcp__hearthbot__{tool}", tool_input={"text": text, "update_type": kind})
-
-    def outcome(self, env):
-        with mock.patch.dict(os.environ, env, clear=True):
-            found, unread = effects.progress(events.db_path())
-            self.assertEqual(unread, [])
-            return [(t["name"], t["result"], bool(t["sent"]), bool(t["shown"])) for t in reversed(found)]
-
-    def test_what_came_of_asking_for_progress_is_kept(self):
-        thread = "cmsg_01SbLH1TdkQFjV8xnmnoFqvkJbf4UV3eY3RUwBxnx3upQm"
-        a, b, c = self.machine("cse_a"), self.machine("cse_b"), self.machine("cse_c")
-        ask = lambda ts: f'<wake reason="mention"> <project id="chan_1"> <thread ts="{ts}"><message trigger="true" from="human" trust="principal" id="1">移行して</message></thread></project></wake>'
-        self.hook(a, hook_event_name="UserPromptSubmit", prompt=ask(thread))
-        self.hook(b, hook_event_name="UserPromptSubmit", prompt=ask("cmsg_B"))
-        self.checklist(b, 10)  # 短い作業は、数えない
-        self.assertEqual(self.outcome(c), [])
-        self.send(b, "post_message")  # 促す前に、自分から表示した
-        self.assertEqual(self.outcome(c), [("cmsg_B", "own", True, True)])
-        self.checklist(a, 30)
-        self.assertEqual(self.outcome(c)[1:], [(thread, "waiting", False, False)])
-        self.send(a, "post_message", "needs_you")  # 進捗ではない
-        self.checklist(a, 16)
-        self.assertEqual(self.outcome(c)[1:], [(thread, "none", False, False), (thread, "waiting", False, False)])
-        self.send(a, "post_message", event="PostToolUseFailure")
-        self.assertEqual(self.outcome(c)[-1], (thread, "failed", False, False))
-        self.send(a, "post_message", text="依頼を確認しました。途中経過も送ります")  # 依頼への返事も progress だが、途中経過ではない
-        self.send(b, "post_message")  # ほかのスレッドの表示は、このスレッドを促した結果にしない
-        self.assertEqual(self.outcome(c)[-2:], [(thread, "failed", False, False), ("cmsg_B", "own", True, True)])
-        self.send(a, "post_message")
-        self.assertEqual([t for t in self.outcome(c) if t[0] == thread], [(thread, "none", False, False), (thread, "sent", True, True)])
-        self.checklist(a, 16)
-        self.send(a, "message_coordinator")  # 0.63.0 より前の連絡は、表示に数えない
-        self.assertEqual(self.outcome(c)[-1], (thread, "sent", True, False))
-        run = lambda *args: subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "effects", *args], cwd=self.root, env=c, capture_output=True, text=True, encoding="utf-8")
-        self.assertIn("進捗の連絡）\t3\t2\t0\t1\t0\t3\n", run().stdout)
-        out = run("progress")
-        self.assertIn("進捗の連絡を促した件と、自分から表示した件 5 件", out.stdout, out.stderr)
-        self.assertEqual(out.stdout.count("スレッド cmsg_B\t促す前に表示した"), 2)
-        self.assertEqual((out.stdout.count("連絡：なし"), out.stdout.count("作業中のスレッドかチャットへの表示：")), (1, 2))
-        with mock.patch.dict(os.environ, c, clear=True):
-            self.assertFalse([r for r in events.read(events.db_path()) if "秘密" in str(r["summary"])])  # 本文は保存しない
-            self.assertEqual({t["name"]: t["count"] for t in events.totals(events.db_path())["threads"]}[thread], 9)  # 届いた依頼 1 件と、操作 8 件。促した行は、操作の件数に足さない
+            found, size, unread = events.find(events.db_path())
+            self.assertEqual((size, unread, {r["name"] for r in found}), (4, [], {"cmsg_A", "cse_b"}))
+            self.assertEqual([r["summary"] for r in events.find(events.db_path(), 2)[0]], ["c2", "c1"])
+        out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "events", "--thread", "cmsg_A"], cwd=self.root, env=b, capture_output=True, text=True, encoding="utf-8")
+        self.assertIn("条件に合うログ 3 件", out.stdout, out.stderr)
+        self.assertNotIn("cse_b", out.stdout)
 
     def test_coordinator_told_about_a_thread_is_not_counted_as_that_thread(self):
         a, c = self.machine("cse_a"), self.machine("cse_c")
@@ -512,11 +225,11 @@ class Library(unittest.TestCase):
         self.hook(a, hook_event_name="UserPromptSubmit", prompt=told.replace("thread-activity", "mention"))
         self.hook(c, hook_event_name="UserPromptSubmit", prompt=told)
         with mock.patch.dict(os.environ, c, clear=True):
-            self.assertEqual([r["thread"] for r in events.recent(events.db_path(), 1)], [None])
+            self.assertEqual([r["thread"] for r in events.find(events.db_path(), 1)[0]], [None])
             events.record_here(kind="prompt", thread="cmsg_A", summary=told)  # 0.45.0 が保存した行
             events.record_here(kind="prompt", thread="cmsg_A", summary=told.replace("thread-activity", "thread-message"))  # 0.45.1 が保存した行
             events.record_here(kind="prompt", thread="cmsg_A", summary=told.replace("thread-activity", "mention"))
-            self.assertEqual([(t["name"], t["count"]) for t in events.totals(events.db_path())["threads"]], [("cmsg_A", 1), ("cse_c", 4)])
+            self.assertEqual(self.counts(), [("cmsg_A", 1), ("cse_c", 4)])
 
     def pc(self, *rows):
         """PC の events.db に行を足す。rows は (セッション, 件数, プロジェクト)。プロジェクトが None なら、プロジェクトを使わない作業。"""
@@ -538,9 +251,13 @@ class Library(unittest.TestCase):
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         return out.stdout, json.loads(r.stdout)["hookSpecificOutput"]["updatedToolOutput"][0]["text"] if r.stdout else out.stdout
 
+    def counts(self):
+        """スレッドごとの、ログの行の件数。"""
+        return sorted(collections.Counter(r["name"] for r in events.find(events.db_path(), 10**6)[0]).items())
+
     def totals_of(self, env):
         with mock.patch.dict(os.environ, env, clear=True):
-            return [(t["name"], t["count"]) for t in events.totals(events.db_path())["threads"]]
+            return self.counts()
 
     def test_pc_thread_is_counted_after_collecting_and_never_twice(self):
         cloud = self.machine("cse_a")
@@ -550,7 +267,11 @@ class Library(unittest.TestCase):
         self.assertIn(events.PACK, raw)
         self.assertNotIn(events.PACK, told)  # ログの中身は、会話に渡さない
         self.assertIn("受け取った 50 件のうち、新しい分は 50 件", told)
-        self.assertEqual(self.totals_of(cloud), [("cse_a", 1), ("cmsg_s1（PC）", 50)])
+        self.assertEqual(dict(self.totals_of(cloud)), {"cse_a": 1, "cmsg_s1（PC）": 50})
+        with mock.patch.dict(os.environ, cloud, clear=True):
+            self.assertEqual(list(events.collected(events.db_path()).values()), [50])
+        shown = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "events"], cwd=self.root, env=cloud, capture_output=True, text=True, encoding="utf-8").stdout
+        self.assertRegex(shown, r"回収済みの PC のログ：\w+ は番号 50 まで")
         self.assertIn("新しい分は 0 件", self.fetch(pc, cloud)[1])
         self.pc(("s1", 3, "chan_1"))
         self.assertIn("新しい分は 3 件", self.fetch(pc, cloud, after=50)[1])
@@ -595,7 +316,7 @@ class Library(unittest.TestCase):
         procs = [subprocess.Popen([sys.executable, "-c", code], env=self.machine(n)) for n in ("cse_a", "cse_b")]
         self.assertEqual([p.wait() for p in procs], [0, 0])
         with mock.patch.dict(os.environ, self.machine("cse_c"), clear=True):
-            self.assertEqual([t["count"] for t in events.totals(events.db_path())["threads"]], [50, 50])
+            self.assertEqual([n for _, n in self.counts()], [50, 50])
 
     def test_what_failed_can_be_read_from_another_thread(self):
         a, b = self.machine("cse_a"), self.machine("cse_b")
@@ -605,11 +326,12 @@ class Library(unittest.TestCase):
         self.hook(a, hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "x"}, tool_response="秘密の出力")
         self.assertNotIn("秘密の出力".encode(), next(self.library.glob("*/cse_a.db")).read_bytes())
         with mock.patch.dict(os.environ, b, clear=True):
-            groups, unread = events.failures(events.db_path())
-        self.assertEqual([(g["count"], g["threads"]) for g in groups], [(1, ["cse_a"]), (2, ["cse_a"])])
-        self.assertTrue(groups[0]["error"].startswith("Exit code 1") and groups[0]["error"].endswith("KeyError: 'id'") and len(groups[0]["error"]) <= events.ERROR_MAX)
-        out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "failures"], cwd=self.root, env=b, capture_output=True, text=True, encoding="utf-8")
-        self.assertIn("失敗した操作 3 件、2 種類", out.stdout, out.stderr)
+            found, size, _ = events.find(events.db_path(), failed=True)
+            self.assertEqual(events.find(events.db_path(), text="KeyError")[1], 1)
+        self.assertEqual((size, {r["name"] for r in found}), (3, {"cse_a"}))
+        self.assertTrue(found[-1]["error"].startswith("Exit code 1") and found[-1]["error"].endswith("KeyError: 'id'") and len(found[-1]["error"]) <= events.ERROR_MAX)
+        out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "events", "--failed"], cwd=self.root, env=b, capture_output=True, text=True, encoding="utf-8")
+        self.assertIn("条件に合うログ 3 件", out.stdout, out.stderr)
         self.assertIn("エラー：git のリポジトリの中で\n実行してください", out.stdout)
 
     def test_failures_are_shown_without_terminal_colors(self):
@@ -623,9 +345,8 @@ class Library(unittest.TestCase):
         with mock.patch.dict(os.environ, a, clear=True):
             stored = [r["error"] for r in events.read(events.db_path())]
         self.assertTrue("\x1b[\n…\n[22mz" in stored[0], stored[0])
-        out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "failures"], cwd=self.root, env=a, capture_output=True, text=True, encoding="utf-8")
-        self.assertIn("失敗した操作 3 件、2 種類", out.stdout, out.stderr)  # 色だけが違うエラーは、1 種類
-        self.assertIn("エラー：FAIL a.test.ts > 合計 [2 件]\n", out.stdout)
+        out = subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "events", "--failed"], cwd=self.root, env=a, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.stdout.count("エラー：FAIL a.test.ts > 合計 [2 件]、"), 2, out.stderr)
         self.assertIn("x\n…\nz", out.stdout)
         self.assertNotIn("\x1b", out.stdout)
         self.assertNotIn("[22m", out.stdout)
@@ -651,16 +372,18 @@ class Library(unittest.TestCase):
         self.wake(a, ("true", "human", "principal", "3", "長" * 1500), reason="decision-chosen")
         self.tool(a, 3)
         with mock.patch.dict(os.environ, c, clear=True):
-            found, unread = events.said(events.db_path())
-            self.assertEqual([(s["name"], s["text"]) for s in found], [("cmsg_A", "長" * 999 + "…"), ("cmsg_A", "これ、 古い <UI> だよ？")])
-            talk, tools = events.said_after(events.db_path(), found[1]["key"])
-            self.assertEqual([(r["summary"], r["success"]) for r in tools], [("c1", 1), ("c2", 0)])
-            self.assertEqual(events.said_after(events.db_path(), "cse_a:0"), (None, []))
-            self.assertEqual({t["name"]: t["count"] for t in events.totals(events.db_path())["threads"]}["cmsg_A"], 8)  # 発言の本文は、操作の件数に足さない
-        run = lambda *args: subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "said", *args], cwd=self.root, env=c, capture_output=True, text=True, encoding="utf-8")
-        self.assertIn("利用者の発言 2 件（新しい順に 1 件）", run("1").stdout)
-        self.assertIn("次の発言までの操作 2 件（古い順）", run("--after", found[1]["key"]).stdout)
+            found, size, _ = events.find(events.db_path(), kind="said")
+            self.assertEqual([(r["name"], r["summary"]) for r in found], [("cmsg_A", "これ、 古い <UI> だよ？"), ("cmsg_A", "長" * 999 + "…")])
+            later = events.find(events.db_path(), 2, after=found[0]["key"])
+            self.assertEqual([(r["summary"], r["success"]) for r in later[0]], [("c1", 1), ("c2", 0)])
+            self.assertEqual(events.find(events.db_path(), kind="tool", after=found[0]["key"])[1], 3)  # ほかのスレッドの操作は、含まない
+            self.assertEqual(events.find(events.db_path(), after="cse_a:0"), ([], None, []))
+        run = lambda *args: subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "events", *args], cwd=self.root, env=c, capture_output=True, text=True, encoding="utf-8")
+        self.assertIn("条件に合うログ 2 件（時刻は", run("1", "--kind", "said").stdout)
+        self.assertIn("のうち、新しい方から 1 件", run("1", "--kind", "said").stdout)
+        self.assertIn("のうち、古い方から 1 件", run("1", "--after", found[0]["key"]).stdout)
         self.assertNotEqual(run("--after", "cse_a:0").returncode, 0)
+        self.assertIn("said は", run("--kind", "sai").stdout)  # 種類の名前を誤ったら、一覧を示す
 
     def on_pc(self, session, later, text, thread="cmsg_A"):
         """PC のスレッドが、クラウドの発言の later 秒後に受け取った発言。thread が None なら、どのスレッドの物か分からない。"""
@@ -672,7 +395,7 @@ class Library(unittest.TestCase):
 
     def listed(self, env):
         with mock.patch.dict(os.environ, env, clear=True):
-            return [(s["name"], s["text"]) for s in reversed(events.said(events.db_path())[0])]
+            return [(r["name"], r["summary"]) for r in events.find(events.db_path(), kind="said")[0]]
 
     def test_a_message_that_also_reached_the_pc_is_listed_once(self):
         a = self.machine("cse_a")
@@ -716,10 +439,12 @@ class Library(unittest.TestCase):
         ask(b, "session_a", "ログはありません")
         self.assertNotIn("秘密の会話".encode(), next(self.library.glob("*/cse_b.db")).read_bytes())
         with mock.patch.dict(os.environ, b, clear=True):
-            rep = {t["name"]: (t["count"], t["tokens"]) for t in events.totals(events.db_path())["threads"]}
-        self.assertEqual(rep, {"cmsg_A": (1, [201, 2010, 402, 603]), "cse_b": (3, None), "cse_c": (1, None), "cse_old": (0, [10, 100, 20, 30])})
+            found = events.find(events.db_path(), kind="usage")[0]
+        columns = ("name", "model", "input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens", "summary")
+        newest = {(r["name"], r["model"]): tuple(r[c] for c in columns[2:6]) for r in sorted(found, key=lambda r: r["summary"])}  # summary は、累積の時刻
+        self.assertEqual(newest, {("cmsg_A", "opus"): (200, 2000, 400, 600), ("cmsg_A", "haiku"): (1, 10, 2, 3), ("cse_old", "opus"): (10, 100, 20, 30)})
 
-    def test_rows_are_counted_per_version_and_old_files_are_kept(self):
+    def test_rows_have_a_version_and_old_files_are_kept(self):
         a = self.machine("cse_a")
         folder = self.library / events.LOGS
         folder.mkdir()
@@ -729,10 +454,16 @@ class Library(unittest.TestCase):
         con.commit()
         con.close()
         with mock.patch.dict(os.environ, a, clear=True):
-            self.assertEqual(events.failures(events.db_path())[0][0]["error"], None)  # 列を足す前に読む
+            self.assertEqual(events.find(events.db_path(), failed=True)[0][0]["error"], None)  # 列を足す前に読む
             self.tool(a, 1)
-            versions = events.totals(events.db_path())["versions"]
-        self.assertEqual(versions, [dict(version=None, count=1, failed=1), dict(version=events.version(), count=1, failed=0)])
+            found = events.find(events.db_path())[0]
+        self.assertEqual([(r["version"], r["success"]) for r in found], [(None, 0), (events.version(), 1)])
+
+    def test_a_tool_that_was_removed_is_told_while_the_old_server_is_down(self):
+        a = self.machine("cse_a")
+        failed = lambda tool, error: self.hook(a, hook_event_name="PostToolUseFailure", tool_name=f"mcp__plugin_agent-coordinator_agent-coordinator__{tool}", tool_input={}, error=error)
+        self.assertIn(hook.GONE, failed("totals", "The plugin's server is not running on the tool container"))
+        self.assertEqual(failed("totals", "ほかの失敗"), "")
 
     def test_unwritable_library_falls_back_to_the_machine(self):
         env = self.machine("cse_a")
@@ -741,15 +472,15 @@ class Library(unittest.TestCase):
         (self.library / events.LOGS).unlink()
         self.tool(env, 2)
         with mock.patch.dict(os.environ, env, clear=True):
-            self.assertEqual([(t["name"], t["count"]) for t in events.totals(events.db_path())["threads"]], [("cse_a", 2)])
+            self.assertEqual(self.counts(), [("cse_a", 2)])
 
     def test_a_broken_file_is_reported_and_the_rest_is_counted(self):
         env = self.machine("cse_a")
         self.tool(env, 1)
         (self.library / events.LOGS / "cse_x.db").write_bytes(b"x" * 5000)
         with mock.patch.dict(os.environ, env, clear=True):
-            rep = events.totals(events.db_path())
-        self.assertEqual(([t["count"] for t in rep["threads"]], rep["unread"]), ([1], ["cse_x"]))
+            found, size, unread = events.find(events.db_path())
+        self.assertEqual((size, unread), (1, ["cse_x"]))
 
     def test_the_pc_keeps_its_own_file(self):
         for extra in ({"CLAUDE_CODE_REMOTE": ""}, {"CLAUDE_CODE_PROJECTS_SESSION": ""}, {"AGENT_COORDINATOR_LIBRARY": str(self.root / "none")}):
@@ -766,7 +497,7 @@ class Concurrency(unittest.TestCase):
                 p.stdin.write(json.dumps({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": f"c{i}"}, "cwd": tmp}))
                 p.stdin.close()
             self.assertEqual({p.wait() for p in procs}, {0})
-            self.assertEqual(len(events.recent(pathlib.Path(tmp) / "events.db", 100)), 30)
+            self.assertEqual(len(events.find(pathlib.Path(tmp) / "events.db", 100)[0]), 30)
 
     def test_parallel_writers_lose_no_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -775,10 +506,17 @@ class Concurrency(unittest.TestCase):
                     "for k in range(40): events.record(pathlib.Path(sys.argv[1]), kind='tool', summary=sys.argv[2] + str(k))\n") % str(PLUGIN / "scripts")
             procs = [subprocess.Popen([sys.executable, "-c", code, str(db), f"p{i}-"]) for i in range(6)]
             self.assertEqual({p.wait() for p in procs}, {0})
-            self.assertEqual(len(events.recent(db, 1000)), 240)
+            self.assertEqual(len(events.find(db, 1000)[0]), 240)
 
 
 class HooksJson(unittest.TestCase):
+    def test_no_more_hooks_and_tools_than_needed(self):
+        """減らした数を、増やさない。増やすときは、責務に必要な理由を PR に書いて、この数を変える。"""
+        import mcp
+        groups = json.loads((PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"].values()
+        self.assertEqual(sum(len(g["hooks"]) for event in groups for g in event), 22)
+        self.assertEqual(len(mcp.TOOLS), 12)
+
     def test_recording_hooks_are_registered_and_exist(self):
         hooks = json.loads((PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]
         for event in ("PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "Stop", "SubagentStop", "PreCompact", "Notification"):

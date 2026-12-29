@@ -46,42 +46,50 @@ class Notices(unittest.TestCase):
     def files(self):
         return [p.name for p in (self.root / "data").rglob("notices/*/*")]
 
-    def test_work_stops_until_the_comment_is_opened(self):
+    def later(self, seconds=None):
+        """前に知らせてから、時間がたったことにする。"""
+        for p in (self.root / "data").rglob("notices/*/*"):
+            slug, *times = p.read_text(encoding="utf-8").split()
+            p.write_text("\n".join([slug, *(str(float(t) - (seconds or check_notices.REMIND_SECONDS + 1)) for t in times)]), encoding="utf-8")
+
+    def test_no_operation_is_stopped_until_the_comment_is_opened(self):
         self.assertIsNone(self.use())
         text = self.arrive(notice())
         self.assertIn(A, text)
         self.assertIn(SLUG, text)
-        for tool in ("Bash", "Write", "mcp__hearthbot__post_message"):
-            decision, reason = self.use(tool)
-            self.assertEqual(decision, "deny")
-            self.assertIn(A, reason)
-        self.assertIsNone(self.use("ToolSearch", query="read_comments"))  # コメントを読む準備は止めない
+        self.assertIsNone(self.use())  # 知らせた直後は、繰り返さない
+        for tool in ("Bash", "mcp__hearthbot__post_message", "Read"):
+            self.later()
+            decision, text = self.use(tool)
+            self.assertEqual((tool, decision, A in text, SLUG in text), (tool, None, True, True))
+            self.assertIsNone(self.use(tool))
+        self.later()
+        self.assertIsNone(self.use())  # REMIND_MAX 回で終える
+        self.assertEqual(self.files(), [])
+
+    def test_the_reminder_ends_when_the_comment_is_opened(self):
+        self.arrive(notice())
+        self.later()
+        self.assertIsNone(self.use("ToolSearch", query="read_comments"))  # コメントを読む準備では、繰り返さない
         self.assertIsNone(self.use("ReadNotifications"))
         self.assertIsNone(self.use("mcp__claude-artifacts__read_comments", slug=SLUG, thread=A))
         self.assertIsNone(self.use())
         self.assertEqual(self.files(), [])
 
-    def test_reading_goes_on_and_is_told_about_the_comment(self):
-        self.arrive(notice())
-        for tool in ("Read", "Grep", "mcp__claude-artifacts__db_list", "mcp__claude-artifacts__db_get", "mcp__memory__memory_read", "mcp__hearthbot__read_thread", "WebSearch"):
-            decision, text = self.use(tool, path="docs")
-            self.assertEqual((tool, decision, A in text), (tool, None, True))
-        for tool in ("Bash", "Edit", "mcp__claude-artifacts__db_write", "mcp__memory__memory_write", "mcp__claude-artifacts__publish_files", "mcp__hearthbot__post_message", "mcp__x__readjust"):
-            self.assertEqual((tool, self.use(tool, path="docs")[0]), (tool, "deny"))
-        self.assertEqual(self.files(), [A])
-
     def test_every_comment_has_to_be_opened(self):
         found = [{"notification_id": "n", "origin": "trigger_fire", "queued_at": "2026-12-27T02:08:09Z", "content": notice(t)} for t in (A, B)]
         self.arrive({"notifications": found, "remaining": 0})  # Claude Code の型（ReadNotificationsOutput）
+        self.later()
         self.assertIsNone(self.use("mcp__claude-artifacts__read_comments", thread=A))
         decision, reason = self.use()
-        self.assertEqual(decision, "deny")
+        self.assertIsNone(decision)
         self.assertIn(B, reason)
         self.assertNotIn(A, reason)
 
     def test_a_notice_that_starts_the_turn_counts_too(self):
         self.assertIn(A, self.hook("UserPromptSubmit", prompt=notice())["additionalContext"])
-        self.assertEqual(self.use()[0], "deny")
+        self.later()
+        self.assertIn(A, self.use()[1])
 
     def test_a_quoted_notice_in_a_message_is_not_a_notice(self):
         self.assertIsNone(self.hook("UserPromptSubmit", prompt=notice().replace("webhook-payload", "code")))
@@ -108,10 +116,11 @@ class Notices(unittest.TestCase):
         plain = {**self.env, "CLAUDE_CODE_PROJECTS_SESSION": "", "CLAUDE_CODE_REMOTE": "", "AGENT_COORDINATOR_ROLE": "thread"}
         self.assertIsNone(self.hook("PreToolUse", env=plain, tool_name="Bash", tool_input={}))  # 通知の仕組みが無い会話
 
-    def test_a_comment_that_cannot_be_opened_does_not_stop_the_work_forever(self):
+    def test_a_number_saved_by_an_older_version_is_reminded(self):
         path = self.root / A
-        path.write_text(SLUG, encoding="utf-8")
-        self.assertEqual([check_notices.stop(path, 1000 + t) for t in (0, 1, 10, 11, 20, 21, 30)], [True] * 6 + [False])
+        for old in (SLUG, "-"):  # 0.69.0 は、番号だけを保存した
+            path.write_text(old, encoding="utf-8")
+            self.assertEqual([check_notices.remind(path, 1000 + t) for t in (0, 1, 61)], [old.strip("-"), None, old.strip("-")])
 
     def test_other_conversations_are_left_alone(self):
         self.arrive(notice())

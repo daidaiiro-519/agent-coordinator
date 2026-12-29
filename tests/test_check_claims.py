@@ -123,14 +123,6 @@ class Claims(unittest.TestCase):
         self.assertIn("担当中の作業 1 件", text)
         self.assertIn("ログイン", text)
 
-    def test_claims_are_not_counted_as_operations(self):
-        self.cli(self.a, "claim", "検索画面", "ボタンの変更")
-        self.ask(self.b)
-        self.edit(self.b)
-        self.cli(self.a, "claim", "--end")
-        with mock.patch.dict(os.environ, self.a, clear=True):
-            self.assertEqual(events.totals(events.db_path())["threads"], [])
-
     def test_a_long_list_keeps_the_newest(self):
         with mock.patch.dict(os.environ, self.a, clear=True):
             for n in range(40):

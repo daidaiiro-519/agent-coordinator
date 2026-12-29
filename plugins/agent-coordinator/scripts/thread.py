@@ -18,31 +18,17 @@ thread.py end <名前>
 thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧に足し、一覧の全部を出す
 thread.py accept <名前> --done <番号>    その番号の指摘を確認済みにし、一覧の全部を出す
 thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
-thread.py events [件数]    このリポジトリの記録（events.db）の新しい順の件数（既定 30）を、古い順に表示する
-thread.py cost    このリポジトリのスレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）と、初回の文脈の書き込みの割合と、終わった直後に別のスレッドを始めた組を出す
-thread.py failures [件数]    全部のリポジトリの記録の、失敗した操作を、エラーの内容ごとに新しい順で出す（既定 20）
-thread.py effects [<hook の名前> [件数]]    hook ごとの、操作を止めた回数と、止めた後の結果（直した ・ 同じ内容で送り直したなど）と時間を出す。<hook の名前> を渡すと、その hook が止めた 1 件ずつの前後を、新しい順で出す（既定 20）。進捗の連絡を促した回数と結果も出し、1 件ずつの時刻は progress を渡す
-thread.py said [件数]    Claude Projects で利用者が書いた発言の本文を、番号 ・ スレッド ・ 日時を付けて新しい順で出す（既定 20）
-thread.py said --after <番号> [件数]    その発言の後、次の発言までの操作を、古い順で出す（既定 30）
-thread.py remarks [件数]    保存した利用者の指摘の原文を、番号 ・ 適用範囲 ・ スレッド ・ 日時を付けて新しい順で出す（既定は全部）
-thread.py remark <適用範囲> <指摘の原文> [<日時>]    利用者の指摘を保存する。<日時> は時差を付けた形（2026-01-31T18:00+09:00）。渡さなければ今
-thread.py remark --cancel <番号>    その番号の指摘を取り消す
+thread.py events [件数] [--kind <種類>] [--thread <スレッド>] [--text <語>] [--failed] [--after <番号>]    条件に合うログの行を、日時 ・ スレッド ・ 番号を付けて、古い順で出す（既定は新しい方から 30）。--after は、その行の後の、同じ会話の行
 thread.py claims    担当中の作業を、スレッド ・ 対象 ・ 開始日時を付けて、始めた順で出す（終えた作業は含まない）
 thread.py claim <対象> <内容>    この会話が担当する作業を保存し、ほかのスレッドが担当中の作業を出す
 thread.py claim --end [<番号>]    この会話の担当を終える（番号を渡せば、その 1 件）
-thread.py pendings    利用者の確認を待っている物と、担当中の作業を、スレッド ・ 日時 ・ リンクを付けて出す
-thread.py pending <内容> [<URL>]    この会話が利用者に頼んだ確認を保存する。<URL> は、利用者が答える場所
-thread.py pending --end [<番号>]    この会話の確認待ちを終える（番号を渡せば、その 1 件）
-thread.py totals    全部のリポジトリの記録の、スレッドごとの件数と時間とトークン、バージョンごとの件数を出す（Claude Projects のクラウドでは、ライブラリに保存した全部のスレッド）
 thread.py export <プロジェクトの id> [<番号>]    PC で、そのプロジェクトのスレッドの記録を、ライブラリに保存するための文にして出す（番号より後の分）
 thread.py sweep    PR が MERGED か CLOSED のスレッドを片づける（変更の残る worktree は残して知らせる）
 """
 import datetime, os, pathlib, re, subprocess, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import effects
 import events
-import pending
 import pulls
 from drivers import DRIVERS
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "hooks"))
@@ -86,53 +72,6 @@ def log(root, kind, thread, summary, **extra):
         pass
 
 
-def show_cost():
-    rep = events.cost_report(events.db_path(), events.repo_root(repo()))
-    if not rep["threads"]:
-        print("記録がありません（スレッドの停止の記録が、まだ無い）。")
-        return
-    print("スレッド\t実行環境\tモデル\tセッション\tマージ\t受け入れの指摘\t入力\t読み\t書き\t出力\t費用の目安(k)\t初回の書き(k)\t期限切れの書き直し(回)\t期限切れの書き(k)")
-    for t in rep["threads"]:
-        head = f"{t['name']}\t{t['tool']}\t{t['model'] or '-'}\t{t['sessions'] if t['tokens_known'] else '-'}\t{t['prs']}\t{t['accepts']}"
-        if not t["tokens_known"]:
-            print(head + "\t-" * 8)
-            continue
-        i, r, w, o = t["tokens"]
-        print(f"{head}\t{i}\t{r}\t{w}\t{o}\t{t['cost'] / 1000:.0f}\t{'-' if t['first_write'] is None else format(t['first_write'] / 1000, '.0f')}\t{t['expired']}\t{t['expired_write'] / 1000:.0f}")
-    if any(not t["tokens_known"] for t in rep["threads"]):
-        print("トークンが「-」のスレッドは、トークンを読めなかった（手元に会話の記録が無い）")
-    total, first, base = rep["total_cost"], rep["first_write_cost"], rep["first_base_cost"]
-    print(f"合計 費用の目安 {total / 1000:.0f}k（基準入力トークン換算：読み 0.1、書き 2、出力 5）" if total else "合計 0")
-    if base:
-        print(f"初回の文脈の書き込みは {first / 1000:.0f}k（会話の記録を読めたセッションの費用 {base / 1000:.0f}k の {first / base:.0%}）")
-    if rep["expired"]:
-        print(f"キャッシュの期限（1 時間）を超えてあいた後に、文脈を読み直した：{rep['expired']} 回、書き込み {rep['expired_write_cost'] / 1000:.0f}k（費用の目安の {rep['expired_write_cost'] / total:.0%}）" if total else "")
-    if rep["unknown"]:
-        print(f"会話の記録が読めず、初回の書き込みを数えなかったセッション：{rep['unknown']} 件")
-    for name, prev, gap in rep["reused"]:
-        print(f"終わった直後に新しく始めた：{name}（{prev} の終わりから {gap // 60} 分後）")
-
-
-def show_totals():
-    rep = events.totals(events.db_path())
-    if not rep["threads"] and not rep["unread"]:
-        print("ログがありません。")
-        return
-    at = lambda ts: datetime.datetime.fromtimestamp(ts).astimezone().strftime("%m-%d %H:%M")
-    print(f"スレッド\t件数\t失敗\t最初（{datetime.datetime.now().astimezone().tzname()}）\t最後\tツールの実行時間(分)\tトークン（入力 / キャッシュの読み / 書き / 出力）")
-    for t in rep["threads"]:
-        print(f"{t['name']}\t{t['count']}\t{t['failed']}\t{at(t['start'])}\t{at(t['end'])}\t{t['tool_ms'] / 60000:.1f}\t{sum(t['tokens']):,}（{' / '.join(f'{n:,}' for n in t['tokens'])}）" if t["tokens"] else f"{t['name']}\t{t['count']}\t{t['failed']}\t{at(t['start'])}\t{at(t['end'])}\t{t['tool_ms'] / 60000:.1f}\t未保存")
-    done = rep["threads"]
-    print(f"合計 {len(done)} スレッド、{sum(t['count'] for t in done)} 件、失敗 {sum(t['failed'] for t in done)} 件、ツールの実行時間 {sum(t['tool_ms'] for t in done) / 60000:.1f} 分")
-    print("バージョンごと（件数、失敗）：" + "、".join(f"{v['version'] or '0.46 以前'}：{v['count']}、{v['failed']}" for v in rep["versions"]))
-    if rep["unread"]:
-        print(f"読めなかったログ（合計に含まない）：{'、'.join(rep['unread'])}")
-    if events.library():
-        last = list(rep["pcs"].values())
-        print(f"PC で動いたスレッド：{'回収済みの分だけを含む' if last else 'まだ回収していない'}。新しい分は、PC を使ったスレッドが、PC のツール export に after {last[0] if len(last) == 1 else 0} を渡して回収する")
-        print("クラウドのスレッドのトークンは、最後に取得した時点の累積。最新にするには、list_events に session_id（スレッドのセッションの id。cse_ は session_ に変える）、kinds [\"result\"]、limit 100 を渡す（hook が保存する）。結果が 0 件なら、before_id で前のページを取得する")
-
-
 def export(project, after=0):
     if pulls.cloud():
         fail("export は、PC のツールで行う（クラウドのログは、もうライブラリにある）")
@@ -144,119 +83,10 @@ def export(project, after=0):
     print(text)
 
 
-def show_failures(limit):
-    groups, unread = events.failures(events.db_path())
-    print(f"失敗した操作 {sum(g['count'] for g in groups)} 件、{len(groups)} 種類" + (f"（新しい順に {limit} 種類）" if len(groups) > limit else ""))
-    for g in groups[:limit]:
-        r = g["last"]
-        when = datetime.datetime.fromtimestamp(r["ts"]).astimezone().strftime("%m-%d %H:%M:%S %Z")
-        print(f"\n{g['count']} 件\t{g['tool'] or '-'}\tスレッド {'、'.join(g['threads'])}\t最後 {when}\tバージョン {r.get('version') or '0.46 以前'}\tセッション {r['source'] or r['session'] or '-'}")
-        if r["summary"]:
-            print(f"操作：{events.plain(r['summary'])}")
-        print(f"エラー：{g['error'] or '（保存していない）'}")
-    if unread:
-        print(f"読めなかったログ：{'、'.join(unread)}")
-
-
 RESULTS = dict(changed="内容を直して送り直した", same="同じ内容で送り直した", none="1 時間以内に送り直していない", waiting="まだ送り直していない（止めてから 1 時間以内）")
 
 
 TOLD = dict(failed="失敗", none="なし", waiting="まだ（促してから 1 時間以内）")
-
-
-def show_effects(hook=None, limit=20):
-    seconds = lambda ms: "-" if ms is None else f"{ms / 1000:.0f}"
-    if hook is None:
-        found, unread = effects.report(events.db_path())
-        names = {**effects.HOOKS, **effects.PAST}
-        print("hook\t内容\t止めた回数\t直した\t同じ内容で送り直した\t送り直していない\tまだ（1 時間以内）\t求めた操作をした\t送り直すまでの時間の合計(秒)\t中央値(秒)")
-        for r in found:
-            print(f"{r['hook']}\t{names.get(r['hook'], '-')}\t{r['stops']}\t{r['changed']}\t{r['same']}\t{r['none']}\t{r['waiting']}\t{'-' if r['asked'] is None else r['asked']}\t{seconds(r['ms'])}\t{seconds(r['middle'])}")
-        print("1 回の送信を、いくつもの hook が止めることがある。「求めた操作をした」は、内容の修正ではなく、先に別の操作（担当の保存、コメントの確認）を求める hook だけで数える。0.56.0 より前の停止は含まない")
-        told, _ = effects.progress(events.db_path())
-        count = lambda *results: sum(t["result"] in results for t in told)
-        print("\n進捗の案内\t促した回数\t連絡した\t連絡に失敗した\t連絡していない\tまだ（1 時間以内）\t作業中のスレッドかチャットに表示した")
-        print(f"{effects.PROGRESS}（作業の区切りと待機の前、チャットでの、進捗の連絡）\t{len(told) - count('own')}\t{count('sent')}\t{count('failed')}\t{count('none')}\t{count('waiting')}\t{sum(bool(t['shown']) for t in told)}")
-        print("前の連絡から進んでいないとき、作業が全部終わったときは、連絡しないのが正しい。0.59.1 より前の案内は含まない。0.63.0 より前は、コーディネーターに連絡し、表示されなかった。表示した回数は、促す前に自分から表示した物も含む")
-    elif hook == effects.PROGRESS:
-        found, unread = effects.progress(events.db_path())
-        when = lambda ts: datetime.datetime.fromtimestamp(ts).astimezone().strftime("%m-%d %H:%M:%S %Z")
-        print(f"進捗の連絡を促した件と、自分から表示した件 {len(found)} 件" + (f"（新しい順に {limit} 件）" if len(found) > limit else "（新しい順）" if found else ""))
-        for t in found[:limit]:
-            if t["result"] == "own":
-                print(f"\n{when(t['ts'])}\tスレッド {t['name']}\t促す前に表示した")
-                continue
-            print(f"\n{when(t['ts'])}\tスレッド {t['name']}\t{'チャットへの状況の投稿' if t['chat'] else '待機の前' if t['wait'] else '作業の区切り'}、{t['minutes']} 分\n連絡：{when(t['sent']) if t['sent'] else TOLD[t['result']]}")
-            if t["sent"]:
-                print(f"作業中のスレッドかチャットへの表示：{when(t['shown']) if t['shown'] else 'なし'}")
-    else:
-        found, unread = effects.details(events.db_path(), hook)
-        if not found and hook not in effects.HOOKS:
-            fail(f"hook「{hook}」が無い。あるのは {'、'.join([*effects.HOOKS, effects.PROGRESS])}")
-        print(f"{hook} が止めた操作 {len(found)} 件" + (f"（新しい順に {limit} 件）" if len(found) > limit else "（新しい順）" if found else ""))
-        for d in found[:limit]:
-            when = datetime.datetime.fromtimestamp(d["ts"]).astimezone().strftime("%m-%d %H:%M:%S %Z")
-            print(f"\n{when}\tスレッド {d['name']}\t{d['operation']}\t{RESULTS[d['result']]}" + (f"（{seconds(d['ms'])} 秒後）" if d["ms"] is not None else "") + ("" if d["asked"] is None else "\t求めた操作をした" if d["asked"] else "\t求めた操作はしていない"))
-            print(f"止める前：{d['before']}")
-            if d["result"] == "changed":
-                print(f"止めた後：{d['after']}")
-                for old, new in d["changes"]:
-                    print(f"変わった箇所：「{old}」から「{new}」")
-    if unread:
-        print(f"読めなかったログ：{'、'.join(unread)}")
-
-
-def show_said(limit):
-    found, unread = events.said(events.db_path())
-    print(f"利用者の発言 {len(found)} 件" + (f"（新しい順に {limit} 件）" if len(found) > limit else "（新しい順）" if found else "。Claude Projects で、0.49.0 以降に届いた発言だけを保存している"))
-    for s in found[:limit]:
-        when = datetime.datetime.fromtimestamp(s["ts"]).astimezone().strftime("%m-%d %H:%M:%S %Z")
-        print(f"\n{when}\tスレッド {s['name']}\t番号 {s['key']}\n{s['text']}")
-    if unread:
-        print(f"読めなかったログ：{'、'.join(unread)}")
-
-
-def show_said_after(key, limit):
-    talk, tools = events.said_after(events.db_path(), key)
-    if not talk:
-        fail(f"番号 {key} の発言が無い。said で番号を確認する")
-    print(f"発言：{talk['summary']}\n次の発言までの操作 {len(tools)} 件" + (f"（古い順に {limit} 件）" if len(tools) > limit else "（古い順）" if tools else ""))
-    for r in tools[:limit]:
-        when = datetime.datetime.fromtimestamp(r["ts"]).astimezone().strftime("%m-%d %H:%M:%S %Z")
-        print(f"{when}\t{r['tool'] or '-'}\t{'失敗' if r['success'] == 0 else '成功'}\t{r['summary'] or ''}")
-
-
-def show_remarks(limit):
-    found, unread = events.remarks(events.db_path(), events.repo_root(os.getcwd()))
-    print(f"利用者の指摘 {len(found)} 件" + (f"（新しい順に {limit} 件）" if limit and len(found) > limit else "（新しい順）" if found else ""))
-    for r in found[:limit]:
-        print(f"\n{remark_date(r)}\t適用範囲 {r['scope']}\tスレッド {r['name']}\t番号 {r['key']}\n{r['text']}")
-    if unread:
-        print(f"読めなかったログ：{'、'.join(unread)}")
-
-
-def remark_date(r):
-    return datetime.datetime.fromtimestamp(r["ts"]).astimezone().strftime("%Y-%m-%d %H:%M %Z")
-
-
-def save_remark(scope, text, when=None):
-    if not scope.strip() or not text.strip():
-        fail("適用範囲と指摘の原文を渡す")
-    ts = None
-    if when:
-        at = datetime.datetime.fromisoformat(when)
-        if at.tzinfo is None:
-            fail(f"日時 {when} に時差が無い（例 2026-01-31T18:00+09:00）")
-        ts = at.timestamp()
-    saved = events.save_remark(events.repo_root(os.getcwd()), scope, text, ts)
-    print("指摘を保存した。以後、ほかの会話が変更を始めるとき（claim）に渡す" if saved else "同じ指摘を保存済み")
-
-
-def cancel_remark(key):
-    r = events.cancel_remark(events.repo_root(os.getcwd()), key)
-    if not r:
-        fail(f"番号 {key} の指摘が無い。remarks で番号を確認する")
-    print(f"取り消した。以後は提示しない：{r['text']}")
 
 
 def show_claims():
@@ -268,7 +98,43 @@ def show_claims():
         print(f"読めなかったログ：{'、'.join(unread)}")
 
 
-REMARKS_MAX = 9000  # claim の結果に入れる、過去の指摘の文字数
+KINDS = {
+    "tool": "操作", "said": "利用者の発言", "hook_stop": "hook が止めた操作（ツールの欄は hook の名前）", "stop": "応答の終わり（トークンの累積）", "usage": "クラウドのスレッドのトークンの累積",
+    "prompt": "届いた知らせ", "claim": "担当の開始", "claim_end": "担当の終了", "compact": "会話の要約", "thread_start": "ローカルのスレッドの開始", "thread_merge": "マージ", "accept": "受け入れの指摘",
+}
+OPTIONS = ("kind", "thread", "text", "after")
+
+
+def show_events(a):
+    """ログの行を、条件で取り出す。集計はしない。"""
+    given, count = {}, 30
+    while a:
+        if a[0].isdigit():
+            count, a = int(a[0]), a[1:]
+        elif a[0] == "--failed":
+            given["failed"], a = True, a[1:]
+        elif a[0].removeprefix("--") in OPTIONS and a[0].startswith("--") and len(a) > 1:
+            given[a[0][2:]], a = a[1], a[2:]
+        else:
+            fail(usage())
+    if given.get("after") and events.find(events.db_path(), after=given["after"])[1] is None:
+        fail(f"番号 {given['after']} の行が無い。番号は、ツール events の結果の、行の終わりにある")
+    root = subprocess.run(["git", "rev-parse"], capture_output=True).returncode == 0 and events.repo_root(os.getcwd()) or None
+    found, size, unread = events.find(events.db_path(), count, repo=root, **given)
+    print(f"条件に合うログ {size} 件（時刻は {datetime.datetime.now().astimezone().tzname()}）" + (f"のうち、{'古い' if given.get('after') else '新しい'}方から {len(found)} 件" if size > len(found) else ""))
+    for r in found:
+        when = datetime.datetime.fromtimestamp(r["ts"]).astimezone().strftime("%m-%d %H:%M:%S")
+        used = "、".join(f"{name} {r[c]:,}" for name, c in (("入力", "input_tokens"), ("キャッシュの読み", "cache_read_tokens"), ("書き", "cache_write_tokens"), ("出力", "output_tokens")) if r[c] is not None)
+        parts = [when, r["name"], r["kind"], r["tool"], {1: "成功", 0: "失敗"}.get(r["success"]), r["duration_ms"] and f"{r['duration_ms']} ms", events.plain(r["summary"]), r["error"] and f"エラー：{r['error']}", used and f"トークンの累積（{r['model'] or 'モデル不明'}）：{used}"]
+        print("- " + "、".join(str(p) for p in parts if p) + f"、番号 {r['key']}")
+    if not size:
+        print("種類（kind）：" + "、".join(f"{k} は{v}" for k, v in KINDS.items()))
+    if unread:
+        print(f"読めなかったログ：{'、'.join(sorted(set(unread)))}")
+    if given.get("kind") == "usage" and events.library():
+        print('クラウドのスレッドのトークンは、最後に取得した時点の累積。最新にするには、list_events に session_id（スレッドのセッションの id。cse_ は session_ に変える）、kinds ["result"]、limit 100 を渡す（hook が保存する）。結果が 0 件なら、before_id で前のページを取得する')
+    if pcs := events.collected(events.db_path()):
+        print("回収済みの PC のログ：" + "、".join(f"{pc} は番号 {last} まで" for pc, last in pcs.items()))
 
 
 def claim(target, work):
@@ -280,9 +146,6 @@ def claim(target, work):
     if others:
         print("\nほかのスレッドが担当中の作業。同じ対象を先に始めたスレッドがあれば、end で担当を終え、変更せずに依頼を渡す")
         print("\n".join("- " + events.claim_line(c) for c in others))
-    if found := events.new_remarks(root, session):
-        print(f"\n過去の指摘 {len(found)} 件（ユーザーの発言の原文、新しい順）。この作業に当てはまる物を選び、反しないように進める。終える前に、成果物をもう一度照合する")
-        print("\n".join(events.remark_lines(found, REMARKS_MAX)))
 
 
 def end_claim(key=None):
@@ -290,40 +153,6 @@ def end_claim(key=None):
     if key and not ended:
         fail(f"番号 {key} の担当が無い。claims で番号を確認する")
     print(f"担当を終えた {len(ended)} 件")
-
-
-def show_pendings():
-    root, session = events.repo_root(os.getcwd()), events.session_id()
-    found, unread = pending.pendings(events.db_path(), root, session)
-    print(f"利用者の確認待ち {len(found)} 件")
-    for p in found:
-        print(f"- {pending.line(p)}、番号 {p['key']}{'（この会話）' if p['mine'] else ''}")
-    if unread:
-        print(f"読めなかったログ：{'、'.join(unread)}")
-    show_claims()
-
-
-def save_pending(what, url=""):
-    if not what.strip():
-        fail("頼む確認の内容を渡す")
-    if url and not url.startswith("https://"):
-        fail("url は https:// から始まる URL を渡す")
-    print("確認待ちを保存した" if pending.save(events.repo_root(os.getcwd()), events.session_id(), what, url) else "この会話で確認待ちの内容")
-
-
-def end_pending(key=None):
-    ended = pending.end(events.repo_root(os.getcwd()), events.session_id(), key)
-    if key and not ended:
-        fail(f"番号 {key} の確認待ちが無い。pendings で番号を確認する")
-    print(f"確認待ちを終えた {len(ended)} 件")
-
-
-def show_events(limit):
-    rows = events.recent(events.db_path(), limit, events.repo_root(repo()))
-    for r in rows:
-        ts = datetime.datetime.fromtimestamp(r["ts"]).strftime("%m-%d %H:%M:%S")
-        ok = {1: "ok", 0: "NG"}.get(r["success"], "-")
-        print(f"{ts}\t{r['role'] or '-'}\t{r['thread'] or '-'}\t{r['kind']}\t{r['tool'] or '-'}\t{ok}\t{r['summary'] or ''}")
 
 
 def sessions(root, only=None):
@@ -493,26 +322,6 @@ def pr_info(name, row=None):
     return (row or {}).get("pr") or pulls.find(branch(root, name, row))
 
 
-def pending_dir(root):
-    """承認待ちの印の保存先（git の共通のフォルダの中。リポジトリには入らない）。"""
-    r = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return (pathlib.Path(root) / r.stdout.strip() / "agent-coordinator" / "approval-pending") if r.returncode == 0 and r.stdout.strip() else None
-
-
-def set_pending(root, name, on):
-    """承認待ちの印を置く・消す。停止のフック（check_reply_shape）が、印を見て、承認を頼む返事の形を確かめる。失敗は操作を止めない。"""
-    try:
-        d = pending_dir(root)
-        if on:
-            d.mkdir(parents=True, exist_ok=True)
-            (d / name).write_text("", encoding="utf-8")
-        else:
-            for f in (d / name, d / (name + ".asked")):
-                f.unlink(missing_ok=True)
-    except Exception:
-        pass
-
-
 def needs_approval(body):
     m = re.search(r"人の承認が要るか[\s:：#*]*(要らない|要る)", body or "")
     return None if not m else m.group(1) == "要る"
@@ -533,8 +342,7 @@ def merge(name, approved=False):
     if need is None and not approved and not pulls.cloud():
         fail("PR の説明文に「人の承認が要るか」がありません。スレッドに書き足すよう頼んでください。マージしません。")
     if need and not approved:
-        set_pending(root, name, True)
-        fail(f"人の承認が要る PR です。返事の先頭の 1 行に {url} を書き、続けて変更の要点と検証結果を書いて、利用者に承認を頼んでください。承認が返ったら --approved を付けて再実行します。マージしません。")
+        fail(f"人の承認が要る PR です。{url} と、変更の要点、検証結果を添えて、利用者に承認を頼んでください。承認が返ったら --approved を付けて再実行します。マージしません。")
     if pulls.cloud() and not approved:  # Claude Projects では、マージするかは、いつも利用者が決める（skill coordinator-projects）
         fail(f"Claude Projects では、マージは利用者が決めます。{url} を添えて、利用者にマージを頼んでください。返事が来たら --approved を付けて再実行します。マージしません。")
     if not (v.get("statusCheckRollup") or []) and not approved:
@@ -560,7 +368,6 @@ def merge(name, approved=False):
         print((r.stdout + r.stderr).strip())
         if r.returncode:
             fail("git pull --ff-only に失敗しました。直さずに、理由を利用者に伝えてください。")
-    set_pending(root, name, False)
     print(f"merged: {url}")
     log(root, "thread_merge", name, f"{url} approved={bool(approved)}")
     try:
@@ -625,38 +432,14 @@ def main(a):
         accept(a[1], a[2])
     elif a[:1] == ["merge"] and len(a) in (2, 3) and a[2:] in ([], ["--approved"]):
         merge(a[1], bool(a[2:]))
-    elif a[:1] == ["events"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
-        show_events(int(a[1]) if len(a) == 2 else 30)
-    elif a == ["cost"]:
-        show_cost()
-    elif a[:1] == ["failures"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
-        show_failures(int(a[1]) if len(a) == 2 else 20)
-    elif a[:1] == ["effects"] and (len(a) in (1, 2) or len(a) == 3 and a[2].isdigit()):
-        show_effects(*a[1:2], *(int(x) for x in a[2:]))
-    elif a[:1] == ["said"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
-        show_said(int(a[1]) if len(a) == 2 else 20)
-    elif a[:2] == ["said", "--after"] and len(a) in (3, 4) and (len(a) == 3 or a[3].isdigit()):
-        show_said_after(a[2], int(a[3]) if len(a) == 4 else 30)
-    elif a[:1] == ["remarks"] and len(a) in (1, 2) and (len(a) == 1 or a[1].isdigit()):
-        show_remarks(int(a[1]) if len(a) == 2 else None)
-    elif a[:2] == ["remark", "--cancel"] and len(a) == 3:
-        cancel_remark(a[2])
-    elif a[:1] == ["remark"] and len(a) in (3, 4):
-        save_remark(*a[1:])
+    elif a[:1] == ["events"]:
+        show_events(a[1:])
     elif a == ["claims"]:
         show_claims()
     elif a[:2] == ["claim", "--end"] and len(a) in (2, 3):
         end_claim(*a[2:])
     elif a[:1] == ["claim"] and len(a) == 3:
         claim(a[1], a[2])
-    elif a == ["pendings"]:
-        show_pendings()
-    elif a[:2] == ["pending", "--end"] and len(a) in (2, 3):
-        end_pending(*a[2:])
-    elif a[:1] == ["pending"] and len(a) in (2, 3):
-        save_pending(*a[1:])
-    elif a == ["totals"]:
-        show_totals()
     elif a[:1] == ["export"] and len(a) in (2, 3) and (len(a) == 2 or a[2].isdigit()):
         export(a[1], *(int(x) for x in a[2:]))
     elif a == ["sweep"]:

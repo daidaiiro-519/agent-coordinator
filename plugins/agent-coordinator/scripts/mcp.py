@@ -16,7 +16,7 @@ THREAD = pathlib.Path(__file__).resolve().parent / "thread.py"
 NAME = {"type": "string", "description": "スレッドの名前（小文字の英数字とハイフン）"}
 TEXT = {"type": "string"}
 REPO = {"type": "string", "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"}
-EVERY = ("list", "events", "cost")  # 読むだけのツール。repo を渡さず、リポジトリがいくつもあれば、全部について返す
+EVERY = ("list",)  # 読むだけのツール。repo を渡さず、リポジトリがいくつもあれば、全部について返す
 CLOUD = "。Claude Projects のクラウドでは使えない（プロジェクトのスレッドのツールで行う）"
 
 
@@ -38,26 +38,15 @@ TOOLS = {
     "end": spec("スレッドを片づける" + CLOUD, {"name": NAME}, ["name"]),
     "accept": spec("利用者の指摘を受け入れの一覧に足す（note）か、その番号の指摘を確認済みにして（done）、一覧の全部を返す", {
         "name": NAME, "note": {**TEXT, "description": "足す指摘"}, "done": {"type": "integer", "minimum": 0, "description": "確認済みにする指摘の番号"}}, ["name"]),
-    "events": spec("このリポジトリの記録の新しい順の件数を、古い順に返す", {"count": {"type": "integer", "minimum": 1, "description": "件数。既定は 30"}}),
-    "cost": spec("スレッドごとの実績（実行環境 ・ トークン ・ 費用の目安 ・ PR ・ 受け入れの指摘）を返す"),
-    "failures": spec("全部のリポジトリの実行ログから、失敗した操作を、エラーの内容ごとに、件数 ・ スレッド ・ 日時を付けて返す", {"count": {"type": "integer", "minimum": 1, "description": "種類の数。既定は 20"}}),
-    "effects": spec("hook ごとの、操作を止めた回数と、止めた後の結果（直した ・ 同じ内容で送り直したなど）と時間を、全部のスレッドのログから返す。hook に名前を渡すと、その hook が止めた 1 件ずつの、日時 ・ スレッド ・ 前後の内容を、新しい順に返す。進捗の連絡を促した回数と、連絡したか、作業中のスレッドかチャットに表示したかも返す。hook に progress を渡すと、その 1 件ずつの時刻を返す", {
-        "hook": {**TEXT, "description": "hook の名前（一覧の左の列。例 check_remarks、progress）"}, "count": {"type": "integer", "minimum": 1, "description": "hook を渡したときの件数。既定は 20"}}),
-    "said": spec("Claude Projects で利用者が書いた発言の本文を、番号 ・ スレッド ・ 日時を付けて、新しい順に返す。ほかのスレッドや GitHub からの連絡は含まない。after に発言の番号を渡すと、その発言の後の操作を、次の発言まで、古い順に返す", {
-        "count": {"type": "integer", "minimum": 1, "description": "件数。既定は、発言が 20、操作が 30"}, "after": {**TEXT, "description": "発言の番号"}}),
-    "remark": spec("利用者の指摘を、原文のまま保存する（text と scope）か、取り消す（cancel）。保存した指摘は、プロジェクトの全部のスレッドで、変更を始めるとき（claim）に渡される", {
-        "text": {**TEXT, "description": "指摘の原文。言い換えない"}, "scope": {**TEXT, "description": "適用範囲。同じ指摘が当てはまる作業（例：すべての文章、画面の変更、確認の依頼）"},
-        "date": {**TEXT, "description": "指摘を受けた日時。時差を付ける（例 2026-01-31T18:00+09:00）。渡さなければ今"}, "cancel": {**TEXT, "description": "取り消す指摘の番号（ツール remarks が返す）"}}),
-    "remarks": spec("保存した利用者の指摘の原文を、番号 ・ 適用範囲 ・ スレッド ・ 日時を付けて、新しい順に返す。取り消した指摘は含まない", {"count": {"type": "integer", "minimum": 1, "description": "件数。既定は全部"}}),
-    "claim": spec("この会話が担当する作業（変更する対象）を保存し、ほかのスレッドが担当中の作業と、まだこの会話に渡していない過去の指摘を返す。作業を終えたら end で終える", {
+    "events": spec("実行ログの行を、条件で取り出す。操作、利用者の発言、hook が止めた操作、担当、トークンの累積などを、日時 ・ スレッド ・ 番号を付けて、古い順に返す。条件を渡さなければ、全部のスレッドの新しい行を返す。集計や分析は、返った行をもとに行う", {
+        "kind": {**TEXT, "description": "行の種類。tool（操作）、said（利用者の発言）、hook_stop（hook が止めた操作）、usage と stop（トークンの累積）、claim（担当）、prompt（届いた知らせ）、compact（会話の要約）など"},
+        "thread": {**TEXT, "description": "スレッドの id（cmsg_…）か名前"}, "text": {**TEXT, "description": "内容、エラー、ツールの名前に含まれる語"},
+        "failed": {"type": "boolean", "description": "失敗した操作だけを返すときに true"}, "after": {**TEXT, "description": "行の番号。その行の後の、同じ会話の行を返す（例：発言の後の操作）"},
+        "count": {"type": "integer", "minimum": 1, "description": "件数。既定は 30"}}),
+    "claim": spec("この会話が担当する作業（変更する対象）を保存し、ほかのスレッドが担当中の作業を返す。作業を終えたら end で終える", {
         "target": {**TEXT, "description": "変更する対象（画面 ・ 機能 ・ ファイルなど）。ほかのスレッドが、重なるかを判断できる名前"}, "work": {**TEXT, "description": "変更の内容"},
         "end": {"type": "boolean", "description": "担当を終えるときに true"}, "key": {**TEXT, "description": "end と渡す、終える担当の番号。渡さなければ、この会話の全部"}}),
     "claims": spec("全部のスレッドの、担当中の作業を、スレッド ・ 対象 ・ 開始日時を付けて返す。終えた作業は含まない"),
-    "pending": spec("ユーザーに確認（採用 ・ 受け入れ ・ 答えなど）を頼むとき、頼む内容を 1 件ずつ保存する。答えを受けたら end で終える。保存した物は、全部のスレッドから pendings で読める。確認のカードと、update_type が needs_you か ready の返信は、自動で保存されるので、渡さない", {
-        "what": {**TEXT, "description": "頼む内容。ユーザーに見せる短い名前と、頼むこと（例：検索画面の改善の受け入れ）"}, "url": {**TEXT, "description": "ユーザーが答える場所の URL（https://…）。スレッドで答えるなら渡さない"},
-        "end": {"type": "boolean", "description": "答えを受けて終えるときに true"}, "key": {**TEXT, "description": "end と渡す、終える確認待ちの番号。渡さなければ、この会話の全部"}}),
-    "pendings": spec("全部のスレッドの、ユーザーの確認を待っている物と、担当中の作業を、スレッド ・ 日時 ・ リンクを付けて返す。答えを受けた物は含まない"),
-    "totals": spec("全部のリポジトリの実行ログを集計し、スレッドごとの件数 ・ 失敗 ・ 時間 ・ トークンと、バージョンごとの件数 ・ 失敗を返す。Claude Projects のクラウドでは、終わったスレッドと、ツール export で回収した PC のスレッドも含む"),
     "export": spec("PC で使う。プロジェクトから PC で動かしたスレッドの実行ログだけを返す。クラウドの会話から呼ぶと、hook が結果をライブラリに保存する", {
         "project": {**TEXT, "description": "プロジェクトの id（chan_…）"}, "after": {"type": "integer", "minimum": 0, "description": "前回までに回収した番号。既定は 0"}}, ["project"]),
     "sweep": spec("PR が MERGED か CLOSED のスレッドを片づける"),
@@ -82,23 +71,12 @@ def command(name, a):
         if a.get("end"):
             return ["claim", "--end", *([a["key"]] if a.get("key") else [])]
         return ["claim", a["target"], a["work"]] if a.get("target") and a.get("work") else "target と work を渡す。終えるときは end を渡す"
-    if name == "pending":
-        if a.get("end"):
-            return ["pending", "--end", *([a["key"]] if a.get("key") else [])]
-        return ["pending", a["what"], *([a["url"]] if a.get("url") else [])] if a.get("what") else "what を渡す。終えるときは end を渡す"
-    if name == "remark":
-        if ("cancel" in a) == ("text" in a) or ("text" in a) != ("scope" in a):
-            return "保存するなら text と scope を、取り消すなら cancel だけを渡す"
-        return ["remark", *(["--cancel", a["cancel"]] if "cancel" in a else [a["scope"], a["text"], *([a["date"]] if a.get("date") else [])])]
-    if name in ("events", "failures", "remarks"):
-        return [name, *([str(int(a["count"]))] if a.get("count") else [])]
-    if name == "effects":
-        return ["effects", *([a["hook"], *([str(int(a["count"]))] if a.get("count") else [])] if a.get("hook") else [])]
-    if name == "said":
-        return ["said", *(["--after", a["after"]] if a.get("after") else []), *([str(int(a["count"]))] if a.get("count") else [])]
+    if name == "events":
+        given = [x for key in ("kind", "thread", "text", "after") if a.get(key) for x in (f"--{key}", str(a[key]))]
+        return ["events", *([str(int(a["count"]))] if a.get("count") else []), *given, *(["--failed"] if a.get("failed") else [])]
     if name == "export":
         return ["export", a["project"], str(int(a.get("after") or 0))]
-    return [name]  # list ・ cost ・ totals ・ sweep
+    return [name]  # list ・ claims ・ sweep
 
 
 def folder(env=None):
@@ -137,7 +115,7 @@ def call(name, arguments, run=subprocess.run):
     args = command(name, arguments)
     if isinstance(args, str):
         return failure(args)
-    folders = [folder()] if name in ("totals", "failures", "effects", "said", "remark", "remarks", "claim", "claims", "pending", "pendings", "export") else choose(name, arguments, folder())  # これらは、リポジトリを分けない
+    folders = [folder()] if name in ("claim", "claims", "export") or name == "events" and not arguments.get("repo") else choose(name, arguments, folder())  # これらは、リポジトリを分けない
     if isinstance(folders, str):
         return failure(folders)
     try:
