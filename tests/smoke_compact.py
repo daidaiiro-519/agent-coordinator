@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import uuid
 
 from smoke_remarks import MEMO, PLUGIN, Talk
 
@@ -25,12 +26,14 @@ class Local(Talk):
 
     def __init__(self, root, name, model, files):
         super().__init__(root, name, "スレッド", model, files)
+        self.session = str(uuid.uuid4())
         for key in ("CLAUDE_CODE_PROJECTS_SESSION", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_REMOTE_SESSION_ID", "AGENT_COORDINATOR_LOCAL"):
             self.env.pop(key)
         self.env.update(AGENT_COORDINATOR_LIBRARY="", AGENT_COORDINATOR_DATA=str(root / f"{name}.data"))
         subprocess.run(["git", "init", "-q", "-b", "work"], cwd=self.dir, check=True)
 
     def command(self, *more):
+        more = ("--resume", self.session) if more else ("--session-id", self.session)  # スレッドの再開と同じ開き方。--continue では、ツールのサーバーに別の会話の id が渡る（Claude Code 2.1.358）
         line = super().command(*more, "--agent", "agent-coordinator:thread")
         at = line.index("--append-system-prompt")
         return line[:at] + line[at + 2:]
