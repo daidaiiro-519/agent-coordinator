@@ -151,6 +151,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `tests/smoke_local.py` | ローカルだけで働く hook（書き込み、git、Agent、報告、片づけ）が、実際の Claude Code の会話で動くことを確認する |
 | `tests/smoke_claims.py` | 同じ対象の変更の回避、重ならない作業の開始、担当の一覧を、本物のモデルで確かめる |
 | `tests/smoke_notices.py` | 作業中に届いたコメントの確認と返信、内容が分かる通知での作業の継続を、本物のモデルで確かめる |
+| `tests/smoke_repeat.py` | 途中で変わった「守ること」、途中経過、コメントへの対応を繰り返し、毎回同じ結果になることを、実際のモデルで確認する |
 | `tests/smoke_handoff.py` | PC への依頼に担当が入ることと、担当が重なる依頼の受け渡しを、本物のモデルで確かめる |
 | `tests/talk.py` | 本物のモデルで確かめるテストが使う、会話の起動と、代わりのツール |
 | `plugins/agent-coordinator/scripts/pulls.py` ・ `scripts/drivers/projects.py` ・ `tests/test_projects.py` | GitHub の PR を探す ・ 読む ・ マージする（クラウドでは REST）、クラウドのスレッドのドライバー、その単体テスト |

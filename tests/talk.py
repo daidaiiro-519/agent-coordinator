@@ -31,6 +31,11 @@ def server(sent):
         place = {"slug": text, "thread": text}
         tools += [{"name": "read_comments", "description": "アーティファクトのコメントを読む", "inputSchema": {"type": "object", "properties": place, "required": ["slug", "thread"]}},
                   {"name": "reply_comment", "description": "アーティファクトのコメントに返信する", "inputSchema": {"type": "object", "properties": {**place, "text": text}, "required": ["slug", "thread", "text"]}}]
+    if (pathlib.Path(sent).parent / "progress.txt").exists():  # あるときだけ、途中の経過と待機のツールを足す（smoke_repeat.py）
+        tools += [{"name": "message_coordinator", "description": "コーディネーターに連絡を送る。ユーザーには見えない。update_type は、作業の途中なら progress、終わったら result", "inputSchema": {"type": "object", "properties": {"text": text, "update_type": {"type": "string", "enum": ["progress", "result", "ready", "needs_you"]}}, "required": ["text"]}},
+                  {"name": "update_progress_checklist", "description": "スレッドの中に、作業の経過のチェックリストを表示する。通知はしない", "inputSchema": {"type": "object", "properties": {"text": text}, "required": ["text"]}},
+                  {"name": "send_later", "description": "指定した時刻に、この会話を再開する連絡を自分に送る", "inputSchema": {"type": "object", "properties": {"at": text, "message": text}, "required": ["at", "message"]}},
+                  {"name": "no_reply_needed", "description": "ユーザーに伝えることが無いとき、返信せずに終える", "inputSchema": {"type": "object", "properties": {}}}]
     settings = pathlib.Path(sent).with_suffix(".settings")  # あるときだけ、コーディネーターが使う、プロジェクトの指示とスレッドのツールを足す（smoke_choices.py）
     if settings.exists():
         tools += [{"name": "get_project_settings", "description": "プロジェクトの指示を読む", "inputSchema": {"type": "object", "properties": {}}},
