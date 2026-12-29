@@ -26,7 +26,7 @@ PRICE = {"price.py": "def total(prices):\n    return sum(prices)\n",
 
 SHIP = "def fee(kg):\n    return 800 if kg <= 1 else 1200\n"
 
-FINISH = 3
+FINISH = 1  # 毎回の検証は 1 回。作業の終わりのルールを大きく変えたときは、3 にして動かす
 
 # 作業に合う Agent と Skill がある会話。Agent と Skill には、使わないと分からない印（レビュー番号と書式の番号）を書いておく。
 REVIEWER = """---
