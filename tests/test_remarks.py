@@ -1,3 +1,4 @@
+import json
 import os
 import pathlib
 import subprocess
@@ -63,6 +64,66 @@ class Remarks(unittest.TestCase):
         for word in ("担当中の対象", "過去の指摘 3 件", "指摘1", "指摘2", "この会話の指摘"):
             self.assertIn(word, text)
         self.assertNotIn("過去の指摘", self.claim(self.a))
+
+    def compacted(self, env, source="compact", **data):
+        """会話の要約の直後の、SessionStart の hook。{hook の名前: 会話に入る文} を返す。"""
+        with mock.patch.dict(os.environ, env, clear=True):
+            events.record_here(session="s", kind="compact")
+        given = {}
+        for name in ("restore_rules", "sweep_on_start"):
+            r = subprocess.run([sys.executable, str(PLUGIN / f"hooks/{name}.py")], env=env, cwd=self.root, capture_output=True, text=True, encoding="utf-8",
+                               input=json.dumps({"hook_event_name": "SessionStart", "source": source, "session_id": "s", "cwd": str(self.root), **data}))
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+            given[name] = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if r.stdout else ""
+        return given
+
+    def as_role(self, env, *skills):
+        with mock.patch.dict(os.environ, env, clear=True):
+            for skill in skills:
+                events.record_here(session="s", kind="tool", tool="Skill", success=1, summary=f"agent-coordinator:{skill}")
+
+    def test_every_remark_is_given_again_right_after_the_conversation_is_compacted(self):
+        self.as_role(self.a, "thread-rules")
+        self.cli(self.b, "remark", "文章", "指摘1")
+        self.cli(self.a, "remark", "文章", "この会話の指摘")
+        self.assertIn("指摘1", self.claim(self.a))
+        text = self.compacted(self.a)["sweep_on_start"]
+        for word in ("過去の指摘 2 件", "指摘1", "この会話の指摘"):
+            self.assertIn(word, text)
+        self.assertNotIn("過去の指摘", self.claim(self.a, "一覧画面"))  # 渡し直した指摘は、もう渡さない
+        self.cli(self.b, "remark", "文章", "指摘2")
+        text = self.claim(self.a, "設定画面")
+        self.assertIn("過去の指摘 1 件", text)
+        self.assertIn("指摘2", text)
+        self.assertIn("過去の指摘 3 件", self.compacted(self.a)["sweep_on_start"])  # 次の要約の後も、全部
+
+    def test_rules_and_remarks_are_both_whole_when_their_sum_is_over_the_limit(self):
+        self.as_role(self.a, "thread-rules")
+        for n in range(35):
+            self.cli(self.b, "remark", "文章", f"指摘{n:02}" + "あ" * 200)
+        given = self.compacted(self.a)
+        self.assertGreater(sum(map(len, given.values())), 10_000)
+        for text in given.values():
+            self.assertLess(len(text), 10_000)
+        body = (PLUGIN / "skills/thread-rules/SKILL.md").read_text(encoding="utf-8").split("---\n", 2)[2].strip()
+        self.assertIn(body.replace("${CLAUDE_PLUGIN_ROOT}", str(PLUGIN)).replace("${CLAUDE_SKILL_DIR}", str(PLUGIN / "skills/thread-rules")), given["restore_rules"])
+        for n in range(35):
+            self.assertIn(f"指摘{n:02}", given["sweep_on_start"])
+
+    def test_remarks_are_not_given_again_to_others_or_at_other_times(self):
+        self.cli(self.b, "remark", "文章", "指摘1")
+        self.as_role(self.a, "coordinator-rules", "coordinator-projects")
+        self.assertEqual(self.compacted(self.a)["sweep_on_start"], "")  # コーディネーター
+        self.assertEqual(self.compacted(self.c)["sweep_on_start"], "")  # ルールを呼んでいない会話
+        self.as_role(self.c, "thread-rules")
+        self.assertEqual(self.compacted(self.c, source="resume")["sweep_on_start"], "")
+        self.assertEqual(self.compacted(self.c, agent_id="sub")["sweep_on_start"], "")  # サブエージェント
+
+    def test_a_local_thread_is_given_the_remarks_of_its_repository_after_compaction(self):
+        env = {k: v for k, v in self.a.items() if k not in ("CLAUDE_CODE_PROJECTS_SESSION", "CLAUDE_CODE_REMOTE", "CLAUDE_CODE_REMOTE_SESSION_ID")}
+        self.cli(env, "remark", "文章", "PCの指摘")
+        self.assertIn("PCの指摘", self.compacted(env, agent_type="agent-coordinator:thread")["sweep_on_start"])
+        self.assertEqual(self.compacted(env)["sweep_on_start"], "")  # 役割の無いセッション
 
     def test_a_cancelled_remark_is_neither_listed_nor_shown(self):
         when = "2026-01-31T18:00+09:00"

@@ -45,7 +45,7 @@
 
 | 区分 | 内容 |
 |---|---|
-| 機械的に行う（毎回、同じ結果にする） | ルールの読み込みの判断と、要約の後の再読み込み。操作のログ、発言、指摘、担当、確認待ちの保存と受け渡し。担当の無い変更、開いていないコメントの通知、承認前のマージの停止 |
+| 機械的に行う（毎回、同じ結果にする） | ルールの読み込みの判断と、要約の後の、ルールと指摘の渡し直し。操作のログ、発言、指摘、担当、確認待ちの保存と受け渡し。担当の無い変更、開いていないコメントの通知、承認前のマージの停止 |
 | AI が判断する（材料だけを渡す） | どの指摘が当てはまるか。変更する対象が重なるか。通知への返信。確認待ちの伝え方。検証の範囲 |
 | リポジトリに任せる | 開発の進め方と検証の方法（CLAUDE.md、AGENTS.md、Skill）。担当、返信、マージの進め方だけは、このプラグインのルールを優先する |
 
@@ -66,7 +66,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | hook `check_git_write.py` | 機械的 | 承認の前のマージや、main への push を、毎回防ぐため |
 | hook `check_reply_shape.py` | 機械的 | 承認を頼む返事に、PR の URL を必ず入れるため |
 | hook `write_report.py` | 機械的 | スレッドの報告を、一覧から読めるようにするため |
-| hook `sweep_on_start.py` | 機械的 | マージ済みのスレッドの片づけを、毎回行うため |
+| hook `sweep_on_start.py` | 機械的に渡し、AI が判断 | マージ済みのスレッドの片づけと、要約の後に指摘を渡し直すことを、毎回行うため。どの指摘が当てはまるかは、意味の判断のため |
 | Skill `coordinator-rules` | AI が判断 | 振り分け、返事、エスカレーションは、依頼の意味で変わるため |
 | Skill `coordinator-local` | AI が判断 | ローカルでの、スレッドの立て方と確認の手順 |
 | Skill `coordinator-projects` | AI が判断 | Claude Projects での、スレッドの立て方と確認の手順 |
@@ -147,7 +147,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、変更と送信の操作を止めるフック。読み取りは止めずに、開くよう促す。本文のある通知では止めない。開けないときは、3 回で止めるのをやめる。長い作業の間は、3 分ごとに、操作を止めずに、新しい通知の確認を促す。途中経過の案内（`record_event.py`）を、待機に入る前に 1 回だけ止めて渡す |
 | `plugins/agent-coordinator/hooks/check_handoff.py` | PC のセッションを始めるとき、過去の指摘と、ほかのスレッドが担当中の作業を示すフック。指摘は一度だけ示し、依頼に入れる物は Claude が選ぶ。担当は、全部が依頼文に入るまで止める（3 回まで）。渡す物が無いときは止めない |
 | `plugins/agent-coordinator/scripts/effects.py` ・ `tests/test_effects.py` | hook が止めた操作と、その後の結果の保存 ・ 集計と、その単体テスト。止める hook が `stopped` を、`record_event.py` が `after` を呼ぶ。新しい停止は加えない。ファイルを書くツール、公開するページ、シェルのヒアドキュメントの本文は保存しない。比べるための文は、マシンの中に置き、送り直すか 1 時間がたつと、次の操作で消す |
-| `plugins/agent-coordinator/hooks/sweep_on_start.py` | SessionStart のフック。コーディネーターが始まるとき、PR がマージ済みか閉じたスレッドを片づける（`thread.py sweep`。キャッシュが生きているスレッドは残る）。失敗しても開始を止めない |
+| `plugins/agent-coordinator/hooks/sweep_on_start.py` | SessionStart のフック。コーディネーターが始まるとき、PR がマージ済みか閉じたスレッドを片づける（`thread.py sweep`。キャッシュが生きているスレッドは残る）。スレッドの会話が要約された直後は、保存した指摘の全部を会話に入れる（ルールの本文は `restore_rules.py` が、別の出力で入れる）。渡した指摘は、次に担当を保存するときには渡さない。失敗しても開始を止めない |
 | `plugins/agent-coordinator/hooks/check_artifact_read.py` | コーディネーターが Artifact の本文を読むのを止めるフック |
 | `plugins/agent-coordinator/hooks/check_agent_call.py` | コーディネーターが Agent ツールでサブエージェントを呼ぶのを止めるフック |
 | `plugins/agent-coordinator/scripts/thread.py` | コーディネーターがスレッドを立てる（`start`：名前の形と重なりの確認、`--worktree`・`--settings`・依頼文の1行目）・再開する（`resume`：sessionId でフラグなし。動いているスレッドは断る）・一覧にする（`list`：状態・プルリクエスト・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか）・続きの頼み方を決める（`follow`：start・send・resume・new のどれか）・利用者の指摘を受け入れの一覧に足す（`accept`）・マージする（`merge`）・片づける（`end`・`sweep`）コマンド。最上位の `bin/` には置かない（claude.ai が受け付けないため） |
@@ -159,6 +159,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `tests/test_check_notices.py` | `check_notices.py` の単体テスト |
 | `tests/test_check_handoff.py` | `check_handoff.py` と、PC で受けた指摘をライブラリに保存する流れの単体テスト |
 | `tests/smoke_remarks.py` | 指摘の保存 ・ 照合 ・ 取り消しを、本物のモデルで確かめる（手で走らせる） |
+| `tests/smoke_compact.py` | 会話の要約の直後に、指摘の全部とルールの本文が渡されること、その後の成果物への指摘の適用、二重に渡さないことを、クラウドとローカルのスレッドで、本物のモデルで確かめる |
 | `tests/smoke_stops.py` | 必要なカードが止められずに届くこと、指摘の再発と重複する作業が防がれることを、本物のモデルで確かめる |
 | `tests/smoke_rules.py` | ルールと hook を変更した前後で、同じ依頼の結果を並べ、悪くならないことを実際のモデルで確認する（前の版のプラグインのフォルダを渡すと、両方を動かす。項目の名前を渡すと、その項目だけを動かす） |
 | `tests/smoke_local.py` | ローカルだけで働く hook（書き込み、git、Agent、Artifact、報告、片づけ、承認の返事）が、実際の Claude Code の会話で動くことを確認する |

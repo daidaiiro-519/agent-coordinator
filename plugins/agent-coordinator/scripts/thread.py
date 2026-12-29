@@ -268,9 +268,6 @@ def show_claims():
         print(f"読めなかったログ：{'、'.join(unread)}")
 
 
-REMARKS_MAX = 9000  # claim の結果に入れる、過去の指摘の文字数
-
-
 def claim(target, work):
     if not target.strip() or not work.strip():
         fail("対象と内容を渡す")
@@ -281,8 +278,7 @@ def claim(target, work):
         print("\nほかのスレッドが担当中の作業。同じ対象を先に始めたスレッドがあれば、end で担当を終え、変更せずに依頼を渡す")
         print("\n".join("- " + events.claim_line(c) for c in others))
     if found := events.new_remarks(root, session):
-        print(f"\n過去の指摘 {len(found)} 件（ユーザーの発言の原文、新しい順）。この作業に当てはまる物を選び、反しないように進める。終える前に、成果物をもう一度照合する")
-        print("\n".join(events.remark_lines(found, REMARKS_MAX)))
+        print("\n" + events.remarks_text(found))
 
 
 def end_claim(key=None):

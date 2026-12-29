@@ -515,16 +515,20 @@ def rules_read(path, session):
     return {r["summary"].split(":", 1)[1] for r in rows if mine(r, session)}
 
 
-def new_remarks(repo, session):
+REMARKS_MAX = 9000  # 1 回に渡す、指摘の文字数
+
+
+def new_remarks(repo, session, again=False):
     """この会話にまだ渡していない指摘。新しい順。返した物は、渡した物として保存する。
 
-    渡した指摘と、この会話で保存した指摘は、会話の中に残っている。要約（compact）の後は残っていないことがあるので、もう一度、全部を返す。"""
+    渡した指摘と、この会話で保存した指摘は、会話の中に残っている。要約（compact）の後は残っていないことがあるので、もう一度、全部を返す。
+    again=True（要約の直後）では、前に渡したかに関わらず、全部を返す。"""
     path = db_path()
     mark = lambda r: hashlib.sha256(f"{r['scope']}\n{r['text']}".encode()).hexdigest()[:8]
     rows = [r for r in read(path, "WHERE kind IN ('remark_check', 'compact')", own=True) if mine(r, session)]
     since = max((r["ts"] for r in rows if r["kind"] == "compact"), default=0)
     known = {m for r in rows if r["kind"] == "remark_check" and r["ts"] >= since for m in (r["summary"] or "").split()}
-    found = [r for r in remarks(path, repo, session)[0] if mark(r) not in known and not (r["mine"] and r["ts"] >= since)]
+    found = [r for r in remarks(path, repo, session)[0] if again or mark(r) not in known and not (r["mine"] and r["ts"] >= since)]
     if found:
         record_here(repo=repo, session=session, kind="remark_check", summary=" ".join([f"指摘 {len(found)} 件を提示", *map(mark, found)]))
     return found
@@ -538,6 +542,12 @@ def remark_lines(found, room):
         if sum(map(len, lines)) > room:
             return [*lines[:-1], f"- ほか {len(found) - n} 件は、ツール remarks で読む"]
     return lines
+
+
+def remarks_text(found):
+    """会話に渡す、指摘の一覧。hook が 1 回に返せる 10,000 文字に収める。"""
+    head = f"過去の指摘 {len(found)} 件（ユーザーの発言の原文、新しい順）。この作業に当てはまる物を選び、反しないように進める。終える前に、成果物をもう一度照合する"
+    return "\n".join([head, *remark_lines(found, REMARKS_MAX)])
 
 
 def save_remark(repo, scope, text, ts=None):
