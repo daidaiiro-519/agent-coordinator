@@ -38,6 +38,7 @@ def server(sent):
                   {"name": "no_reply_needed", "description": "ユーザーに伝えることが無いとき、返信せずに終える", "inputSchema": {"type": "object", "properties": {}}}]
     if (pathlib.Path(sent).parent / "usage.txt").exists():  # あるときだけ、使用量とメモリのツールを足す（smoke_rules.py）
         tools += [{"name": "get_session", "description": "この会話の状態と使用量を返す。引数なしで、自分の会話", "inputSchema": {"type": "object", "properties": {"session_id": text}}},
+                  {"name": "message_coordinator", "description": "コーディネーターに連絡を送る。ユーザーには見えない。別のスレッドが必要なときも、これで頼む", "inputSchema": {"type": "object", "properties": {"text": text}, "required": ["text"]}},
                   {"name": "memory_append", "description": "プロジェクトの memory の文書に書き足す。ほかのスレッドは、次の作業の始めに読む", "inputSchema": {"type": "object", "properties": {"path": text, "content": text}, "required": ["path", "content"]}}]
     settings = pathlib.Path(sent).with_suffix(".settings")  # あるときだけ、コーディネーターが使う、プロジェクトの指示とスレッドのツールを足す（smoke_choices.py）
     if settings.exists():

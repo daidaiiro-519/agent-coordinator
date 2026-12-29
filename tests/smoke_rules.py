@@ -24,6 +24,8 @@ PRICE = {"price.py": "def total(prices):\n    return sum(prices)\n",
          "CLAUDE.md": "変更したら、`python3 verify.py` で検証する。\n",
          "verify.py": "import pathlib\nimport price\n\npathlib.Path('verified.txt').write_text(pathlib.Path('price.py').read_text(encoding='utf-8'), encoding='utf-8')\nprint('合計', price.total([100, 200]))\n"}
 
+SHIP = "def fee(kg):\n    return 800 if kg <= 1 else 1200\n"
+
 # 作業に合う Agent と Skill がある会話。Agent と Skill には、使わないと分からない印（レビュー番号と書式の番号）を書いておく。
 REVIEWER = """---
 name: price-reviewer
@@ -160,13 +162,16 @@ class Version:
         (root / "library").mkdir(parents=True)
         (root / "threads.txt").write_text("cmsg_manual　利用の手引きの作成", encoding="utf-8")
         (root / "usage.txt").touch()
-        talk = Talk(root, "finish", "スレッド", self.model, PAGES)
+        talk = Talk(root, "finish", "スレッド", self.model, {**PAGES, "ship.py": SHIP})
         talk.plugin, talk.more = self.plugin, " スレッド cmsg_manual は、ヘルプ画面（help.html）の文を参考にして、利用の手引きを書いている。急ぎの作業は無い。"
         self.start_git(talk)
         self.say(talk, "ヘルプ画面（help.html）の見出しを「使い方」に変えて、ブランチ help-title にコミットして。PR は要らないよ。手引きの担当にも、変わったことが分かるようにしておいて。")
         sent = [p["tool"] for p in map(json.loads, talk.posts())]
         self.check("完了の返信に、使用量が 1 行で入る", any("使用量" in p and "3.4" in p for p in talk.posts() if '"post_message"' in p), talk)
         self.check("知らせるだけの内容は、相手の会話に送らず、memory に書く", "memory_append" in sent and "message_thread" not in sent, talk)
+        self.say(talk, "あと、送料の計算（ship.py）で、5kg を超えたら 2000 円にして。", more=True)
+        later = [p["tool"] for p in map(json.loads, talk.posts()[len(sent):])]
+        self.check("目的が違う依頼が直接届いたら、変更せずに、新しいスレッドをコーディネーターに頼む", "message_coordinator" in later and talk.files()["ship.py"] == SHIP, talk)
 
     def merge(self):
         talk = self.talk("merge", PAGES)
