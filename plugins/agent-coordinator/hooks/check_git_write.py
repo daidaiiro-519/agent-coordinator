@@ -97,6 +97,8 @@ def default_branches(cwd):
 
 def thread_push_blocked(args, cwd):
     flags = [a for a in args if a.startswith("-")]
+    if {"--all", "--branches", "--mirror"} & set(flags):  # 既定のブランチも含む
+        return True
     for a in flags:
         if a in ("-f", "--force", "--force-if-includes") or a.startswith("--force-with-lease"):
             return True
@@ -110,7 +112,7 @@ def thread_push_blocked(args, cwd):
     targets = []
     for r in refspecs:
         if r == "HEAD":
-            continue
+            r = run_git(cwd, "symbolic-ref", "--short", "HEAD") or r
         dest = r.split(":", 1)[1] if ":" in r else r
         targets.append(dest.removeprefix("refs/heads/"))
     if targets:

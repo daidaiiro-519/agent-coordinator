@@ -164,7 +164,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 
 ### 定義と描画
 
-Skill 4 つと Agent 2 つは、定義の JSON（`skills/<名前>/skill.json`、`agents/<名前>/agent.json`）がマスターです。`SKILL.md` と `agents/<名前>.md` は、Builder（agents-skills-schema の `plugins/builder`）が JSON から描いた物で、手で直しません。直すときは JSON を直し、`check` で構成を確かめ、`render`（Skill）か `render_agent`（Agent）で描き直します。試すケースは、`skills/<名前>/evals/cases/` と `agents/<名前>/evals/cases/` にあり、Builder の `evaluate` が動かします。
+Skill 4 つと Agent 2 つは、定義の JSON（`skills/<名前>/skill.json`、`agents/<名前>/agent.json`）がマスターです。`SKILL.md` と `agents/<名前>.md` は、Builder（agents-skills-schema の `plugins/builder`）が JSON から描いた物で、手で直しません。直すときは JSON を直し、`check` で構成を確かめ、`render`（Skill）か `render_agent`（Agent）で描き直します。試すケースは、`skills/<名前>/evals/scenarios/` と `agents/<名前>/evals/scenarios/` にあり、Builder の `evaluate` が動かします。
 
 評価ケース（`claude plugin eval`）は使いません。ケースの frontmatter に、実行するエージェントを選ぶ項目が無いためです。
 

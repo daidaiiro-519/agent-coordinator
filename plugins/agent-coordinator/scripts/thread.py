@@ -83,12 +83,6 @@ def export(project, after=0):
     print(text)
 
 
-RESULTS = dict(changed="内容を直して送り直した", same="同じ内容で送り直した", none="1 時間以内に送り直していない", waiting="まだ送り直していない（止めてから 1 時間以内）")
-
-
-TOLD = dict(failed="失敗", none="なし", waiting="まだ（促してから 1 時間以内）")
-
-
 def show_claims():
     found, unread = events.claims(events.db_path(), events.repo_root(os.getcwd()), events.session_id())
     print(f"担当中の作業 {len(found)} 件")
@@ -372,7 +366,7 @@ def merge(name, approved=False):
     log(root, "thread_merge", name, f"{url} approved={bool(approved)}")
     try:
         sweep()
-    except Exception:
+    except (Exception, SystemExit):  # マージは終わっている。片づけの失敗（fail）で、失敗したことにしない
         pass
 
 

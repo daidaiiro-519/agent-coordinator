@@ -519,7 +519,9 @@ class HooksJson(unittest.TestCase):
 
     def test_no_more_hooks_and_tools_than_needed(self):
         """減らした数を、増やさない。増やすときは、責務に必要な理由を PR に書いて、この数を変える。"""
-        import mcp
+        spec = importlib.util.spec_from_file_location("coordinator_mcp", PLUGIN / "scripts/mcp.py")  # 公式の MCP SDK と、同じ名前
+        mcp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mcp)
         groups = json.loads((PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"].values()
         self.assertEqual(sum(len(g["hooks"]) for event in groups for g in event), 22)
         self.assertEqual(len(mcp.TOOLS), 12)

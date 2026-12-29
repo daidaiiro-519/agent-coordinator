@@ -8,7 +8,6 @@ HOOK = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/
 spec = importlib.util.spec_from_file_location("check_git_write", HOOK)
 hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)
-hook.start_sweep = lambda *a, **k: None  # テストから、本物の片づけを始めない
 
 COORDINATOR = "agent-coordinator:coordinator"
 THREAD = "agent-coordinator:thread"
@@ -61,7 +60,7 @@ class Thread(unittest.TestCase):
                 self.assertIn("コーディネーターに返信", out["hookSpecificOutput"]["permissionDecisionReason"])
 
     def test_push_to_default_branch_is_denied(self):
-        for command in ["git push origin main", "git push origin master", "git push origin HEAD:main", "git push origin x:refs/heads/main",
+        for command in ["git push origin main", "git push --all", "git push origin --all", "git push --mirror", "git push origin --branches", "git push origin master", "git push origin HEAD:main", "git push origin x:refs/heads/main",
                         "git -C /r push origin main"]:
             with self.subTest(command=command):
                 self.assertIsNotNone(call(command, THREAD))
@@ -71,6 +70,7 @@ class Thread(unittest.TestCase):
         self.assertIsNotNone(call("git push", THREAD, branch="main"))
         self.assertIsNotNone(call("git push origin", THREAD, branch="trunk", default="trunk"))
         self.assertIsNotNone(call("git push origin HEAD", THREAD, branch="main"))
+        self.assertIsNotNone(call("git push origin HEAD worktree-x", THREAD, branch="main"))
         self.assertIsNone(call("git push", THREAD, branch="worktree-x"))
         self.assertIsNone(call("git push -u origin HEAD", THREAD, branch="worktree-x"))
 

@@ -524,6 +524,13 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(code, 0)
         sweep.assert_called_once()
 
+    def test_a_failed_sweep_does_not_make_the_merge_fail(self):
+        fake = self.merge_fake("## 人の承認が要るか\n要らない")
+        with mock.patch.object(thread, "sweep", side_effect=lambda: thread.fail("一覧を読めない")):
+            code, out, _ = self.run_main(fake, "merge", "csv-reader")
+        self.assertEqual(code, 0)
+        self.assertIn("merged: ", out)
+
     def test_sweep_logs_end_for_cleaned_threads_only(self):
         with tempfile.TemporaryDirectory() as root:
             root = pathlib.Path(root)
