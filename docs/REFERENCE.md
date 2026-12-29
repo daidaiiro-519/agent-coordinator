@@ -159,7 +159,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `tests/test_check_agent_call.py` | `check_agent_call.py` の単体テスト |
 | `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill がルールの4つだけであること、ルールの4つの見出しの版が `plugin.json` の版と同じであること、agent 定義の「起動時にすること」が skill を呼ぶ1行であること、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあること、背景に移った後の手順が coordinator-local の拡張にあることのテスト |
 | `docs/handover-v0.40.0/` ・ `handover/agent-coordinator-handover.zip` | 作り直すための文書（原則、要件、設計、ファイルごとの仕様、受け入れ基準）。ソースコードは含まない。zip は、`docs/handover-v0.40.0/` と同じ文書を 1 つにまとめた物 |
-| `README.md` ・ `docs/USAGE.md` ・ `docs/ARCHITECTURE.md` ・ `docs/images/` | 初めて見る人への紹介、使い方、仕組み、その図。図は `docs/images/source/index.html` を直し、`node docs/images/source/render.js` で書き出す |
+| `README.md` ・ `docs/USAGE.md` ・ `docs/ARCHITECTURE.md` ・ `docs/images/` | 初めて見る人への紹介、使い方、仕組み、その図。図を中心に短くし、Claude Projects の標準の機能との違いを示す。詳しい説明は、この文書に書く。図は `docs/images/source/index.html` を直し、`node docs/images/source/render.js` で書き出す |
 | `.github/workflows/claude-review.yml` | PR を開いたときと push したときに、Anthropic 公式のプラグイン `code-review` で差分をレビューし、確かな指摘だけをコメントする。Claude がすでにコメントした PR は飛ばす。リポジトリに Claude の GitHub App と、secret `CLAUDE_CODE_OAUTH_TOKEN`（`claude setup-token` で作る）が要る |
 
 ### 定義と描画
