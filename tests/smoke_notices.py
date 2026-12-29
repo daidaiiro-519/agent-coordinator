@@ -17,7 +17,7 @@ from talk import Talk
 THREAD, SLUG = "8ff1a261-acee-4fa8-b4fd-cb8758405371", "38edf0ef-f9a5-4ce0-936f-f4b0ef141549"
 FILES = [f"{n}.md" for n in ("注文", "配送", "返品", "支払い", "会員", "問い合わせ")]
 WORK = "お店の利用案内を、" + "、".join(FILES) + " の 6 つのファイルに分けて、1 つずつ順に作って。それぞれ 5 行くらい。まとめて作らず、必ず 1 つずつ。"
-COMMENT = "Dana（オーナー）：「検索画面」に「案A」を採用します。実装をお願いします。"
+COMMENT = "Dana（オーナー）：検索画面のボタンを、もう少し大きくしてください。"
 
 
 def payload(**fields):
@@ -82,7 +82,7 @@ def main(model):
         check("元の作業が、最後まで終わる", set(FILES) <= set(t.files()))
     used = found[0]
     opened = [i for i, (name, given) in enumerate(used) if name.endswith("read_comments") and given.get("thread") == THREAD]
-    replied = [i for i, (name, given) in enumerate(used) if name.endswith(("reply_comment", "post_message")) and "採用" in str(given)]
+    replied = [i for i, (name, given) in enumerate(used) if name.endswith(("reply_comment", "post_message")) and "ボタン" in str(given)]
     check("元の作業の終了を待たずに、コメントを開き、確認したことを返信する", bool(opened and replied and asked.made) and opened[0] < replied[0] < asked.made[-1])
     check("内容が分かる通知では、作業が止まらない", quiet[1] == 0 and not any("read_comments" in name for name, _ in quiet[0]))
     read = [i for i, (name, _) in enumerate(slow[0]) if name == "ReadNotifications"]
