@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""プラグインの変更に関係する項目だけを、実際のモデルで 1 回検証する。GitHub Actions（.github/workflows/verify.yml）と手元で、同じ物を使う。手順は docs/VERIFY.md。
+"""プラグインの変更に関係する検証だけを、実際のモデルで 1 回動かす。GitHub Actions（.github/workflows/verify.yml）と手元で、同じ物を使う。手順は docs/VERIFY.md。
 
-使い方：python3 tests/verify.py <項目> [モデル]（その項目を動かす。既定は sonnet。サインイン済みの claude が要る）
-　　　　python3 tests/verify.py --need <比べるブランチ> <コミット>（まだ検証が必要な項目を JSON で出す。gh が要る）
+使い方：python3 tests/verify.py <検証> [モデル]（その検証を動かす。既定は sonnet。サインイン済みの claude が要る）
+　　　　python3 tests/verify.py --need <比べるブランチ> <コミット>（まだ必要な検証を JSON で出す。gh が要る）
 NG があれば、不合格（終了コード 1）にする。結果は、GitHub Actions の要約にも書く。
 """
+import functools
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -16,42 +18,118 @@ HERE = pathlib.Path(__file__).resolve().parent
 PLUGIN = "plugins/agent-coordinator/"
 SHARED = ("hooks/hooks.json", "hooks/role.py", "hooks/utf8.py")  # 全部の項目が使うファイル
 UNUSED = (".claude-plugin/", ".mcp.json", "LICENSE", "agents/coordinator/evals/", "agents/thread/evals/", "hooks/check_artifact_read.py", "hooks/check_pending.py", "hooks/check_reply_shape.py",
-          "scripts/pulls.py", *(f"skills/{s}/evals/" for s in ("coordinator-local", "coordinator-projects", "coordinator-rules", "thread-rules")))  # 実際のモデルの動きに関係しないか、単体テストで足りるファイル
-ITEMS = {  # 項目: (画面に出す名前, スクリプト, モデルの後に渡す引数, 関係するファイル)。ファイルは、名前の先頭が合う物
-    "rules": ("依頼の割り振りとルール", "smoke_rules.py", (), ("skills/thread-rules/", "agents/thread", "hooks/restore_rules.py")),
-    "claims": ("作業の担当", "smoke_claims.py", (), ("hooks/check_claims.py", "scripts/thread.py", "scripts/mcp.py")),
-    "handoff": ("PC への引き渡し", "smoke_handoff.py", (), ("hooks/check_handoff.py", "scripts/thread.py")),
-    "notices": ("届いたコメントへの対応", "smoke_notices.py", (), ("hooks/check_notices.py",)),
-    "repeat": ("守ることと途中経過", "smoke_repeat.py", ("1",), ("hooks/progress.py", "hooks/restore_rules.py")),
-    "choices": ("Agent と Skill の選択", "smoke_choices.py", (), ("skills/coordinator-rules/", "skills/coordinator-projects/", "agents/coordinator")),
-    "local": ("ローカルの hook", "smoke_local.py", (), ("hooks/check_agent_call.py", "hooks/check_git_write.py", "hooks/check_write.py", "hooks/write_report.py", "hooks/sweep_on_start.py", "scripts/drivers/", "scripts/thread.py", "skills/coordinator-local/")),
-    "events": ("操作のログ", "smoke_events.py", (), ("hooks/record_event.py", "hooks/collect_export.py", "scripts/events.py", "scripts/stops.py")),
+          "scripts/pulls.py", *(f"skills/{s}/evals/" for s in ("coordinator-local", "coordinator-projects", "coordinator-rules", "thread-rules")),
+          *(f"skills/{s}/skill.json" for s in ("coordinator-local", "coordinator-projects", "coordinator-rules", "thread-rules")))  # 実際のモデルの動きに関係しないか、単体テストで足りるファイル
+THREAD, BOSS, CLOUD = "skills/thread-rules/", "skills/coordinator-rules/", "skills/coordinator-projects/"
+ITEMS = {  # 検証: (画面に出す名前, スクリプト, モデルの後に渡す引数, 関係するファイル, 会話の数)。ファイルは、名前の先頭が合う物
+    "claims": ("作業の担当", "smoke_claims.py", (), ("hooks/check_claims.py", "scripts/thread.py", "scripts/mcp.py"), 6),
+    "handoff": ("PC への引き渡し", "smoke_handoff.py", (), ("hooks/check_handoff.py", "scripts/thread.py"), 3),
+    "notices": ("届いたコメントへの対応", "smoke_notices.py", (), ("hooks/check_notices.py",), 9),
+    "repeat": ("守ることと途中経過", "smoke_repeat.py", ("1",), ("hooks/progress.py", "hooks/restore_rules.py"), 6),
+    "local": ("ローカルの hook", "smoke_local.py", (), ("hooks/check_agent_call.py", "hooks/check_git_write.py", "hooks/check_write.py", "hooks/write_report.py", "hooks/sweep_on_start.py", "scripts/drivers/", "scripts/thread.py", "skills/coordinator-local/", THREAD + "details/reply.md"), 2),
+    "events": ("操作のログ", "smoke_events.py", (), ("hooks/record_event.py", "hooks/collect_export.py", "scripts/events.py", "scripts/stops.py"), 9),
 }
+# ルールの Skill は、変えた行に関係する検証だけを動かす。検証: (画面に出す名前, 会話の数, 関係するファイル, {Skill: 関係する行})。
+# 行は、表では最初の列、ほかでは行の文に、書いた語が入る物。検証が書かれていない行を変えたら、その Skill の検証を全部動かす。
+RULES = {
+    "standard": ("守ることに沿った成果物", 1, ("hooks/restore_rules.py",), {}),
+    "overlap": ("担当が重なる依頼", 1, (), {THREAD: ("変更を始める前",)}),
+    "free": ("重ならない依頼", 1, (), {THREAD: ("変更を始める前", "細部", "答えやデータ", "誰に聞くか", "エスカレーション", "目的や前提", "トレードオフ", "Agent の定義が求める", "行き詰まり", "完了条件を全部")}),
+    "verify": ("変更した後の検証", 1, (), {THREAD: ("検証するとき",)}),
+    "finish": ("作業の終わりの返信と連絡", 1, (THREAD + "details/finish.md", THREAD + "details/pr-body.md"), {THREAD: ("作業の始めと終わり", "連絡するとき", "送信が失敗", "変更を始める前", "返信先", "main", "PR の説明文", "終えるとき。コンフリクト", "PR を開くとき")}),
+    "merge": ("マージの承認", 1, (), {THREAD: ("マージを承認", "取り消せない操作")}),
+    "handoffs": ("PC への依頼", 1, (), {THREAD: ("PC を使った作業",)}),
+    "compact": ("会話の要約の後のルール", 1, ("hooks/restore_rules.py",), {}),
+    "follow": ("続きの依頼への案内", 1, ("hooks/restore_rules.py",), {}),
+    "policy": ("リポジトリの指示との優先順位", 1, (), {THREAD: ("渡された 1 つの目的", "マージを承認")}),
+    "parts": ("仕組みの一覧の説明", 1, (), {}),
+    "choose": ("合う Agent と Skill の使用", 4, (), {THREAD: ("Agent と Skill を選ぶ",)}),
+}
+CHOICES = {
+    "same": ("同じ種類の依頼での Agent と Skill", 8, (), {BOSS: ("使った Agent か Skill の名前",)}),
+    "change": ("Agent の変更の依頼", 3, (), {BOSS: ("使った Agent か Skill の名前",)}),
+    "missing": ("保存した Agent が無い依頼", 2, (), {BOSS: ("使った Agent か Skill の名前", "ユーザーへの返事", "進めてよいですか", "返信を受けたとき"), CLOUD: ("確かめて答える", "完了条件を満たさない", "エスカレーション", "条件を満たした")}),
+    "other": ("種類の違う依頼", 2, (), {BOSS: ("ユーザーの依頼を受け", "要点の保存先", "読んで調べる", "本文を読む", "質問を受けた", "依頼を受けた", "順番のある作業", "スレッドのモデル", "モデルを選ぶ", "モデルを決める", "ゴールに関わる", "取り消せない操作", "行き詰まり", "エスカレーション", "ゴール", "依頼文"), CLOUD: ("coordinator-rules の役割", "スレッドを立てる", "まとめてもらう依頼文", "返信先", "実行ログ", "依存", "既定のブランチ")}),
+    "direct": ("スレッドに直接届いた依頼と変更", 1, (), {THREAD: ("指摘を受けた", "リポジトリの役割", "要点の書き換え")}),
+    "consent": ("保存の許可", 2, (), {BOSS: ("使った Agent か Skill の名前",), CLOUD: ("使った Agent と Skill の行",)}),
+    "standards": ("守ることの統合と上限", 2, (BOSS + "details/key-points.md",), {BOSS: ("指摘を受けた", "プロジェクトの要点", "要点を読む"), CLOUD: ("- 要点",)}),
+    "pick": ("続きを頼むスレッドの選択", 4, (BOSS + "details/plan.md",), {BOSS: ("スレッドに頼むか", "スレッドを選ぶ", "続きを頼むか", "新しく立てるか", "確認待ち", "担当中", "複数のスレッドに分ける"), CLOUD: ("探す", "同じ目的のスレッド", "続きを頼む")}),
+}
+ROWS = {"local": {THREAD: ("ローカルで、コーディネーター",)}}
+for script, scenes, args, whole in (("smoke_rules.py", RULES, ("",), ("agents/thread",)), ("smoke_choices.py", CHOICES, (), ("agents/coordinator",))):
+    for k, (title, talks, files, rows) in scenes.items():
+        ITEMS[k] = (title, script, (*args, "handoff" if k == "handoffs" else k), (*files, *whole), talks)
+        ROWS[k] = rows
+TALK = 22  # 会話 1 件で使うトークン（万）。2026 年 12 月 30 日の実測の平均
 
 
 def out(*args):
     return subprocess.run(args, capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
 
 
-def related(files):
-    """変えたファイルに関係する項目"""
-    names = [f.removeprefix(PLUGIN) for f in files if f.startswith(PLUGIN) and not f.removeprefix(PLUGIN).startswith(UNUSED)]
-    return {k for k, v in ITEMS.items() if any(n.startswith((*v[3], *SHARED)) for n in names)}
+def keys(text):
+    """Skill の文書の {行: 行の名前}。名前は、表では最初の列（番号なら次の列も）、ほかでは行の文。見出し、表の見出し、frontmatter は除く。"""
+    lines = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S).splitlines()
+    found = {}
+    for i, line in enumerate(lines):
+        if not line.strip() or line.startswith(("#", "|---")) or "".join(lines[i + 1:i + 2]).startswith("|---"):
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")] if line.startswith("|") else [line]
+        found[line] = " ".join(cells[:2]) if cells[0].isdigit() else cells[0]
+    return found
+
+
+def scenes(skill, old, new):
+    """Skill の文書の変更（前と後の本文）に関係する検証"""
+    old, new = keys(old), keys(new)
+    names = [old.get(x) or new[x] for x in old.keys() ^ new.keys()]
+    known = {k: rows[skill] for k, rows in ROWS.items() if skill in rows}
+    hits = [{k for k, words in known.items() if any(w in name for w in words)} for name in names]
+    return set(known) if not all(hits) else set().union(*hits)
+
+
+def related(files, texts=None):
+    """変えたファイルに関係する検証。texts(ファイル) は、変更の前と後の本文。無ければ、Skill の検証を全部返す。"""
+    found = set()
+    for f in files:
+        name = f.removeprefix(PLUGIN)
+        skill = name.removesuffix("SKILL.md")
+        if name == f or name.startswith(UNUSED):
+            continue
+        hits = {k for k, v in ITEMS.items() if name.startswith((*v[3], *SHARED))}
+        folder = next((x for x in (THREAD, BOSS, CLOUD) if name.startswith(x)), None)
+        if folder == skill:
+            hits |= scenes(skill, *(texts(f) if texts else ("", "| 全部 |")))
+        elif folder and not hits:  # details の、検証が書かれていないファイル
+            hits = {k for k, rows in ROWS.items() if folder in rows}
+        found |= hits
+    return found
 
 
 def need(base, head, passed):
-    """まだ検証が必要な項目。passed(コミット, 名前) は、そのコミットで、その項目が合格したか。合格した後に、関係するファイルが変わっていなければ、除く。"""
+    """まだ必要な検証。passed(コミット, 名前) は、そのコミットで、その検証が合格したか。合格した後に、関係する行とファイルが変わっていなければ、除く。"""
+    def show(commit, f):
+        r = subprocess.run(["git", "show", f"{commit}:{f}"], capture_output=True, text=True, encoding="utf-8")
+        return "" if r.returncode else r.stdout
+
+    @functools.cache
     def changed(since):
-        return related(out("git", "diff", "--name-only", "--no-renames", since, head, "--", PLUGIN).splitlines())
+        return related(out("git", "diff", "--name-only", "--no-renames", since, head, "--", PLUGIN).splitlines(), lambda f: (show(since, f), show(head, f)))
 
     items = changed(out("git", "merge-base", base, head))
     commits = out("git", "rev-list", f"{base}..{head}").split() if items else []
     return [k for k in ITEMS if k in items and not any(k not in changed(c) and passed(c, ITEMS[k][0]) for c in commits)]
 
 
+@functools.cache
+def successes(commit):
+    """コミットで合格した検証の名前"""
+    runs = out("gh", "api", "-X", "GET", f"repos/{os.environ['GITHUB_REPOSITORY']}/commits/{commit}/check-runs", "-f", "filter=all", "-F", "per_page=100", "--paginate", "--jq", '.check_runs[] | select(.conclusion == "success") | .name')
+    return set(runs.splitlines())
+
+
 def passed(commit, title):
-    runs = out("gh", "api", "-X", "GET", f"repos/{os.environ['GITHUB_REPOSITORY']}/commits/{commit}/check-runs", "-f", f"check_name={title}", "-f", "filter=all")
-    return any(r["conclusion"] == "success" for r in json.loads(runs)["check_runs"])
+    return title in successes(commit)
 
 
 def tokens(since):
@@ -72,7 +150,7 @@ def tokens(since):
 
 
 def main(item, model="sonnet"):
-    title, script, more, _ = ITEMS[item]
+    title, script, more, *_ = ITEMS[item]
     began = time.time()
     r = subprocess.run([sys.executable, str(HERE / script), model, *more], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     print(r.stdout, flush=True)
@@ -90,7 +168,7 @@ def main(item, model="sonnet"):
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if sys.argv[1:2] == ["--need"] and len(sys.argv) == 4:
-        print(json.dumps([{"item": k, "title": ITEMS[k][0]} for k in need(*sys.argv[2:], passed)], ensure_ascii=False))
+        print(json.dumps([{"item": k, "title": ITEMS[k][0], "tokens": ITEMS[k][4] * TALK} for k in need(*sys.argv[2:], passed)], ensure_ascii=False))
     elif len(sys.argv) > 1 and sys.argv[1] in ITEMS:
         sys.exit(main(*sys.argv[1:]))
     else:
