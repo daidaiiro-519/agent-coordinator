@@ -1,6 +1,6 @@
 name: check
 
-# PR と main への push で、.mcp.json の道具の一覧（toolListing）が、MCP サーバーの道具とそろっているかを確かめる。
+# PR と main への push で、.mcp.json のツールの一覧（toolListing）が、MCP サーバーのツールと同じかの照合と、単体テストを行う。
 
 on:
   pull_request:
@@ -17,3 +17,11 @@ jobs:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v6
       - run: python3 scripts/sync_tool_listing.py --check
+
+  unit:
+    name: 単体テスト
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v6
+      - run: python3 -m unittest discover -s tests

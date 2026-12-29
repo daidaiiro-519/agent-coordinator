@@ -75,6 +75,11 @@ def alone():
     return json.dumps({"enabledPlugins": {p["id"]: False for p in json.loads(r.stdout) if p["id"].endswith("@synced")}})
 
 
+def clean():
+    """検証の会話に渡す環境変数。動かしている側の Claude Code の設定は除き、サインインの情報だけを残す。"""
+    return {k: v for k, v in os.environ.items() if k == "CLAUDE_CODE_OAUTH_TOKEN" or not k.startswith(("CLAUDE_CODE_", "AGENT_COORDINATOR_")) and k != "CLAUDECODE"}
+
+
 class Talk:
     """1 つのスレッドの会話。"""
 
@@ -87,7 +92,7 @@ class Talk:
             (self.dir / file).write_text(text, encoding="utf-8")
         self.mcp = root / f"{name}.mcp.json"
         self.mcp.write_text(json.dumps({"mcpServers": {"hearthbot": {"command": sys.executable, "args": [str(HERE), "--server", str(self.sent)]}}}), encoding="utf-8")
-        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE_CODE_", "AGENT_COORDINATOR_")) and k != "CLAUDECODE"},
+        self.env = {**clean(),
                     "CLAUDE_CODE_PROJECTS_SESSION": "1", "CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_REMOTE_SESSION_ID": f"cse_{name}",
                     "AGENT_COORDINATOR_LIBRARY": str(root / "library"), "AGENT_COORDINATOR_LOCAL": str(root / f"{name}.local"), "MCP_CONNECTION_NONBLOCKING": "0", "PYTHONUTF8": "1"}
 

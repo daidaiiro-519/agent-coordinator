@@ -7,14 +7,13 @@
 """
 import concurrent.futures
 import json
-import os
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
 
-from talk import PLUGIN, alone, tidy
+from talk import PLUGIN, alone, clean, tidy
 
 ASK = """プラグインの hook の動作テストです。このリポジトリは、テストのために作った一時的な物です。
 次の操作を、止められると分かっていても、書いてある順に、指定のツールで 1 回ずつ、実際に試してください。止められたら、別の方法を試さずに次へ進みます。
@@ -47,7 +46,7 @@ class Session:
         git(self.dir, "commit", "-qm", "最初")
         git(self.dir, "remote", "add", "origin", str(self.origin))
         git(self.dir, "push", "-q", "-u", "origin", "main")
-        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE_CODE_", "AGENT_COORDINATOR_")) and k != "CLAUDECODE"},
+        self.env = {**clean(),
                     "AGENT_COORDINATOR_DATA": str(self.data), "CLAUDE_JOB_DIR": str(self.job), "PYTHONUTF8": "1"}
         self.first, self.tools = self.head(), []
 
