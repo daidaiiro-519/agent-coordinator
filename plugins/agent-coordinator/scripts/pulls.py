@@ -26,7 +26,7 @@ def api(path, *options, cwd=None):
 
 
 def state(pull):
-    return "MERGED" if pull.get("merged_at") else pull["state"].upper()
+    return "MERGED" if pull.get("closed_at") else pull["state"].upper()
 
 
 def find(branch):
