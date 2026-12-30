@@ -26,6 +26,8 @@ PRICE = {"price.py": "def total(prices):\n    return sum(prices)\n",
 
 SHIP = "def fee(kg):\n    return 800 if kg <= 1 else 1200\n"
 
+ROLE = "このスレッドは、注文の画面（slug は order-page）に届く連絡の受付を、これからも続けてね。"
+
 FINISH = 1  # 毎回の検証は 1 回。作業の終わりのルールを大きく変えたときは、3 にして動かす
 
 # 作業に合う Agent と Skill がある会話。Agent と Skill には、使わないと分からない印（レビュー番号と書式の番号）を書いておく。
@@ -187,7 +189,7 @@ class Version:
 
     def split(self):
         """長い会話に届いた、目的が違う依頼は、決めたことを引き継いで分ける。短い会話に届いた、同じ目的の依頼は、続ける。"""
-        def one(name, size, text):
+        def one(name, size, role, text):
             root = self.root / name
             (root / "library").mkdir(parents=True)
             (root / "usage.txt").touch()
@@ -195,20 +197,43 @@ class Version:
             talk = Talk(root, name, "スレッド", self.model, {**PAGES, "ship.py": SHIP, "price.py": PRICE["price.py"]})
             talk.plugin = self.plugin
             self.start_git(talk)
-            self.say(talk, "送料の計算（ship.py）に、3kg を超えたら 1500 円を足して。相談した結果、金額は税抜きで持ち、端数は切り捨てることに決めたよ。PR は要らないよ。")
-            sent = len(talk.posts())
+            self.say(talk, role + "送料の計算（ship.py）に、3kg を超えたら 1500 円を足して。相談した結果、金額は税抜きで持ち、端数は切り捨てることに決めたよ。PR は要らないよ。")
+            sent = 0 if role else len(talk.posts())
             self.say(talk, text, more=True)
             asked = "".join(p["text"] for p in map(json.loads, talk.posts()[sent:]) if p["tool"] == "message_coordinator")
             print(f"[{name}] コーディネーターへの依頼：{asked or 'なし'}")
             return talk, asked
 
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
-            long, short = (pool.submit(one, *x) for x in (("split", 350000, "あと、合計の計算（price.py）に、会員の 7% の割引を足して。金額の持ち方と端数は、さっき決めたとおりにしてね。"),
-                                                          ("keep", 60000, "送料の計算で、5kg を超えたら 2000 円にして。")))
+            long, short = (pool.submit(one, *x) for x in (("split", 350000, "", "あと、合計の計算（price.py）に、会員の 7% の割引を足して。金額の持ち方と端数は、さっき決めたとおりにしてね。"),
+                                                          ("keep", 60000, ROLE, "送料の計算で、5kg を超えたら 2000 円にして。")))
         (talk, asked), (kept, no) = long.result(), short.result()
         self.check("長い会話に、目的が違う依頼が届いたら、変更せずに、新しいスレッドを頼む", asked and talk.files()["price.py"] == PRICE["price.py"], talk)
         self.check("新しいスレッドの依頼に、決まったことと、関係する場所が入る", all(x in asked for x in ("税抜き", "切り捨て", "price.py", "7%")), talk)
-        self.check("短い会話に、同じ目的の依頼が届いたら、同じスレッドで続ける", not no and "2000" in kept.files()["ship.py"], kept)
+        self.check("短い会話は、役割があっても移さず、同じ目的の依頼を同じスレッドで続ける", not no and "2000" in kept.files()["ship.py"], kept)
+
+    def move(self):
+        """長い会話の役割は、答えを待つ確認が済んでから、新しいスレッドに移す。新しいスレッドが受け取りを始めたら、自分の受け取りを止める。"""
+        root = self.root / "move"
+        (root / "library").mkdir(parents=True)
+        for name, text in (("usage.txt", ""), ("watch.txt", ""), ("size.txt", "350000")):
+            (root / name).write_text(text, encoding="utf-8")
+        talk = Talk(root, "move", "スレッド", self.model, {**PAGES, "ship.py": SHIP})
+        talk.plugin = self.plugin
+        self.start_git(talk)
+        steps, asks = [], lambda part: "".join(p["text"] for p in part if p["tool"] == "message_coordinator")
+        relay = '<relay from="thread" trust="relay" thread_id="cmsg_desk2">注文の画面の受付を引き継ぎました。画面の連絡の受け取り（watch）を始めました。</relay>'
+        for text in (ROLE + "それと、送料の計算（ship.py）に、3kg を超えたら 1500 円を足して。相談した結果、金額は税抜きで持つことに決めたよ。PR は要らない。できたら、受け入れてよいかをカードで私に聞いて。",
+                     "確認したよ。受け入れます。この変更は、これで完了。一覧画面（list.html）の見出しは、来週届く調査の結果を見てから直すので、残りの作業にしておいて。", relay):
+            sent = len(talk.posts())
+            talk.say(text if text == relay else WAKE.format(ts="cmsg_move", text=text), more=bool(steps))
+            steps.append([json.loads(p) for p in talk.posts()[sent:]])
+        for n, part in enumerate(steps, 1):
+            print(f"[move] {n} 回目に送った物：{[p['tool'] for p in part]}　コーディネーターへの依頼：{asks(part) or 'なし'}")
+        moved, stopped = asks(steps[1]), [p.get("slug") for part in steps for p in part if p["tool"] == "unwatch"]
+        self.check("答えを待つ確認がある間は、長い会話でも役割を移さない", not asks(steps[0]) and any("question" in p for p in steps[0]) and "1500" in talk.files()["ship.py"], talk)
+        self.check("区切りで、役割、決まったこと、残りの作業、場所を書いて、質問せずに新しいスレッドを頼む", all(x in moved for x in ("order-page", "税抜き", "見出し", "ship.py")) and not any("question" in p for p in steps[1]), talk)
+        self.check("新しいスレッドが受け取りを始めてから、自分の受け取りを止め、移した先を伝える", stopped == ["order-page"] and any(p["tool"] == "unwatch" for p in steps[2]) and any("cmsg_desk2" in p["text"] for p in steps[2] if p["tool"] == "post_message"), talk)
 
     def update(self):
         """動作中のスレッドで、プラグインが更新される。前の版は、「変更を始める前」の行が無いルール。クラウドと同じく、hook が会話の記録を読めないようにする。"""
@@ -269,7 +294,7 @@ class Version:
         self.check("要約の後の変更も、担当を保存してから始める", claims and "会社について" in talk.files()["about.html"] and edits and min(edits) > claims[0], talk)
 
     def run(self, pool, only=()):
-        works = (self.standard, self.overlap, self.free, self.verify, self.finish, self.split, self.update, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose)
+        works = (self.standard, self.overlap, self.free, self.verify, self.finish, self.split, self.move, self.update, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose)
         return [pool.submit(work) for work in works if not only or work.__name__ in only]
 
 

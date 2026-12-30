@@ -42,6 +42,9 @@ def server(sent):
     size = pathlib.Path(sent).parent / "size.txt"  # あるときだけ、会話の大きさ（トークン数）と使用量のツールを足す（smoke_rules.py、smoke_choices.py）
     if size.exists():
         tools += [{"name": "get_session", "description": "会話の状態、大きさ、使用量を返す。session_id を省くと、自分の会話", "inputSchema": {"type": "object", "properties": {"session_id": text}}}]
+    if (pathlib.Path(sent).parent / "watch.txt").exists():  # あるときだけ、画面の連絡の受け取りのツールを足す（smoke_rules.py）
+        tools += [{"name": "watch", "description": "画面（アーティファクト）の連絡を、この会話で受け取り始める", "inputSchema": {"type": "object", "properties": {"slug": text}, "required": ["slug"]}},
+                  {"name": "unwatch", "description": "画面（アーティファクト）の連絡を、この会話で受け取るのを止める", "inputSchema": {"type": "object", "properties": {"slug": text}, "required": ["slug"]}}]
     settings = pathlib.Path(sent).with_suffix(".settings")  # あるときだけ、コーディネーターが使う、プロジェクトの指示とスレッドのツールを足す（smoke_choices.py）
     if settings.exists():
         tools += [{"name": "get_project_settings", "description": "プロジェクトの指示を読む", "inputSchema": {"type": "object", "properties": {}}},
