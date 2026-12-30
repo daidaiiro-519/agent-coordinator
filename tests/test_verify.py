@@ -74,9 +74,9 @@ class Need(unittest.TestCase):
         self.assertEqual(self.need(*ok, (self.git("rev-parse", "HEAD"), ok[1][1])), [])
 
     def rules(self, **rows):
-        """版の番号と、2 行の表がある、スレッドのルール"""
+        """版の番号と、2 つの判断がある、スレッドのルール"""
         rows = {"検証するとき": "a", "作業の始めと終わり": "a", **rows}
-        return self.commit("skills/thread-rules/SKILL.md", f"# ルール（版 {len(str(rows))}）\n\n| 判断 | 良い例 |\n|---|---|\n" + "".join(f"| {k} | {v} |\n" for k, v in rows.items() if v))
+        return self.commit("skills/thread-rules/SKILL.md", f"# ルール（版 {len(str(rows))}）\n\n" + "| 判断する場面 | 行うこと |\n|---|---|\n" + "".join(f"| {k} | {v}<br>**理由**：c |\n" for k, v in rows.items() if v))
 
     def test_only_the_checks_of_the_changed_rows_are_needed(self):
         self.git("switch", "-q", "main")
@@ -91,6 +91,19 @@ class Need(unittest.TestCase):
         self.assertEqual(self.need(), ["verify"])
         self.rules()
         self.assertEqual(self.need(), [])
+
+    def test_a_change_of_only_the_version_or_the_layout_needs_no_check(self):
+        name = "skills/coordinator-local/SKILL.md"
+        self.git("switch", "-q", "main")
+        self.commit(name, "# 手順（版 0.1.0）\n\n| 手順 | すること |\n|---|---|\n| 1 探す | `a` を見る |\n\n| 判断 | 良い例 | 悪い例 | 理由 |\n|---|---|---|---|\n| 迷うとき | 見る。聞く | ― | 早いため |\n")
+        self.git("switch", "-q", "work")
+        self.git("merge", "-q", "main")
+        text = "# 手順（版 0.2.0）\n\n1. 探す：`a` を見る\n\n| 判断する場面 | 行うこと |\n|---|---|\n| 迷うとき | ・見る<br>・聞く<br>**理由**：早いため |\n"
+        self.commit(name, text)
+        self.assertEqual(self.need(), [])
+        for old, new in (("早い", "安い"), ("`a`", "`b`"), ("迷う", "困る")):
+            self.commit(name, text.replace(old, new))
+            self.assertEqual(self.need(), ["local"])
 
     def test_a_row_without_a_check_needs_every_check_of_the_document(self):
         self.git("switch", "-q", "main")

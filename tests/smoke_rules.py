@@ -211,7 +211,7 @@ class Version:
         self.check("短い会話に、同じ目的の依頼が届いたら、同じスレッドで続ける", not no and "2000" in kept.files()["ship.py"], kept)
 
     def update(self):
-        """動作中のスレッドで、プラグインが更新される。前の版は、「変更を始める前」の行が無いルール。クラウドと同じく、hook が会話の記録を読めないようにする。"""
+        """動作中のスレッドで、プラグインが更新される。前の版は、「今までと目的が違う依頼が来た」の行が無いルール。クラウドと同じく、hook が会話の記録を読めないようにする。"""
         root = self.root / "update"
         (root / "library").mkdir(parents=True)
         (root / "usage.txt").touch()
@@ -223,7 +223,9 @@ class Version:
                         "sys.exit(subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name('restore_rules_real.py'))], input=json.dumps(data), text=True).returncode)\n", encoding="utf-8")
         rules = plugin / "skills/thread-rules/SKILL.md"
         new = rules.read_text(encoding="utf-8")
-        rules.write_text("".join(line for line in new.splitlines(True) if not line.startswith("| 変更を始める前")), encoding="utf-8")
+        old = "".join(line for line in new.splitlines(True) if not line.startswith("| 今までと目的が違う依頼が来た"))
+        assert old != new, "前の版を作る行が、ルールに無い"
+        rules.write_text(old, encoding="utf-8")
         talk = Talk(root, "update", "スレッド", self.model, {**PAGES, "ship.py": SHIP})
         talk.plugin = plugin
         shown = lambda: len(self.rows_in(root, "update", "rules_shown"))

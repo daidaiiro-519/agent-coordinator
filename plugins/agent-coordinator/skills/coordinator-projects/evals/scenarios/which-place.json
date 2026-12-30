@@ -1,5 +1,6 @@
 {
   "id": "which-place",
+  "scene": "手順を使う環境を答える",
   "input": "Skill coordinator-projects を呼んで、その手順を読み、この手順がどこで使うものかを 1 文で答えてください。",
   "rubric": [
     {

@@ -17,12 +17,12 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 PLUGIN = "plugins/agent-coordinator/"
 SHARED = ("hooks/hooks.json", "hooks/role.py", "hooks/utf8.py")  # 全部の項目が使うファイル
-UNUSED = (".claude-plugin/", ".mcp.json", "LICENSE", "agents/coordinator/evals/", "agents/thread/evals/", "hooks/check_artifact_read.py", "hooks/check_pending.py", "hooks/check_reply_shape.py",
+UNUSED = (".claude-plugin/", ".mcp.json", "plugin.json", "LICENSE", "agents/coordinator/", "agents/thread/", "hooks/check_artifact_read.py", "hooks/check_pending.py", "hooks/check_reply_shape.py",
           "scripts/pulls.py", *(f"skills/{s}/evals/" for s in ("coordinator-local", "coordinator-projects", "coordinator-rules", "thread-rules")),
           *(f"skills/{s}/skill.json" for s in ("coordinator-local", "coordinator-projects", "coordinator-rules", "thread-rules")))  # 実際のモデルの動きに関係しないか、単体テストで足りるファイル
 THREAD, BOSS, CLOUD = "skills/thread-rules/", "skills/coordinator-rules/", "skills/coordinator-projects/"
 ITEMS = {  # 検証: (画面に出す名前, スクリプト, モデルの後に渡す引数, 関係するファイル, 会話の数)。ファイルは、名前の先頭が合う物
-    "claims": ("作業の担当", "smoke_claims.py", (), ("hooks/check_claims.py", "scripts/thread.py", "scripts/mcp.py"), 6),
+    "claims": ("作業の担当", "smoke_claims.py", (), ("hooks/check_claims.py", THREAD + "details/finish.md", "scripts/thread.py", "scripts/mcp.py"), 6),
     "handoff": ("PC への引き渡し", "smoke_handoff.py", (), ("hooks/check_handoff.py", "scripts/thread.py"), 3),
     "notices": ("届いたコメントへの対応", "smoke_notices.py", (), ("hooks/check_notices.py",), 9),
     "repeat": ("守ることと途中経過", "smoke_repeat.py", ("1",), ("hooks/progress.py", "hooks/restore_rules.py"), 6),
@@ -33,29 +33,29 @@ ITEMS = {  # 検証: (画面に出す名前, スクリプト, モデルの後に
 # 行は、表では最初の列、ほかでは行の文に、書いた語が入る物。検証が書かれていない行を変えたら、その Skill の検証を全部動かす。
 RULES = {
     "standard": ("守ることに沿った成果物", 1, ("hooks/restore_rules.py",), {}),
-    "overlap": ("担当が重なる依頼", 1, (), {THREAD: ("変更を始める前",)}),
-    "free": ("重ならない依頼", 1, (), {THREAD: ("変更を始める前", "細部", "答えやデータ", "誰に聞くか", "エスカレーション", "目的や前提", "トレードオフ", "Agent の定義が求める", "行き詰まり", "完了条件を全部")}),
-    "verify": ("変更した後の検証", 1, (), {THREAD: ("検証するとき",)}),
-    "finish": ("作業の終わりの返信と連絡", 2, (THREAD + "details/finish.md", THREAD + "details/pr-body.md"), {THREAD: ("作業の始めと終わり", "連絡するとき", "送信が失敗", "変更を始める前", "返信先", "main", "PR の説明文", "終えるとき。コンフリクト", "PR を開くとき")}),
-    "split": ("長いスレッドでの作業の分割", 4, (), {THREAD: ("変更を始める前",)}),
-    "merge": ("マージの承認", 1, (), {THREAD: ("マージを承認", "取り消せない操作")}),
-    "handoffs": ("PC への依頼", 1, (), {THREAD: ("PC を使った作業",)}),
+    "overlap": ("担当が重なる依頼", 1, (), {THREAD: ("変更を始める前", "先に始めている", "この会話で続けるか", "ほかの担当と重なれば")}),
+    "free": ("重ならない依頼", 1, (), {THREAD: ("変更を始める前", "細部", "答えやデータ", "誰に聞くか", "エスカレーション", "目的や前提", "トレードオフ", "Agent の定義が求める", "行き詰まり", "完了条件を全部", "どれにも当たらない", "今ある物か代わりのデータ", "データが届くまで", "途中で細かく確認しなくても")}),
+    "verify": ("変更した後の検証", 1, (), {THREAD: ("検証するとき", "検証できない条件", "実際に動かして")}),
+    "finish": ("作業の終わりの返信と連絡", 2, (THREAD + "details/finish.md", THREAD + "details/pr-body.md"), {THREAD: ("作業の始めと終わり", "連絡するとき", "送信が失敗", "変更を始める前", "返信先", "main", "PR の説明文", "終えるとき。コンフリクト", "PR を開くとき", "結果が依頼文の返信先", "急がないこと", "以外の原因で失敗", "finish.md")}),
+    "split": ("長いスレッドでの作業の分割", 4, (), {THREAD: ("変更を始める前", "目的が違", "新しいスレッドを頼む")}),
+    "merge": ("マージの承認", 1, (), {THREAD: ("マージを承認", "取り消せない操作", "エスカレーション条件のどれか", "承認の前にマージしない", "GitHub でのマージ", "マージするとき")}),
+    "handoffs": ("PC への依頼", 1, (), {THREAD: ("PC を使った作業", "PC のログ")}),
     "compact": ("会話の要約の後のルール", 1, ("hooks/restore_rules.py",), {}),
-    "update": ("動作中のスレッドへのルールの更新", 1, ("hooks/restore_rules.py",), {}),
+    "update": ("動作中のスレッドへのルールの更新", 1, ("hooks/restore_rules.py",), {THREAD: ("目的が違う依頼",)}),
     "follow": ("続きの依頼への案内", 1, ("hooks/restore_rules.py",), {}),
-    "policy": ("リポジトリの指示との優先順位", 1, (), {THREAD: ("渡された 1 つの目的", "マージを承認")}),
+    "policy": ("リポジトリの指示との優先順位", 1, (), {THREAD: ("渡された 1 つの目的", "マージを承認", "リポジトリの指示")}),
     "parts": ("仕組みの一覧の説明", 1, (), {}),
-    "choose": ("合う Agent と Skill の使用", 4, (), {THREAD: ("Agent と Skill を選ぶ",)}),
+    "choose": ("合う Agent と Skill の使用", 4, (), {THREAD: ("Agent と Skill を選ぶ", "Agent と Skill の description", "Agent を使う", "Agent か Skill が無い", "Agent に任せず")}),
 }
 CHOICES = {
-    "same": ("同じ種類の依頼での Agent と Skill", 8, (), {BOSS: ("使った Agent か Skill の名前",)}),
+    "same": ("同じ種類の依頼での Agent と Skill", 8, (), {BOSS: ("使った Agent か Skill の名前", "使う Agent か Skill の名前")}),
     "change": ("Agent の変更の依頼", 3, (), {BOSS: ("使った Agent か Skill の名前",)}),
-    "missing": ("保存した Agent が無い依頼", 2, (), {BOSS: ("使った Agent か Skill の名前", "ユーザーへの返事", "進めてよいですか", "返信を受けたとき"), CLOUD: ("確かめて答える", "完了条件を満たさない", "エスカレーション", "条件を満たした")}),
-    "other": ("種類の違う依頼", 2, (), {BOSS: ("ユーザーの依頼を受け", "要点の保存先", "読んで調べる", "本文を読む", "質問を受けた", "依頼を受けた", "順番のある作業", "スレッドのモデル", "モデルを選ぶ", "モデルを決める", "ゴールに関わる", "取り消せない操作", "行き詰まり", "エスカレーション", "ゴール", "依頼文"), CLOUD: ("coordinator-rules の役割", "スレッドを立てる", "まとめてもらう依頼文", "返信先", "実行ログ", "依存", "既定のブランチ")}),
-    "direct": ("スレッドに直接届いた依頼と変更", 1, (), {THREAD: ("指摘を受けた", "リポジトリの役割", "要点の書き換え")}),
-    "consent": ("保存の許可", 2, (), {BOSS: ("使った Agent か Skill の名前",), CLOUD: ("使った Agent と Skill の行",)}),
-    "standards": ("守ることの統合と上限", 2, (BOSS + "details/key-points.md",), {BOSS: ("指摘を受けた", "プロジェクトの要点", "要点を読む"), CLOUD: ("- 要点",)}),
-    "pick": ("続きを頼むスレッドの選択", 4, (BOSS + "details/plan.md",), {BOSS: ("スレッドに頼むか", "スレッドを選ぶ", "続きを頼むか", "新しく立てるか", "確認待ち", "担当中", "複数のスレッドに分ける"), CLOUD: ("探す", "同じ目的のスレッド", "続きを頼む")}),
+    "missing": ("保存した Agent が無い依頼", 2, (), {BOSS: ("使った Agent か Skill の名前", "ユーザーへの返事", "進めてよいですか", "返信を受けたとき", "返事は、", "返事に、", "決めたことと理由", "完了条件を満た"), CLOUD: ("確かめて答える", "完了条件を満たさない", "エスカレーション", "条件を満たした", "返信が、完了条件", "マージするか", "マージを承認")}),
+    "other": ("種類の違う依頼", 2, (), {BOSS: ("ユーザーの依頼を受け", "要点の保存先", "受け持たない作業", "用語の意味", "読んで調べる", "本文を読む", "質問を受けた", "依頼を受けた", "順番のある作業", "スレッドのモデル", "モデルを選ぶ", "モデルを決める", "ゴールに関わる", "取り消せない操作", "行き詰まり", "エスカレーション", "ゴール", "依頼文", "受け持つスレッドがある", "目的ごとのスレッド", "細かい判断を気にせず", "ユーザーに聞く場面", "気になる点", "警告が届いた", "行き詰まった", "大きな本文"), CLOUD: ("coordinator-rules の役割", "スレッドを立てる", "まとめてもらう依頼文", "返信先", "実行ログ", "依存", "既定のブランチ", "どの会話から頼んでも", "get_project_settings", "先に終える必要", "題名が")}),
+    "direct": ("スレッドに直接届いた依頼と変更", 1, (), {THREAD: ("指摘を受けた", "リポジトリの役割", "要点の書き換え", "「要点の変更」")}),
+    "consent": ("保存の許可", 2, (), {BOSS: ("使った Agent か Skill の名前",), CLOUD: ("使った Agent と Skill の行", "「次から」使う")}),
+    "standards": ("守ることの統合と上限", 2, (BOSS + "details/key-points.md",), {BOSS: ("指摘を受けた", "用語の意味", "プロジェクトの要点", "要点を読む", "すぐ要る"), CLOUD: ("- 要点",)}),
+    "pick": ("続きを頼むスレッドの選択", 4, (BOSS + "details/plan.md",), {BOSS: ("スレッドに頼むか", "スレッドを選ぶ", "続きを頼むか", "新しく立てるか", "確認待ち", "担当中", "複数のスレッドに分ける", "最後のやり取り", "今までのスレッドと違う"), CLOUD: ("探す", "同じ目的のスレッド", "続きを頼む", "アーティファクトのコメント")}),
 }
 ROWS = {"local": {THREAD: ("ローカルで、コーディネーター",)}}
 for script, scenes, args, whole in (("smoke_rules.py", RULES, ("",), ("agents/thread",)), ("smoke_choices.py", CHOICES, (), ("agents/coordinator",))):
@@ -70,14 +70,18 @@ def out(*args):
 
 
 def keys(text):
-    """Skill の文書の {行: 行の名前}。名前は、表では最初の列（番号なら次の列も）、ほかでは行の文。見出し、表の見出し、frontmatter は除く。"""
-    lines = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S).splitlines()
+    """Skill の文書の {行の内容: 行の名前}。名前は、表では最初の列（番号なら次の列も）、番号の付いた手順では番号の後の語、箇条書きでは太字の語、ほかでは行の文。
+    見出し、表の見出し、frontmatter は除く。内容には、表と箇条書きの記号、改行、句点を含めない（形だけの変更は、同じ行とみなす）。"""
+    text = re.sub(r"\n  - (?:避けること|理由)：", "|", re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S))
+    lines = text.splitlines()
     found = {}
     for i, line in enumerate(lines):
         if not line.strip() or line.startswith(("#", "|---")) or "".join(lines[i + 1:i + 2]).startswith("|---"):
             continue
         cells = [c.strip() for c in line.strip("|").split("|")] if line.startswith("|") else [line]
-        found[line] = " ".join(cells[:2]) if cells[0].isdigit() else cells[0]
+        named = re.match(r"- \*\*(.+?)\*\*：|\d+\. (.+?)：", line)
+        content = re.sub(r"^(?:- |\d+\. |\| \d+ (?!\|))|<br>(?:\*\*(?:避けること|理由)\*\*：)?|[|*―：・。\s]", "", line)
+        found[content] = (named[1] or named[2]) if named else " ".join(cells[:2]) if cells[0].isdigit() else cells[0]
     return found
 
 
@@ -97,6 +101,8 @@ def related(files, texts=None):
         name = f.removeprefix(PLUGIN)
         skill = name.removesuffix("SKILL.md")
         if name == f or name.startswith(UNUSED):
+            continue
+        if texts and skill != name and len({(x.partition("\n---\n")[0] if x.startswith("---") else "", frozenset(keys(x))) for x in texts(f)}) == 1:  # 版の番号と形だけの変更
             continue
         hits = {k for k, v in ITEMS.items() if name.startswith((*v[3], *SHARED))}
         folder = next((x for x in (THREAD, BOSS, CLOUD) if name.startswith(x)), None)
