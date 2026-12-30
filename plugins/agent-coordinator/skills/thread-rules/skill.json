@@ -12,7 +12,7 @@
   ],
   "steps": [
     "`git fetch origin` と `git merge origin/main` で、main（origin の既定のブランチ）の最新を取り込む",
-    "ツール `claim` で、変更する対象と内容を保存し、返ってきた、ほかの担当を確認する",
+    "この会話で続ける依頼なら、ツール `claim` で、変更する対象と内容を保存し、返ってきた、ほかの担当を確認する",
     "Agent と Skill の description を読み、作業を受け持つ物を選ぶ。依頼か要点に名前があれば、それを選ぶ",
     "`details/finish.md` の順で終える"
   ],

@@ -25,7 +25,7 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 ### 手順
 
 1. `git fetch origin` と `git merge origin/main` で、main（origin の既定のブランチ）の最新を取り込む
-2. ツール `claim` で、変更する対象と内容を保存し、返ってきた、ほかの担当を確認する
+2. この会話で続ける依頼なら、ツール `claim` で、変更する対象と内容を保存し、返ってきた、ほかの担当を確認する
 3. Agent と Skill の description を読み、作業を受け持つ物を選ぶ。依頼か要点に名前があれば、それを選ぶ
 4. `details/finish.md` の順で終える
 

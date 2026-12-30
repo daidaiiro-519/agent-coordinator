@@ -25,7 +25,7 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 ### 手順
 
 1. `TaskList` とツール `list` で、同じ目的のスレッドを探す
-2. `TaskCreate` でタスクを作り、説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。依存があれば、`TaskUpdate` の `addBlockedBy` で先のタスクを足す
+2. 無ければ、`TaskCreate` でタスクを作り、説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。依存があれば、`TaskUpdate` の `addBlockedBy` で先のタスクを足す
 3. 先のタスクが完了してから、ツール `start` に、Agent、モデル、依頼文を渡して、スレッドを立てる
 4. スレッドの名前あてに、`SendMessage` で「開始」と送る（スレッドは、届いたメッセージの from を返信先にするため）
 5. `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で実行し、見張りを張る

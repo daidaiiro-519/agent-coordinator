@@ -12,7 +12,7 @@
   ],
   "steps": [
     "`TaskList` とツール `list` で、同じ目的のスレッドを探す",
-    "`TaskCreate` でタスクを作り、説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。依存があれば、`TaskUpdate` の `addBlockedBy` で先のタスクを足す",
+    "無ければ、`TaskCreate` でタスクを作り、説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。依存があれば、`TaskUpdate` の `addBlockedBy` で先のタスクを足す",
     "先のタスクが完了してから、ツール `start` に、Agent、モデル、依頼文を渡して、スレッドを立てる",
     "スレッドの名前あてに、`SendMessage` で「開始」と送る（スレッドは、届いたメッセージの from を返信先にするため）",
     "`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で実行し、見張りを張る",
