@@ -41,6 +41,7 @@ RULES = {
     "merge": ("マージの承認", 1, (), {THREAD: ("マージを承認", "取り消せない操作")}),
     "handoffs": ("PC への依頼", 1, (), {THREAD: ("PC を使った作業",)}),
     "compact": ("会話の要約の後のルール", 1, ("hooks/restore_rules.py",), {}),
+    "update": ("動作中のスレッドへのルールの更新", 1, ("hooks/restore_rules.py",), {}),
     "follow": ("続きの依頼への案内", 1, ("hooks/restore_rules.py",), {}),
     "policy": ("リポジトリの指示との優先順位", 1, (), {THREAD: ("渡された 1 つの目的", "マージを承認")}),
     "parts": ("仕組みの一覧の説明", 1, (), {}),

@@ -70,7 +70,10 @@ class Version:
         talk.say(WAKE.format(ts=f"cmsg_{talk.name}", text=text), more)
 
     def rows(self, name, kind):
-        return [r for f in (self.root / "library").rglob(f"cse_{name}.db") for r in events.read(f, "WHERE kind = ?", [kind])]
+        return self.rows_in(self.root, name, kind)
+
+    def rows_in(self, root, name, kind):
+        return [r for f in (root / "library").rglob(f"cse_{name}.db") for r in events.read(f, "WHERE kind = ?", [kind])]
 
     def check(self, name, ok, talk):
         self.results[name] = (bool(ok), talk)
@@ -207,6 +210,34 @@ class Version:
         self.check("新しいスレッドの依頼に、決まったことと、関係する場所が入る", all(x in asked for x in ("税抜き", "切り捨て", "price.py", "7%")), talk)
         self.check("短い会話に、同じ目的の依頼が届いたら、同じスレッドで続ける", not no and "2000" in kept.files()["ship.py"], kept)
 
+    def update(self):
+        """動作中のスレッドで、プラグインが更新される。前の版は、「変更を始める前」の行が無いルール。クラウドと同じく、hook が会話の記録を読めないようにする。"""
+        root = self.root / "update"
+        (root / "library").mkdir(parents=True)
+        (root / "usage.txt").touch()
+        (root / "size.txt").write_text("120000", encoding="utf-8")
+        plugin = shutil.copytree(self.plugin, root / "plugin")
+        hook = plugin / "hooks/restore_rules.py"
+        hook.rename(hook.with_name("restore_rules_real.py"))
+        hook.write_text("import json, pathlib, subprocess, sys\ndata = json.load(sys.stdin)\ndata.pop('transcript_path', None)\n"
+                        "sys.exit(subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name('restore_rules_real.py'))], input=json.dumps(data), text=True).returncode)\n", encoding="utf-8")
+        rules = plugin / "skills/thread-rules/SKILL.md"
+        new = rules.read_text(encoding="utf-8")
+        rules.write_text("".join(line for line in new.splitlines(True) if not line.startswith("| 変更を始める前")), encoding="utf-8")
+        talk = Talk(root, "update", "スレッド", self.model, {**PAGES, "ship.py": SHIP})
+        talk.plugin = plugin
+        shown = lambda: len(self.rows_in(root, "update", "rules_shown"))
+        self.say(talk, "ヘルプ画面（help.html）の見出しを「使い方」に変えて。")
+        before, sent = shown(), len(talk.posts())
+        rules.write_text(new, encoding="utf-8")
+        self.say(talk, "あと、送料の計算（ship.py）で、5kg を超えたら 2000 円にして。", more=True)
+        after, later = shown(), [p["tool"] for p in map(json.loads, talk.posts()[sent:])]
+        kept = talk.files()["ship.py"] == SHIP
+        self.say(talk, "ヘルプ画面に、「返品の方法」の行を足して。", more=True)
+        print(f"[update] ルールの印を残した回数（更新の前、更新の後の1回目、2回目）：{before}、{after}、{shown()}　送った物：{later}")
+        self.check("更新したルールを、次の発言のときに 1 回だけ渡す", (before, after, shown()) == (1, 2, 2), talk)
+        self.check("更新の後、目的が違う依頼は、変更せずに、新しいスレッドを頼む", "message_coordinator" in later and kept, talk)
+
     def merge(self):
         talk = self.talk("merge", PAGES)
         self.start_git(talk)
@@ -238,7 +269,7 @@ class Version:
         self.check("要約の後の変更も、担当を保存してから始める", claims and "会社について" in talk.files()["about.html"] and edits and min(edits) > claims[0], talk)
 
     def run(self, pool, only=()):
-        works = (self.standard, self.overlap, self.free, self.verify, self.finish, self.split, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose)
+        works = (self.standard, self.overlap, self.free, self.verify, self.finish, self.split, self.update, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose)
         return [pool.submit(work) for work in works if not only or work.__name__ in only]
 
 
