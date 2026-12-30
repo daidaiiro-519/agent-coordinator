@@ -1,7 +1,7 @@
 name: Claude のレビュー
 
 # 修正が終わった PR だけを見る。作業中の PR は下書き（Draft）にしておき、終わったら解除する。不合格なら、下書きに戻して直す。
-# 最後のコミットを見た記録が無いか、重要な指摘が残っていれば、失敗にする。同じファイルを、agent-coordinator、jamlow-oss、daidaiiro-lab、agents-skills-schema に置く。
+# 最後のコミットを見た記録が無いか、重要な指摘が残っていれば、失敗にする。同じファイルを、agent-coordinator、jamlow-oss、daidaiiro-lab、agents-skills-creator に置く。
 
 on:
   pull_request:
