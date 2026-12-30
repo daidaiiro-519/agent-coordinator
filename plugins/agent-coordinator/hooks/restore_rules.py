@@ -3,16 +3,18 @@
 
 呼び済みのルールの skill と、セッションの役割のルールの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
 役割は、ローカルでは入力の agent_type（agent-coordinator:coordinator・agent-coordinator:thread）と、環境変数 AGENT_COORDINATOR_ROLE=thread で見分ける。
-Claude Projects の会話では、transcript を読めないので、ルールの skill を呼んだかを、保存した操作のログ（scripts/events.py）で判断する。まだなら、呼ぶよう伝える。呼んだ後は、何も足さず、会話が要約されたとき（compact）に、今の本文を入れる。
+Claude Projects の会話では、transcript を読めないので、ルールの skill を呼んだかを、保存した操作のログ（scripts/events.py）で判断する。まだなら、呼ぶよう伝える。呼んだ後は、会話が要約されたとき（compact）と、プラグインの更新で呼んだルールの内容が変わったとき（次の発言で 1 回だけ）に、今の本文を入れる。
 Claude Projects では、会話が始まった後に「守ること」（プロジェクトの指示）が変わったら、今の内容を、次の発言のときと、会話が要約されたときに渡す。
 ローカルのコーディネーターの SessionStart で source が fork（背景に移した）か resume（開き直した）のときは、本文の有無に関わらず、スレッドの止まった知らせを張り直すよう伝える。
 """
+import hashlib
 import json
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import role as role_module
 import os
 import pathlib
+import re
 import sys
 
 START_MESSAGE = (
@@ -215,6 +217,34 @@ def refresh_text(entries, plugin_root, state=None, role=None, compact=False, rea
     return text, inserted
 
 
+def digest(plugin_root, name):
+    """ルールの本文の印。版の番号と、プラグインの場所の違いは含めない。"""
+    body = skill_body(plugin_root, name)[0].replace(str(plugin_root), "")
+    return hashlib.sha256(re.sub(r"（版 [\d.]+）", "", body).encode()).hexdigest()[:12]
+
+
+def rules_changed(plugin_root, data, read, compact):
+    """Claude Projects の会話で呼び済みのルール（read）の内容が、会話にある物と違うか。会話にある内容の印を、ログ（rules_shown）に残す。
+
+    まだ呼んでいない会話では、始めの内容を残す（プラグインが更新されても、会話が再開するまで、Skill は前の本文を返すことがあるため）。
+    残せないときは、発言のたびに渡さないように、変わっていないことにする。"""
+    try:
+        sys.path.insert(0, str(plugin_root / "scripts"))
+        import events
+        session, unread = data.get("session_id"), []
+        shown = [r for r in events.read(events.db_path(), "WHERE kind = 'rules_shown'", unread=unread, own=True) if events.mine(r, session)]
+        if unread:
+            return False
+        known = json.loads(shown[-1]["summary"]) if shown else {}
+        now = {**known, **{name: digest(plugin_root, name) for name in read or (() if known else SKILLS)}}
+        if now == known and not compact:
+            return False
+        events.record_here(repo=events.repo_root(data.get("cwd") or os.getcwd()), session=session, kind="rules_shown", summary=json.dumps(now))
+        return bool(read)
+    except Exception:
+        return False
+
+
 def events_context(plugin_root, cwd):
     """記録（events.db）から、未完のスレッドと最近の操作の要約を作る。作れないときは空文字（起動を止めない）。"""
     try:
@@ -288,10 +318,13 @@ def inject(env, raw_input, stdout, plugin_root=None):
         if text is None and env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
             started = event_name == "SessionStart" and data.get("source") in ("startup", "clear")  # 会話が空から始まる
             read = set() if started else rules_read(plugin_root, data)
+            changed = not entries and rules_changed(plugin_root, data, read, compact)  # 会話の記録を読めれば、上で比べ終わっている
             if compact:
                 text = refresh_text([], plugin_root, read=read)[0] or COMPACT_MESSAGE
             elif not read and (event_name == "SessionStart" or not any(invoked_skill(entry) for _, entry in entries or [])):
                 text = START_MESSAGE
+            elif changed:
+                text = refresh_text([], plugin_root, read=read)[0]
         if env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1" and (standards := standards_text(plugin_root, data, compact)):
             text = standards if text is None else standards + "\n\n" + text
         if role == "coordinator" and event_name == "SessionStart":

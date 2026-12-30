@@ -46,7 +46,7 @@
 
 | 区分 | 内容 |
 |---|---|
-| 機械的に行う（毎回、同じ結果にする） | ルールの読み込みの判断と、要約の後の再読み込み。操作のログ、発言、担当の保存と受け渡し。開いていないコメントの通知。担当の無い変更と、承認前のマージの停止 |
+| 機械的に行う（毎回、同じ結果にする） | ルールの読み込みの判断と、要約の後と更新の後の再読み込み。操作のログ、発言、担当の保存と受け渡し。開いていないコメントの通知。担当の無い変更と、承認前のマージの停止 |
 | AI が判断する（材料だけを渡す） | どの指摘を「守ること」にするか。変更する対象が重なるか。通知への返信。途中経過の伝え方。検証の範囲 |
 | リポジトリに任せる | 開発の進め方と検証の方法（CLAUDE.md、AGENTS.md、Skill）。担当、返信、マージの進め方だけは、このプラグインのルールを優先する |
 
@@ -142,7 +142,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | `plugins/agent-coordinator/hooks/sweep_on_start.py` | SessionStart のフック。コーディネーターが始まるとき、PR がマージ済みか閉じたスレッドを片づける（`thread.py sweep`。キャッシュが生きているスレッドは残る）。失敗しても開始を止めない |
 | `plugins/agent-coordinator/hooks/check_agent_call.py` | コーディネーターが Agent ツールでサブエージェントを呼ぶのを止めるフック |
 | `plugins/agent-coordinator/scripts/thread.py` | コーディネーターがスレッドを立てる（`start`：名前の形と重なりの確認、`--worktree`・`--settings`・依頼文の1行目）・再開する（`resume`：sessionId でフラグなし。動いているスレッドは断る）・一覧にする（`list`：状態・プルリクエスト・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか）・続きの頼み方を決める（`follow`：start・send・resume・new のどれか）・利用者の指摘を受け入れの一覧に足す（`accept`）・マージする（`merge`）・片づける（`end`・`sweep`）コマンド。最上位の `bin/` には置かない（claude.ai が受け付けないため） |
-| `plugins/agent-coordinator/hooks/restore_rules.py` | 呼び済みのルールの skill と、ローカルのセッションの役割のルールの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を入れるフック。Claude Projects の会話では、transcript を読めないので、ルールを呼んだかを操作のログで判断する。まだなら呼ぶよう伝え、呼んだ後は何も足さず、会話が要約されたときに今の本文を入れる。ローカルのコーディネーターが背景に移ったか開き直したときは、スレッドの止まった知らせを張り直すよう伝える。入れる本文の `${CLAUDE_PLUGIN_ROOT}` はプラグインのパスに置き換える |
+| `plugins/agent-coordinator/hooks/restore_rules.py` | 呼び済みのルールの skill と、ローカルのセッションの役割のルールの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を入れるフック。Claude Projects の会話では、transcript を読めないので、ルールを呼んだかを操作のログで判断する。まだなら呼ぶよう伝え、呼んだ後は、会話が要約されたときと、プラグインの更新で呼んだルールの内容が変わったときに、今の本文を入れる。更新のときは、次の発言のときに 1 回だけ渡し、版の番号だけの変更では渡さない（会話にある内容の印を、操作のログに残して比べる）。ローカルのコーディネーターが背景に移ったか開き直したときは、スレッドの止まった知らせを張り直すよう伝える。入れる本文の `${CLAUDE_PLUGIN_ROOT}` はプラグインのパスに置き換える |
 | `tests/test_check_git_write.py` ・ `tests/test_write_report.py` | `check_git_write.py` ・ `write_report.py` の単体テスト |
 | `tests/test_check_claims.py` | 担当の保存 ・ 終了 ・ 一覧と、`check_claims.py` の単体テスト |
 | `tests/test_check_notices.py` | `check_notices.py` の単体テスト |

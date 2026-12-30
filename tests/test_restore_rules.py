@@ -4,6 +4,8 @@ import importlib.util
 import io
 import json
 import pathlib
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -37,9 +39,9 @@ def tearDownModule():
     _DATA.cleanup()
 
 
-def run(env, raw_input):
+def run(env, raw_input, plugin=PLUGIN):
     out = io.StringIO()
-    code = hook.inject(env, raw_input, out, PLUGIN)
+    code = hook.inject(env, raw_input, out, plugin)
     return code, out.getvalue()
 
 
@@ -583,6 +585,8 @@ class CompactBoundaryNotYetWritten(unittest.TestCase):
 class ProjectsLog(unittest.TestCase):
     """Claude Projects のクラウド。transcript が無く、ルールを呼んだかをログで判断する。"""
 
+    plugin = PLUGIN
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -598,7 +602,7 @@ class ProjectsLog(unittest.TestCase):
         events.record_here(**{**dict(session="s", kind="tool", tool="Skill", summary=f"agent-coordinator:{name}", success=1), **more})
 
     def told(self, name="UserPromptSubmit", **more):
-        out = run(self.env, json.dumps({"hook_event_name": name, "session_id": "s", "cwd": self.env["HOME"], **more}))[1]
+        out = run(self.env, json.dumps({"hook_event_name": name, "session_id": "s", "cwd": self.env["HOME"], **more}), self.plugin)[1]
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else None
 
     def test_the_message_ends_when_the_rules_were_read(self):
@@ -629,6 +633,80 @@ class ProjectsLog(unittest.TestCase):
         for name in ("coordinator-rules", "coordinator-projects"):
             self.assertIn(hook.skill_body(PLUGIN, name)[0], text)
         self.assertLess(len(text), hook.HOOK_LIMIT)
+
+    def update(self, *changes, version="9.9.9"):
+        """プラグインを更新した後のフォルダ。changes は、本文に 1 行を足すルールの名前。"""
+        root = pathlib.Path(tempfile.mkdtemp(dir=self.env["HOME"])) / "plugin"
+        shutil.copytree(PLUGIN, root)
+        for path in root.glob("skills/*/SKILL.md"):
+            text = re.sub(r"（版 [\d.]+）", f"（版 {version}）", path.read_text(encoding="utf-8"))
+            path.write_text(text + (f"\n新しい行 {version}\n" if path.parent.name in changes else ""), encoding="utf-8")
+        self.plugin = root
+
+    def test_a_running_thread_gets_changed_rules_once_at_the_next_message(self):
+        self.told("SessionStart", source="startup")
+        self.read()
+        self.assertIsNone(self.told())
+        for version in ("9.0.1", "9.0.2"):
+            self.update("thread-rules", version=version)
+            text = self.told()
+            self.assertTrue(text.startswith(hook.LEAD))
+            self.assertEqual((text.count(f"新しい行 {version}"), hook.skill_body(self.plugin, "thread-rules")[0] in text), (1, True))
+            self.assertEqual([self.told() for _ in range(3)], [None] * 3)
+        self.assertIn("新しい行 9.0.2", self.told("SessionStart", source="compact"))
+        self.assertIsNone(self.told())
+
+    def test_the_change_also_arrives_when_the_conversation_resumes(self):
+        self.told("SessionStart", source="startup")
+        self.read()
+        self.update("thread-rules")
+        self.assertIn("新しい行", self.told("SessionStart", source="resume"))
+        self.assertIsNone(self.told())
+
+    def test_a_new_version_with_the_same_rules_brings_nothing(self):
+        self.told("SessionStart", source="startup")
+        self.read()
+        self.update()
+        self.assertEqual([self.told() for _ in range(3)], [None] * 3)
+        self.update("coordinator-rules")  # 自分が読んでいないルールの変更
+        self.assertIsNone(self.told())
+
+    def test_an_update_before_the_rules_were_read_is_not_missed(self):
+        self.told("SessionStart", source="startup")
+        self.update("thread-rules")
+        self.assertEqual(self.told(), hook.START_MESSAGE)
+        self.read()  # 更新の後でも、Skill は会話の始めの本文を返すことがある
+        self.assertIn("新しい行", self.told())
+        self.assertIsNone(self.told())
+
+    def test_a_thread_older_than_this_mechanism_gets_the_rules_once(self):
+        self.read(version="0.72.0")
+        self.assertIn(THREAD_BODY, self.told())
+        self.assertIsNone(self.told())
+
+    def test_the_coordinator_gets_both_changed_rules_within_the_limit(self):
+        self.told("SessionStart", source="startup")
+        for name in ("coordinator-rules", "coordinator-projects"):
+            self.read(name)
+        self.update("coordinator-rules", "coordinator-projects")
+        text = self.told()
+        self.assertEqual((text.count("新しい行"), len(text) < hook.HOOK_LIMIT), (2, True))
+
+    def test_nothing_is_repeated_when_the_log_cannot_be_written_or_read(self):
+        self.told("SessionStart", source="startup")
+        self.read()
+        self.update("thread-rules")
+        import events
+        with mock.patch.object(events, "record_here", side_effect=OSError):
+            self.assertEqual([self.told() for _ in range(3)], [None] * 3)
+        self.assertIn("新しい行", self.told())
+
+    def test_a_readable_transcript_is_compared_only_once(self):
+        path = transcript(self, [invoke(), text_line(THREAD_BODY)])
+        self.read()
+        self.update("thread-rules")
+        self.assertIn("新しい行", self.told(transcript_path=path))
+        self.assertIsNone(self.told(transcript_path=path))
 
     def test_a_log_of_another_thread_does_not_count(self):
         self.read()
