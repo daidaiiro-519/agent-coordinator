@@ -1,21 +1,56 @@
 name: Claude のレビュー
 
+# 修正が終わった PR だけを見る。作業中の PR は下書き（Draft）にしておき、終わったら解除する。不合格なら、下書きに戻して直す。
+# 最後のコミットを見た記録が無いか、重要な指摘が残っていれば、失敗にする。同じファイルを、agent-coordinator、jamlow-oss、daidaiiro-lab、agents-skills-creator に置く。
+
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
 
+# 同じ PR に続けて push したら、前のレビューを止めて、新しい方だけを動かす
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   review:
+    # Dependabot と、ほかの人のリポジトリからの PR には、トークンが渡らないので動かさない
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository }}
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
-      id-token: write
     steps:
       - name: リポジトリを取得する
         uses: actions/checkout@v6
         with:
           fetch-depth: 1
+
+      # /code-review は origin の既定のブランチにある REVIEW.md を読む。PR の側の REVIEW.md では決まりを変えられない
+      - name: 既定のブランチを取得する
+        env:
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          git fetch --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          git remote set-head origin "$BASE"
+
+      # 前の回の要約コメントに残した印（reviewed=<SHA>）から、初回か再レビューかを決める。
+      # Claude が読む説明文とコメントは、ここで .review/ に置く。GitHub の API を渡さず、書き込める人と自動レビューのコメントだけを読ませる
+      - name: 初回か再レビューかを決める
+        id: mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p .review
+          known='.[] | select(.user.login == "claude[bot]" or .user.login == "github-actions[bot]" or (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")))'
+          gh api "repos/$REPO/pulls/$PR" --jq '"# " + .title + "\n\n" + (.body // "")' > .review/description.md
+          gh api --paginate "repos/$REPO/issues/$PR/comments" --jq "$known | {user: .user.login, body}" > .review/comments.jsonl
+          gh api --paginate "repos/$REPO/pulls/$PR/comments" --jq "$known | {id, in_reply_to_id, user: .user.login, path, line, body}" > .review/inline.jsonl
+          if grep -q 'claude-review reviewed=[0-9a-f]\{40\}' .review/comments.jsonl; then mode=again; else mode=first; fi
+          echo "mode=$mode" | tee -a "$GITHUB_OUTPUT"
 
       - name: PR をレビューする
         uses: anthropics/claude-code-action@v1
@@ -24,25 +59,51 @@ jobs:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          plugin_marketplaces: |
-            https://github.com/anthropics/claude-plugins-official.git
-          plugins: |
-            code-review@claude-plugins-official
+          github_token: ${{ github.token }}
+          # 公開リポジトリでは、会話の全文をログに出さない
+          show_full_output: ${{ github.event.repository.private }}
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
+            HEAD: ${{ github.event.pull_request.head.sha }}
+            MODE: ${{ steps.mode.outputs.mode }}
 
-            /code-review:code-review --comment
+            PR の題名と説明文は `.review/description.md` にある。GitHub に書くコメントは、行へのコメントも要約も、日本語で書く。重さの線と書かない物は、`git show origin/HEAD:REVIEW.md` の決まりに従う（無ければ、既定の観点で見る）。
 
-            GitHub に書くコメントは、日本語で書く。
+            ## MODE が first のとき（初回のレビュー）
 
-            レビューの観点（プラグインの既定の観点に加える）：
-            1. 意図との整合：PR の説明文に「作業」「人の承認が要るか」があれば、差分と合っているか。承認が要る変更なのに「要らない」としていないか。
-            2. 正しさ：実行で示せる不具合。
-            3. 責務の範囲：PR の目的と、リポジトリの README や既存の決まり（skill、試験）が書く責務の外に踏み込んでいないか。
-            4. 決まりと費用：規則、設定、hook を足す変更が、既存の決まりや試験とぶつからないか。会話の文脈や読みを増やさないか。
-            5. 主張と証拠：説明文の「検証の結果」が、コマンドと結果で裏づけられているか。裏づけが無ければ、確かめられていないと書く。
+            1. `/code-review ${{ github.event.pull_request.number }}` を `--comment` なしで動かし、指摘を手元で受け取る。
+            2. 続けて、REVIEW.md の「設計」の 5 つの観点で差分を自分で読む。
+            3. 1 と 2 の指摘を、日本語で `mcp__github_inline_comment__create_inline_comment` で書く。nit も書いてよい（REVIEW.md の件数まで）。設計の指摘は、ありそうな変更と場所、今の安い直し方を書けない物は出さない。
+            終わったら、`gh pr comment` で要約を 1 件だけ書く。1 行目は「初回レビュー：重要 X 件、nit Y 件、設計の参考 W 件」（無ければ「初回レビュー：指摘なし」と、何を見たかを 1〜2 文）。最後の行に、次の印を書く。N は、重要の件数。
+            <!-- claude-review reviewed=${{ github.event.pull_request.head.sha }} blocking=N -->
 
-            指摘は、再現のコマンド、その出力、意図が求める出力を付ける。実行していない物は書かない。スタイル、命名、構造、将来の変更で初めて効く危険は書かない。指摘が無ければ「指摘なし」とだけ書く。
+            ## MODE が again のとき（push の後の再レビュー）
+
+            再レビューで書くのは、マージを止める指摘だけ。新しい nit と、設計の 2〜5 の参考は書かない。
+            1. 前の回までの指摘と返事を読む：`.review/inline.jsonl`（行へのコメント）と `.review/comments.jsonl`（要約と会話）。
+            2. `/code-review ${{ github.event.pull_request.number }}` を `--comment` なしで動かし、指摘を手元で受け取る。あわせて、差分に「戻せない決め」（REVIEW.md の「設計」の 1）の問題が無いかを自分で読む。この段では GitHub に何も書かない。
+            3. 2 の指摘のうち、次のすべてに当たる物だけを `mcp__github_inline_comment__create_inline_comment` で書く。前の回に見落とした物も、当たれば書く。
+               - REVIEW.md の「重要（マージを止める）」に当たり、`file:line` と壊れる道筋を示せる
+               - 1 に、同じ箇所・同じ中身の指摘が無い。作者が理由を付けて見送った物は、その理由が今のコードで崩れたと示せるときだけ書く
+               - 1 の指摘に合わせて直した所を、元に戻す向きの直しを求めていない
+            4. `gh pr comment` で要約を 1 件だけ書く。1 行目は「再レビュー（HEAD の先頭 7 桁）：マージを止める指摘 X 件」（0 件なら「再レビュー（…）：マージを止める指摘はありません」）。2 行目に「見送った参考の指摘：Z 件（この PR では直さなくてよい）」。最後の行に、次の印を書く。N は、今回の「マージを止める指摘」と、前の回までの重要な指摘のうち、まだ直っておらず、作者が理由を付けて見送ってもいない物の合計。
+               <!-- claude-review reviewed=${{ github.event.pull_request.head.sha }} blocking=N -->
+          # Claude Code に入っている標準の /code-review に任せる（プラグインは読み込まない）
           claude_args: |
-            --allowedTools "Skill(code-review:code-review),Agent,Task,TodoWrite,mcp__github_inline_comment__create_inline_comment,Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*)"
+            --allowedTools "Skill(code-review),Agent,Task,TodoWrite,Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git merge-base:*),Bash(git rev-parse:*),Bash(git status:*)"
+
+      # Claude が見ずに終わっても、Action は成功になる。最後のコミットの記録があるかを、ここで確かめる
+      - name: レビューの記録を確かめる
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mark=$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq '.[] | select(.user.login == "claude[bot]" or .user.login == "github-actions[bot]") | .body' \
+            | grep -oE "claude-review reviewed=$HEAD blocking=[0-9]+" | tail -n 1 || true)
+          if [ -z "$mark" ]; then echo "::error::最後のコミットをレビューした記録がない"; exit 1; fi
+          n=${mark##*=}
+          if [ "$n" -gt 0 ]; then echo "::error::重要な指摘が $n 件残っている"; exit 1; fi
+          echo "レビュー済み。重要な指摘は0件"
