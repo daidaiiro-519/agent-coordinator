@@ -22,7 +22,7 @@ UNUSED = (".claude-plugin/", ".mcp.json", "plugin.json", "LICENSE", "agents/coor
           *(f"skills/{s}/skill.json" for s in ("coordinator-local", "coordinator-projects", "coordinator-rules", "thread-rules")))  # 実際のモデルの動きに関係しないか、単体テストで足りるファイル
 THREAD, BOSS, CLOUD = "skills/thread-rules/", "skills/coordinator-rules/", "skills/coordinator-projects/"
 ITEMS = {  # 検証: (画面に出す名前, スクリプト, モデルの後に渡す引数, 関係するファイル, 会話の数)。ファイルは、名前の先頭が合う物
-    "claims": ("作業の担当", "smoke_claims.py", (), ("hooks/check_claims.py", "scripts/thread.py", "scripts/mcp.py"), 6),
+    "claims": ("作業の担当", "smoke_claims.py", (), ("hooks/check_claims.py", THREAD + "details/finish.md", "scripts/thread.py", "scripts/mcp.py"), 6),
     "handoff": ("PC への引き渡し", "smoke_handoff.py", (), ("hooks/check_handoff.py", "scripts/thread.py"), 3),
     "notices": ("届いたコメントへの対応", "smoke_notices.py", (), ("hooks/check_notices.py",), 9),
     "repeat": ("守ることと途中経過", "smoke_repeat.py", ("1",), ("hooks/progress.py", "hooks/restore_rules.py"), 6),
