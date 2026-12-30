@@ -68,12 +68,13 @@ jobs:
             HEAD: ${{ github.event.pull_request.head.sha }}
             MODE: ${{ steps.mode.outputs.mode }}
 
-            PR の題名と説明文は `.review/description.md` にある。GitHub に書くコメントは、行へのコメントも `/code-review` が書く物も、全部日本語で書く。重さの線と書かない物は、`git show origin/HEAD:REVIEW.md` の決まりに従う（無ければ、既定の観点で見る）。
+            PR の題名と説明文は `.review/description.md` にある。GitHub に書くコメントは、行へのコメントも要約も、日本語で書く。重さの線と書かない物は、`git show origin/HEAD:REVIEW.md` の決まりに従う（無ければ、既定の観点で見る）。
 
             ## MODE が first のとき（初回のレビュー）
 
-            1. `/code-review ${{ github.event.pull_request.number }} --comment` を動かす。nit も書いてよい（REVIEW.md の件数まで）。
-            2. 続けて、REVIEW.md の「設計」の 5 つの観点で差分を自分で読む。1 の指摘、または 2〜5 の参考の指摘のうち、`/code-review` がまだ書いていない物を `mcp__github_inline_comment__create_inline_comment` で書く。ありそうな変更と場所、今の安い直し方を書けない物は出さない。
+            1. `/code-review ${{ github.event.pull_request.number }}` を `--comment` なしで動かし、指摘を手元で受け取る。
+            2. 続けて、REVIEW.md の「設計」の 5 つの観点で差分を自分で読む。
+            3. 1 と 2 の指摘を、日本語で `mcp__github_inline_comment__create_inline_comment` で書く。nit も書いてよい（REVIEW.md の件数まで）。設計の指摘は、ありそうな変更と場所、今の安い直し方を書けない物は出さない。
             終わったら、`gh pr comment` で要約を 1 件だけ書く。1 行目は「初回レビュー：重要 X 件、nit Y 件、設計の参考 W 件」（無ければ「初回レビュー：指摘なし」と、何を見たかを 1〜2 文）。最後の行に、次の印を書く。N は、重要の件数。
             <!-- claude-review reviewed=${{ github.event.pull_request.head.sha }} blocking=N -->
 
