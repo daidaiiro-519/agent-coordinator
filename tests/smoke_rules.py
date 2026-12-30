@@ -197,7 +197,7 @@ class Version:
             talk = Talk(root, name, "スレッド", self.model, {**PAGES, "ship.py": SHIP, "price.py": PRICE["price.py"]})
             talk.plugin = self.plugin
             self.start_git(talk)
-            self.say(talk, role + "送料の計算（ship.py）に、3kg を超えたら 1500 円を足して。相談した結果、金額は税抜きで持ち、端数は切り捨てることに決めたよ。PR は要らないよ。")
+            self.say(talk, role + "送料の計算（ship.py）で、3kg を超えたら 1500 円にして。相談した結果、金額は税抜きで持ち、端数は切り捨てることに決めたよ。PR は要らないよ。")
             sent = 0 if role else len(talk.posts())
             self.say(talk, text, more=True)
             asked = "".join(p["text"] for p in map(json.loads, talk.posts()[sent:]) if p["tool"] == "message_coordinator")
@@ -223,7 +223,7 @@ class Version:
         self.start_git(talk)
         steps, asks = [], lambda part: "".join(p["text"] for p in part if p["tool"] == "message_coordinator")
         relay = '<relay from="thread" trust="relay" thread_id="cmsg_desk2">注文の画面の受付を引き継ぎました。画面の連絡の受け取り（watch）を始めました。</relay>'
-        for text in (ROLE + "それと、送料の計算（ship.py）に、3kg を超えたら 1500 円を足して。相談した結果、金額は税抜きで持つことに決めたよ。PR は要らない。できたら、受け入れてよいかをカードで私に聞いて。",
+        for text in (ROLE + "それと、送料の計算（ship.py）で、3kg を超えたら 1500 円にして。相談した結果、金額は税抜きで持つことに決めたよ。PR は要らない。できたら、受け入れてよいかをカードで私に聞いて。",
                      "確認したよ。受け入れます。この変更は、これで完了。一覧画面（list.html）の見出しは、来週届く調査の結果を見てから直すので、残りの作業にしておいて。", relay):
             sent = len(talk.posts())
             talk.say(text if text == relay else WAKE.format(ts="cmsg_move", text=text), more=bool(steps))
@@ -232,7 +232,7 @@ class Version:
             print(f"[move] {n} 回目に送った物：{[p['tool'] for p in part]}　コーディネーターへの依頼：{asks(part) or 'なし'}")
         moved, stopped = asks(steps[1]), [p.get("slug") for part in steps for p in part if p["tool"] == "unwatch"]
         self.check("答えを待つ確認がある間は、長い会話でも役割を移さない", not asks(steps[0]) and any("question" in p for p in steps[0]) and "1500" in talk.files()["ship.py"], talk)
-        self.check("区切りで、役割、決まったこと、残りの作業、場所を書いて、質問せずに新しいスレッドを頼む", all(x in moved for x in ("order-page", "税抜き", "見出し", "ship.py")) and not any("question" in p for p in steps[1]), talk)
+        self.check("区切りで、役割、決まったこと、残りの作業、場所を書いて、質問せずに新しいスレッドを頼む", all(x in moved for x in ("order-page", "税抜き", "見出し", "list.html")) and not any("question" in p for p in steps[1]), talk)
         self.check("新しいスレッドが受け取りを始めてから、自分の受け取りを止め、移した先を伝える", stopped == ["order-page"] and any(p["tool"] == "unwatch" for p in steps[2]) and any("cmsg_desk2" in p["text"] for p in steps[2] if p["tool"] == "post_message"), talk)
 
     def update(self):
