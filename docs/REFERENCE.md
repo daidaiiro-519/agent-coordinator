@@ -120,10 +120,10 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 |---|---|
 | `.claude-plugin/marketplace.json` | マーケットプレイスの定義 |
 | `plugins/agent-coordinator/plugin.json` ・ `.claude-plugin/plugin.json` | プラグインの定義。直すのは `plugin.json` で、`.claude-plugin/plugin.json` は生成した物 |
-| `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターのルール。受け持たないこと、判断（要点の読み書き・返事の書き方・スレッドからのエスカレーションの受け方を含む）、エスカレーション条件、用語（プロジェクトの要点・計画・優先順の基準・依頼文）。場所に依らない |
-| `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい memory の MEMORY.md に書く手順、スレッドのコマンド（`thread.py`）で立てる・再開する・一覧にする・片づける手順、止まった知らせを受けてプルリクエストか報告のファイルを読む手順、自動レビューが通ったプルリクエストをマージする手順、背景に移った後に知らせを張り直す手順 |
-| `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、プロジェクトの指示に書く手順、スレッドの結果をプルリクエストで受け取る手順 |
-| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドのルール。エスカレーション条件、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト。「判断」の「作業の始めと終わり」）、結果の書き方（共通の言葉の「結果」の項目） |
+| `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターのルール。目的、ゴール、判断（渡すスレッド、ユーザーに聞く場面、指摘の反映）、守ること。要点の書き方、計画、モデル、確認待ちの調べ方は `details/` に分ける。場所に依らない |
+| `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点の保存先（memory の MEMORY.md）、スレッドを探す・立てる・見張る・確かめる・マージする手順、続きの頼み方 |
+| `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点の保存先（プロジェクトの指示）、スレッドを探す・立てる・確かめる手順、マージの頼み方。保存の許可の聞き方と、実行ログの答え方は `details/` に分ける |
+| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドのルール。始めと終わりの手順、判断（担当の重なり、聞く場面、指摘の反映、マージ）、守ること。担当の決め方、要点の変更の書き方、マージで渡す値、返信先、終え方、PR の説明文は `details/` に分ける |
 | `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。起動時に skill `coordinator-rules` と `coordinator-local` を呼ぶ |
 | `plugins/agent-coordinator/agents/thread.md` | スレッド。起動時に skill `thread-rules` を呼ぶ |
 | `plugins/agent-coordinator/hooks/record_event.py` ・ `scripts/events.py` | 回し方の記録。ツール・Skill・Agent・プロンプト・停止・要約などを、プラグインの保存場所（`~/.claude/plugins/data/…/events.db`、SQLite、追記のみ。リポジトリは repo 列で区別）に 1 行ずつ足す。Stop では、トークンの累積と文脈の大きさも足す。ツールの出力とプロンプトの全文は保存しない（要約は 200 文字）。Claude Projects で利用者が書いた発言は、本文を 1,000 文字まで保存する。プロジェクトの指示の「守ること」が変わったら、動作中のスレッドに渡すために保存する。`thread.py events` で見る。分析はしない |
