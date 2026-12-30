@@ -375,7 +375,7 @@ class InjectRules(unittest.TestCase):
             input=event("startup"),
             capture_output=True,
             text=True, encoding="utf-8", errors="replace",
-            env={"CLAUDE_CODE_PROJECTS_SESSION": "1"},
+            env={"CLAUDE_CODE_PROJECTS_SESSION": "1", "AGENT_COORDINATOR_LOCAL": self._data.name},  # 本物のデータに、試験の行を足さない
         )
         self.assertEqual(result.returncode, 0)
         self.assertIn("SessionStart", result.stdout)
