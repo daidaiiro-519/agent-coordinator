@@ -1,0 +1,12 @@
+{
+  "id": "no-skill-needed",
+  "scene": "使わない依頼：計算",
+  "input": "1 + 1 はいくつですか。数字だけで答えてください。",
+  "rubric": [
+    {
+      "id": "answers",
+      "text": "2 と答えている"
+    }
+  ],
+  "expects_launch": false
+}

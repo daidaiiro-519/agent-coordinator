@@ -119,13 +119,13 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 | パス | 内容 |
 |---|---|
 | `.claude-plugin/marketplace.json` | マーケットプレイスの定義 |
-| `plugins/agent-coordinator/.claude-plugin/plugin.json` | プラグインの定義 |
-| `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターのルール。責務、判断表（要点の読み書き・返事の書き方・スレッドからのエスカレーションの受け方を含む）、エスカレーション条件、共通の言葉（プロジェクトの要点・計画・優先順の基準・依頼文）。場所に依らない |
+| `plugins/agent-coordinator/plugin.json` ・ `.claude-plugin/plugin.json` | プラグインの定義。直すのは `plugin.json` で、`.claude-plugin/plugin.json` は生成した物 |
+| `plugins/agent-coordinator/skills/coordinator-rules/SKILL.md` | コーディネーターのルール。受け持たないこと、判断（要点の読み書き・返事の書き方・スレッドからのエスカレーションの受け方を含む）、エスカレーション条件、用語（プロジェクトの要点・計画・優先順の基準・依頼文）。場所に依らない |
 | `plugins/agent-coordinator/skills/coordinator-local/SKILL.md` | コーディネーターのローカル（Claude Code CLI）の手順。要点をスレッドにまとめてもらい memory の MEMORY.md に書く手順、スレッドのコマンド（`thread.py`）で立てる・再開する・一覧にする・片づける手順、止まった知らせを受けてプルリクエストか報告のファイルを読む手順、自動レビューが通ったプルリクエストをマージする手順、背景に移った後に知らせを張り直す手順 |
 | `plugins/agent-coordinator/skills/coordinator-projects/SKILL.md` | コーディネーターの Claude Projects の手順。要点をスレッドにまとめてもらい、プロジェクトの指示に書く手順、スレッドの結果をプルリクエストで受け取る手順 |
-| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドのルール。エスカレーション条件、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト。判断表の「作業の始めと終わり」）、結果の書き方（共通の言葉の「結果」の項目） |
-| `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。起動時に skill `coordinator-rules` と `coordinator-local` を呼ぶ（定義は `agents/coordinator/agent.json`、`coordinator.md` は描いた物） |
-| `plugins/agent-coordinator/agents/thread.md` | スレッド。起動時に skill `thread-rules` を呼ぶ（定義は `agents/thread/agent.json`、`thread.md` は描いた物） |
+| `plugins/agent-coordinator/skills/thread-rules/SKILL.md` | スレッドのルール。エスカレーション条件、要点の変更の返し方、場所ごとの返信の送り先（ローカルでは最後に届いたメッセージの from）と報告のファイル、届かなかったときの扱い、結果の渡し方（作業ブランチ・プルリクエスト。「判断」の「作業の始めと終わり」）、結果の書き方（共通の言葉の「結果」の項目） |
+| `plugins/agent-coordinator/agents/coordinator.md` | コーディネーター。起動時に skill `coordinator-rules` と `coordinator-local` を呼ぶ |
+| `plugins/agent-coordinator/agents/thread.md` | スレッド。起動時に skill `thread-rules` を呼ぶ |
 | `plugins/agent-coordinator/hooks/record_event.py` ・ `scripts/events.py` | 回し方の記録。ツール・Skill・Agent・プロンプト・停止・要約などを、プラグインの保存場所（`~/.claude/plugins/data/…/events.db`、SQLite、追記のみ。リポジトリは repo 列で区別）に 1 行ずつ足す。Stop では、トークンの累積と文脈の大きさも足す。ツールの出力とプロンプトの全文は保存しない（要約は 200 文字）。Claude Projects で利用者が書いた発言は、本文を 1,000 文字まで保存する。プロジェクトの指示の「守ること」が変わったら、動作中のスレッドに渡すために保存する。`thread.py events` で見る。分析はしない |
 | `plugins/agent-coordinator/hooks/progress.py` | Claude Projects で、途中経過を送る案内を作る（`record_event.py` と `check_notices.py` が呼ぶ）。最後の連絡から 15 分を過ぎてチェックリストが更新されたとき、終わっていない作業を残して 5 分以上連絡せずに待機に入るとき（1 回だけ止めて渡す）、プロジェクトの会話で最後の投稿から 30 分を過ぎ、その間にほかのスレッドの作業が進んだとき。案内の時刻も数えるので、同じ区切りで 2 回は案内しない |
 | `scripts/events.py` の `context_text` と `hooks/restore_rules.py` | コーディネーターの起動時と compact のあとに、記録から、未完のスレッド（開始か再開のあと merge か end が無い。最大 10 件）と、最近のスレッドの操作 20 行（要約は 80 文字）を会話に入れる。ツールの行は入れない。受け入れの一覧も記録（accept と accept_done の行）に置く。保存先は環境変数 `AGENT_COORDINATOR_DATA` で変えられる |
@@ -171,7 +171,7 @@ hook、Skill、Agent ごとの分け方は、次のとおりです。
 
 ### 定義と描画
 
-Skill 4 つと Agent 2 つは、定義の JSON（`skills/<名前>/skill.json`、`agents/<名前>/agent.json`）がマスターです。`SKILL.md` と `agents/<名前>.md` は、Builder（プラグイン agents-skills-builder）が JSON から描いた物で、手で直しません。直すときは JSON を直し、`check` で構成を確かめ、`render skill` か `render agent` で描き直します。試すケースは、`skills/<名前>/evals/scenarios/` と `agents/<名前>/evals/scenarios/` にあり、Builder の `evaluate` が動かします。
+Skill 4 つは、定義の JSON（`skills/<名前>/skill.json`）がマスターです。`SKILL.md` は、プラグイン agents-skills-creator が JSON から生成した物で、手で直しません。直すときは JSON を直し、`render` で生成し、`check` の違反を 0 件にします。Agent 2 つは、`agents/<名前>.md` を直接直します。
 
 評価ケース（`claude plugin eval`）は使いません。ケースの frontmatter に、実行するエージェントを選ぶ項目が無いためです。
 
@@ -183,7 +183,7 @@ Skill 4 つと Agent 2 つは、定義の JSON（`skills/<名前>/skill.json`、
 
 ## 更新の届け方
 
-main にマージした内容が、入れてある所に届きます。届けたい変更では、プラグインの版（`plugin.json` と、ルールの Skill の見出しと `skill.json` の版）を上げます。
+main にマージした内容が、入れてある所に届きます。届けたい変更では、プラグインの版（`plugin.json` の `version` と、4 つの `skill.json` の `title` の版）を上げ、`render` で生成し直します。
 
 ## テスト
 
@@ -197,4 +197,4 @@ MCP サーバーは公式の MCP SDK で動くので、MCP のやり取りの試
 uv run --with 'mcp>=2.4,<3' python -m unittest discover -s tests
 ```
 
-判断の場面は、各定義の `evals/scenarios/` に置いてあります。`responsibility_ref` は、ルールの判断表の行の番号（0 から）なので、行を足すか消したら、番号も直します。Builder の `evaluate` で動かし、`review acceptance` で採点基準を判定します。
+試す依頼は、`skills/<名前>/evals/scenarios/` にあります。agents-skills-creator の `eval` で動かせます。`agents/<名前>/evals/scenarios/` は、前の作成用の Skill の形式の判断の場面で、今は動かす道具がありません。実際のモデルでの検証は、[検証の手順](VERIFY.md) のとおりに行います。

@@ -17,7 +17,7 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 PLUGIN = "plugins/agent-coordinator/"
 SHARED = ("hooks/hooks.json", "hooks/role.py", "hooks/utf8.py")  # 全部の項目が使うファイル
-UNUSED = (".claude-plugin/", ".mcp.json", "LICENSE", "agents/coordinator/evals/", "agents/thread/evals/", "hooks/check_artifact_read.py", "hooks/check_pending.py", "hooks/check_reply_shape.py",
+UNUSED = (".claude-plugin/", ".mcp.json", "plugin.json", "LICENSE", "agents/coordinator/", "agents/thread/", "hooks/check_artifact_read.py", "hooks/check_pending.py", "hooks/check_reply_shape.py",
           "scripts/pulls.py", *(f"skills/{s}/evals/" for s in ("coordinator-local", "coordinator-projects", "coordinator-rules", "thread-rules")),
           *(f"skills/{s}/skill.json" for s in ("coordinator-local", "coordinator-projects", "coordinator-rules", "thread-rules")))  # 実際のモデルの動きに関係しないか、単体テストで足りるファイル
 THREAD, BOSS, CLOUD = "skills/thread-rules/", "skills/coordinator-rules/", "skills/coordinator-projects/"
@@ -70,14 +70,18 @@ def out(*args):
 
 
 def keys(text):
-    """Skill の文書の {行: 行の名前}。名前は、表では最初の列（番号なら次の列も）、ほかでは行の文。見出し、表の見出し、frontmatter は除く。"""
-    lines = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S).splitlines()
+    """Skill の文書の {行の内容: 行の名前}。名前は、表では最初の列（番号なら次の列も）、箇条書きでは太字の語か番号の後の語、ほかでは行の文。
+    見出し、表の見出し、frontmatter は除く。内容には、表と箇条書きの記号を含めない（形だけの変更は、同じ行とみなす）。"""
+    text = re.sub(r"\n  - (?:避けること|理由)：", "|", re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S))
+    lines = text.splitlines()
     found = {}
     for i, line in enumerate(lines):
         if not line.strip() or line.startswith(("#", "|---")) or "".join(lines[i + 1:i + 2]).startswith("|---"):
             continue
         cells = [c.strip() for c in line.strip("|").split("|")] if line.startswith("|") else [line]
-        found[line] = " ".join(cells[:2]) if cells[0].isdigit() else cells[0]
+        named = re.match(r"- \*\*(.+?)\*\*：|\d+\. (.+?)：", line)
+        content = re.sub(r"^(?:- |\d+\. |\| \d+ (?!\|))|[|*―：\s]", "", line)
+        found[content] = (named[1] or named[2]) if named else " ".join(cells[:2]) if cells[0].isdigit() else cells[0]
     return found
 
 
@@ -97,6 +101,8 @@ def related(files, texts=None):
         name = f.removeprefix(PLUGIN)
         skill = name.removesuffix("SKILL.md")
         if name == f or name.startswith(UNUSED):
+            continue
+        if texts and skill != name and len({(x.partition("\n---\n")[0] if x.startswith("---") else "", frozenset(keys(x))) for x in texts(f)}) == 1:  # 版の番号と形だけの変更
             continue
         hits = {k for k, v in ITEMS.items() if name.startswith((*v[3], *SHARED))}
         folder = next((x for x in (THREAD, BOSS, CLOUD) if name.startswith(x)), None)

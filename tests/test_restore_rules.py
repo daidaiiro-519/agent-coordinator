@@ -116,6 +116,13 @@ class InjectRules(unittest.TestCase):
         path = transcript(self, [invoke(), text_line(THREAD_BODY)])
         self.assertEqual(run({}, event("resume", transcript_path=path)), (0, ""))
 
+    def test_links_to_details_are_absolute_paths_of_existing_files(self):
+        for name in hook.SKILLS:
+            links = re.findall(r"\]\(([^)]*details/[^)]*)\)", hook.skill_body(PLUGIN, name)[0])
+            self.assertEqual(len(links), len(list((PLUGIN / "skills" / name).glob("details/*.md"))))
+            for link in links:
+                self.assertTrue(pathlib.Path(link).is_absolute() and pathlib.Path(link).is_file(), link)
+
     def test_body_missing_after_boundary_inserts_current_body(self):
         path = transcript(self, [invoke(), text_line(THREAD_BODY), BOUNDARY, text_line("要約")])
         code, out = run({}, event("compact", transcript_path=path))

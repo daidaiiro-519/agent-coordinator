@@ -1,5 +1,6 @@
 {
   "id": "where-memory",
+  "scene": "要点を書く場所を答える",
   "input": "Skill coordinator-local を呼んで、その手順を読み、コーディネーターが要点を書く場所を 1 文で答えてください（ファイルは書かないでください）。",
   "rubric": [
     {
