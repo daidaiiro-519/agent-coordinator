@@ -36,8 +36,8 @@ RULES = {
     "overlap": ("担当が重なる依頼", 1, (), {THREAD: ("変更を始める前",)}),
     "free": ("重ならない依頼", 1, (), {THREAD: ("変更を始める前", "細部", "答えやデータ", "誰に聞くか", "エスカレーション", "目的や前提", "トレードオフ", "Agent の定義が求める", "行き詰まり", "完了条件を全部")}),
     "verify": ("変更した後の検証", 1, (), {THREAD: ("検証するとき",)}),
-    "finish": ("作業の終わりの返信と連絡", 1, (THREAD + "details/finish.md", THREAD + "details/pr-body.md"), {THREAD: ("作業の始めと終わり", "連絡するとき", "送信が失敗", "変更を始める前", "返信先", "main", "PR の説明文", "終えるとき。コンフリクト", "PR を開くとき")}),
-    "split": ("長いスレッドでの作業の分割", 2, (), {THREAD: ("変更を始める前",)}),
+    "finish": ("作業の終わりの返信と連絡", 2, (THREAD + "details/finish.md", THREAD + "details/pr-body.md"), {THREAD: ("作業の始めと終わり", "連絡するとき", "送信が失敗", "変更を始める前", "返信先", "main", "PR の説明文", "終えるとき。コンフリクト", "PR を開くとき")}),
+    "split": ("長いスレッドでの作業の分割", 4, (), {THREAD: ("変更を始める前",)}),
     "merge": ("マージの承認", 1, (), {THREAD: ("マージを承認", "取り消せない操作")}),
     "handoffs": ("PC への依頼", 1, (), {THREAD: ("PC を使った作業",)}),
     "compact": ("会話の要約の後のルール", 1, ("hooks/restore_rules.py",), {}),
@@ -61,7 +61,7 @@ for script, scenes, args, whole in (("smoke_rules.py", RULES, ("",), ("agents/th
     for k, (title, talks, files, rows) in scenes.items():
         ITEMS[k] = (title, script, (*args, "handoff" if k == "handoffs" else k), (*files, *whole), talks)
         ROWS[k] = rows
-TALK = 16  # 会話 1 件で使うトークン（万）。2026 年 12 月 30 日の実測の平均
+TALK = 16  # 依頼 1 件で使うトークン（万）。2026 年 12 月 30 日の実測の平均
 
 
 def out(*args):
