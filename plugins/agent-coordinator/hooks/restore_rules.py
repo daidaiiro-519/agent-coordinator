@@ -305,6 +305,8 @@ def inject(env, raw_input, stdout, plugin_root=None):
         state = load_state(spath) if spath else {}
         transcript = data.get("transcript_path")
         compact = event_name == "SessionStart" and data.get("source") == "compact"
+        # 会話の再開のときは、SessionStart と UserPromptSubmit が同時に動く。両方が渡さないように、変更は発言のときだけ渡す
+        told = compact or event_name == "UserPromptSubmit"
         role = session_role(env, data)
         entries = []
         if isinstance(transcript, str) and transcript:
@@ -318,14 +320,15 @@ def inject(env, raw_input, stdout, plugin_root=None):
         if text is None and env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
             started = event_name == "SessionStart" and data.get("source") in ("startup", "clear")  # 会話が空から始まる
             read = set() if started else rules_read(plugin_root, data)
-            changed = not entries and rules_changed(plugin_root, data, read, compact)  # 会話の記録を読めれば、上で比べ終わっている
+            # 会話の記録を読めれば、上で比べ終わっている
+            changed = not entries and (told or not read) and rules_changed(plugin_root, data, read, compact)
             if compact:
                 text = refresh_text([], plugin_root, read=read)[0] or COMPACT_MESSAGE
             elif not read and (event_name == "SessionStart" or not any(invoked_skill(entry) for _, entry in entries or [])):
                 text = START_MESSAGE
             elif changed:
                 text = refresh_text([], plugin_root, read=read)[0]
-        if env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1" and (standards := standards_text(plugin_root, data, compact)):
+        if env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1" and told and (standards := standards_text(plugin_root, data, compact)):
             text = standards if text is None else standards + "\n\n" + text
         if role == "coordinator" and event_name == "SessionStart":
             events_text = fit_events(events_context(plugin_root, data.get("cwd")), len(text or ""))

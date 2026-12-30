@@ -656,11 +656,12 @@ class ProjectsLog(unittest.TestCase):
         self.assertIn("新しい行 9.0.2", self.told("SessionStart", source="compact"))
         self.assertIsNone(self.told())
 
-    def test_the_change_also_arrives_when_the_conversation_resumes(self):
+    def test_a_resumed_conversation_gets_the_change_only_with_the_message(self):  # 再開のとき、2 つの hook が同時に動く
         self.told("SessionStart", source="startup")
         self.read()
         self.update("thread-rules")
-        self.assertIn("新しい行", self.told("SessionStart", source="resume"))
+        self.assertIsNone(self.told("SessionStart", source="resume"))
+        self.assertIn("新しい行", self.told())
         self.assertIsNone(self.told())
 
     def test_a_new_version_with_the_same_rules_brings_nothing(self):
