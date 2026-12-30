@@ -99,6 +99,8 @@ def related(files, texts=None):
         skill = name.removesuffix("SKILL.md")
         if name == f or name.startswith(UNUSED):
             continue
+        if texts and name.endswith("/SKILL.md") and len({re.sub(r"（版 [^）]*）", "", x) for x in texts(f)}) == 1:  # 版の番号だけの変更
+            continue
         hits = {k for k, v in ITEMS.items() if name.startswith((*v[3], *SHARED))}
         folder = next((x for x in (THREAD, BOSS, CLOUD) if name.startswith(x)), None)
         if folder == skill:

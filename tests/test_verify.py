@@ -92,6 +92,17 @@ class Need(unittest.TestCase):
         self.rules()
         self.assertEqual(self.need(), [])
 
+    def test_a_change_of_only_the_version_needs_no_check(self):
+        name = "skills/coordinator-local/SKILL.md"
+        self.git("switch", "-q", "main")
+        self.commit(name, "# 手順（版 0.1.0）\n\n1. 起動する\n")
+        self.git("switch", "-q", "work")
+        self.git("merge", "-q", "main")
+        self.commit(name, "# 手順（版 0.2.0）\n\n1. 起動する\n")
+        self.assertEqual(self.need(), [])
+        self.commit(name, "# 手順（版 0.2.0）\n\n1. 起動して待つ\n")
+        self.assertEqual(self.need(), ["local"])
+
     def test_a_row_without_a_check_needs_every_check_of_the_document(self):
         self.git("switch", "-q", "main")
         self.rules()
