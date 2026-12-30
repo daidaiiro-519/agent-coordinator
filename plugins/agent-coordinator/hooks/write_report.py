@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse（SendMessage）のフック。スレッドが SendMessage で返す報告を、$CLAUDE_JOB_DIR/tmp/report.md に上書きで書く。
 
-thread.py list の「報告」の欄が、このファイルを指す。スレッドだけ（agent_type が agent-coordinator:thread か、AGENT_COORDINATOR_ROLE=thread）。
+thread.py list の「報告」の欄が、このファイルを指す。スレッドだけ。
 止めない（deny は返さない）。書けなくても何も返さず、終了コード 0 で終わる。
 """
 import json

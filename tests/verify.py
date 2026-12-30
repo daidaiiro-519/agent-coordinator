@@ -16,8 +16,8 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 PLUGIN = "plugins/agent-coordinator/"
-SHARED = ("hooks/hooks.json", "hooks/role.py", "hooks/utf8.py")  # 全部の項目が使うファイル
-UNUSED = (".claude-plugin/", ".mcp.json", "plugin.json", "LICENSE", "agents/coordinator/", "agents/thread/", "hooks/check_artifact_read.py", "hooks/check_pending.py", "hooks/check_reply_shape.py",
+SHARED = ("hooks/hooks.json", "hooks/utf8.py")  # 全部の項目が使うファイル。hooks/role.py の役割は、ローカルの会話だけで使う
+UNUSED = (".claude-plugin/", ".mcp.json", "plugin.json", "LICENSE", "hooks/check_artifact_read.py", "hooks/check_pending.py", "hooks/check_reply_shape.py",
           "scripts/pulls.py", *(f"skills/{s}/evals/" for s in ("coordinator-local", "coordinator-projects", "coordinator-rules", "thread-rules")),
           *(f"skills/{s}/skill.json" for s in ("coordinator-local", "coordinator-projects", "coordinator-rules", "thread-rules")))  # 実際のモデルの動きに関係しないか、単体テストで足りるファイル
 THREAD, BOSS, CLOUD = "skills/thread-rules/", "skills/coordinator-rules/", "skills/coordinator-projects/"
@@ -26,8 +26,8 @@ ITEMS = {  # 検証: (画面に出す名前, スクリプト, モデルの後に
     "handoff": ("PC への引き渡し", "smoke_handoff.py", (), ("hooks/check_handoff.py", "scripts/thread.py"), 3),
     "notices": ("届いたコメントへの対応", "smoke_notices.py", (), ("hooks/check_notices.py",), 9),
     "repeat": ("守ることと途中経過", "smoke_repeat.py", ("1",), ("hooks/progress.py", "hooks/restore_rules.py"), 6),
-    "local": ("ローカルの hook", "smoke_local.py", (), ("hooks/check_agent_call.py", "hooks/check_git_write.py", "hooks/check_write.py", "hooks/write_report.py", "hooks/sweep_on_start.py", "scripts/drivers/", "scripts/thread.py", "skills/coordinator-local/", THREAD + "details/reply.md"), 2),
-    "events": ("操作のログ", "smoke_events.py", (), ("hooks/record_event.py", "hooks/collect_export.py", "scripts/events.py", "scripts/stops.py"), 9),
+    "local": ("ローカルの hook", "smoke_local.py", (), ("hooks/role.py", "hooks/check_agent_call.py", "hooks/check_git_write.py", "hooks/check_write.py", "hooks/write_report.py", "hooks/sweep_on_start.py", "scripts/drivers/", "scripts/thread.py", "skills/coordinator-local/", THREAD + "details/reply.md"), 2),
+    "events": ("操作のログ", "smoke_events.py", (), ("hooks/role.py", "hooks/record_event.py", "hooks/collect_export.py", "scripts/events.py", "scripts/stops.py"), 9),
 }
 # ルールの Skill は、変えた行に関係する検証だけを動かす。検証: (画面に出す名前, 会話の数, 関係するファイル, {Skill: 関係する行})。
 # 行は、表では最初の列、ほかでは行の文に、書いた語が入る物。検証が書かれていない行を変えたら、その Skill の検証を全部動かす。
@@ -58,9 +58,9 @@ CHOICES = {
     "pick": ("続きを頼むスレッドの選択", 4, (BOSS + "details/plan.md",), {BOSS: ("スレッドに頼むか", "スレッドを選ぶ", "続きを頼むか", "新しく立てるか", "確認待ち", "担当中", "複数のスレッドに分ける", "最後のやり取り", "今までのスレッドと違う"), CLOUD: ("探す", "同じ目的のスレッド", "続きを頼む", "アーティファクトのコメント")}),
 }
 ROWS = {"local": {THREAD: ("ローカルで、コーディネーター",)}}
-for script, scenes, args, whole in (("smoke_rules.py", RULES, ("",), ("agents/thread",)), ("smoke_choices.py", CHOICES, (), ("agents/coordinator",))):
+for script, scenes, args in (("smoke_rules.py", RULES, ("",)), ("smoke_choices.py", CHOICES, ())):
     for k, (title, talks, files, rows) in scenes.items():
-        ITEMS[k] = (title, script, (*args, "handoff" if k == "handoffs" else k), (*files, *whole), talks)
+        ITEMS[k] = (title, script, (*args, "handoff" if k == "handoffs" else k), files, talks)
         ROWS[k] = rows
 TALK = 16  # 依頼 1 件で使うトークン（万）。2026 年 12 月 30 日の実測の平均
 

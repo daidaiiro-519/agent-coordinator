@@ -79,5 +79,5 @@ ${r(i.rule,'ルールを入れ直す','長い会話が要約された後も、�
 <div class="two"><div class="l"><i>そのつど保存</i></div><div class="l"><i>作業の終わりに回収</i></div></div>
 ${n('shelf','','プロジェクトのライブラリ','操作のログ、発言、担当')}<div class="l"><i class="u">参照</i></div>
 ${n('co','co','コーディネーターと全スレッド','終了したスレッドの分も参照できる')}</div>
-<div class="pic m" id="parts"><div class="st">${[[i.bell,'hook','決まったタイミングで動く。渡す、保存する、止める','#ffc3a1'],[i.rule,'Skill','コーディネーターとスレッドの、役割と判断のルール','#9fd0ff'],[F.tb,'Agent','ローカルで、役割ごとに起動する入口','#ffe9a6'],[i.ok,'ツール','担当、ログ、マージ、PCのログの回収','#c9a7f0']].map(([a,b,x,k])=>`<div class="c"><div class="a" style="background:${k};height:170px;align-items:center">${a}</div><b>${b}</b><p>${x}</p></div>`).join('')}</div></div>`;
+<div class="pic m" id="parts"><div class="st" style="grid-template-columns:repeat(3,1fr)">${[[i.bell,'hook','決まったタイミングで動く。渡す、保存する、止める','#ffc3a1'],[i.rule,'Skill','役割ごとの、判断と進め方のルール','#9fd0ff'],[i.ok,'ツール','担当、ログ、マージ、PCのログの回収','#c9a7f0']].map(([a,b,x,k])=>`<div class="c"><div class="a" style="background:${k};height:170px;align-items:center">${a}</div><b>${b}</b><p>${x}</p></div>`).join('')}</div></div>`;
 }</script></body></html>

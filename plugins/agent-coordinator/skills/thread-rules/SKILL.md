@@ -1,10 +1,10 @@
 ---
 name: "thread-rules"
-description: "スレッドのルール。agent 定義か hook かプロジェクト指示か依頼文に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。"
+description: "スレッドのルール。hook かプロジェクト指示か依頼文に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。"
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# スレッドのルール（版 0.75.0）
+# スレッドのルール（版 0.76.0）
 
 ## 目的
 

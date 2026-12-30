@@ -29,7 +29,7 @@
 ## 部品
 
 <p align="center">
-  <img src="images/parts.png" width="640" alt="hook、Skill、Agent、ツールの4つの部品">
+  <img src="images/parts.png" width="640" alt="hook、Skill、ツールの3つの部品">
 </p>
 
 ## 標準の機能を使うこと
@@ -56,4 +56,4 @@ Claude Projects と Claude Code にある機能は、作り直しません。
 
 ## 開発する人へ
 
-hook、Skill、Agent、ツールの一覧と、テストの方法は[開発者向けの詳細](REFERENCE.md)にあります。
+hook、Skill、ツールの一覧と、テストの方法は[開発者向けの詳細](REFERENCE.md)にあります。

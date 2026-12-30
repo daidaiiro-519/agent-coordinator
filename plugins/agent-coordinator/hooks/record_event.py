@@ -21,6 +21,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import events  # noqa: E402
 import progress  # noqa: E402
+import role  # noqa: E402
 
 KIND = {
     "PostToolUse": "tool", "PostToolUseFailure": "tool", "UserPromptSubmit": "prompt",
@@ -71,7 +72,7 @@ def row(data):
         return None
     fields = dict(
         session=data.get("session_id"),
-        role=os.environ.get("AGENT_COORDINATOR_ROLE") or data.get("agent_type"),
+        role=role.of(data) or data.get("agent_type"),
         agent_id=data.get("agent_id"),
         thread=os.environ.get("AGENT_COORDINATOR_THREAD") or project_thread(data),
         kind=KIND[event],

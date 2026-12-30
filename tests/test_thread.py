@@ -78,17 +78,22 @@ class ThreadCommand(unittest.TestCase):
         errors = "".join(c.args[0] for c in err.write.call_args_list)
         return code, written, errors
 
-    def test_start_uses_worktree_settings_and_first_line(self):
+    def test_start_uses_worktree_settings_and_the_request_as_it_is(self):
         fake = Fake([], after_start=row("csv-reader", "s-1", 1))
-        code, out, _ = self.run_main(fake, "start", "csv-reader", "agent-coordinator:thread", "sonnet", "目的：CSV を読む")
+        code, out, _ = self.run_main(fake, "start", "csv-reader", "default", "sonnet", "目的：CSV を読む")
         self.assertEqual(code, 0)
         bg = [c for c in fake.calls if c[:2] == ["claude", "--bg"]][0]
-        self.assertEqual(bg[2:12], ["--agent", "agent-coordinator:thread", "-n", "csv-reader", "--worktree", "csv-reader",
-                                    "--model", "sonnet", "--settings", claude.settings("csv-reader")])
+        self.assertEqual(bg[2:], ["-n", "csv-reader", "--worktree", "csv-reader",
+                                    "--model", "sonnet", "--settings", claude.settings("csv-reader"), "目的：CSV を読む"])
         self.assertEqual(json.loads(claude.settings("csv-reader")), {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": "csv-reader"}, "permissions": {"deny": ["TaskCreate"]}})
-        self.assertTrue(bg[12].startswith("作業を始める前に、Skill「agent-coordinator:thread-rules」を呼んで"))
-        self.assertTrue(bg[12].endswith("目的：CSV を読む"))
         self.assertIn("session: s-1", out)
+
+    def test_start_passes_a_chosen_agent_and_a_request_that_looks_like_a_flag(self):
+        fake = Fake([], after_start=row("csv-reader", "s-1", 1))
+        self.assertEqual(self.run_main(fake, "start", "csv-reader", "readme-drafter", "default", "- CSV を読む")[0], 0)
+        bg = [c for c in fake.calls if c[:2] == ["claude", "--bg"]][0]
+        self.assertEqual(bg[2:4], ["--agent", "readme-drafter"])
+        self.assertEqual(bg[-1], "\n- CSV を読む")
 
     def test_start_rejects_bad_name(self):
         fake = Fake([])
@@ -496,7 +501,7 @@ class ThreadCommand(unittest.TestCase):
 
     def test_start_logs_thread_start_with_model(self):
         fake = Fake([], after_start=row("csv-reader", "s-1", 1))
-        self.run_main(fake, "start", "csv-reader", "agent-coordinator:thread", "sonnet", "x")
+        self.run_main(fake, "start", "csv-reader", "default", "sonnet", "x")
         rec = thread.events.find(thread.events.db_path())[0]
         self.assertEqual([(r["kind"], r["thread"], r["model"]) for r in rec], [("thread_start", "csv-reader", "sonnet")])
         self.assertIn("s-1", rec[0]["summary"])
@@ -616,7 +621,7 @@ class AgentTools(unittest.TestCase):
             self.write(root, "open", "description: x\n")
             self.assertEqual(claude.missing_tools(root, "open"), [])
             self.assertEqual(claude.missing_tools(root, "unknown"), [])
-            self.assertEqual(claude.missing_tools(root, "agent-coordinator:thread"), [])
+            self.assertEqual(claude.missing_tools(root, "default"), [])
 
     def test_start_refuses_agent_that_cannot_reply(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(pathlib.Path, "home", return_value=pathlib.Path(root) / "home"):

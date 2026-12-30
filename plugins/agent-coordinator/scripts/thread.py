@@ -7,7 +7,7 @@
 - projects：Claude Projects のクラウドのスレッド。渡された PR を見る ・ マージするだけで、立てる ・ 続き ・ 片づけは、プロジェクトのスレッドのツールで行う。
 
 thread.py help    コマンドと引数の一覧を出す
-thread.py start <名前> <Agent> <モデル> <依頼文>
+thread.py start <名前> <Agent> <モデル> <依頼文>    Agent とモデルは、選ばなければ default
 thread.py resume <名前> <続きの依頼>
 thread.py follow <名前>    続きの頼み方を 1 行で出す（先頭の語、タブ、理由）。語は start（その名前のスレッドが無い）・send（キャッシュが有効で動いている）・resume（キャッシュが有効で止まっている）・new（キャッシュが無い。前の会話を使う作業なら同じスレッドに頼み、使わない作業なら、別の名前で新しく start し、前のスレッドの PR と報告の場所を依頼文に書く）。
 thread.py list    名前・状態・sessionId・PR・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか

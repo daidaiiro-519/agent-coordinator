@@ -9,11 +9,10 @@ spec = importlib.util.spec_from_file_location("check_git_write", HOOK)
 hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)
 
-COORDINATOR = "agent-coordinator:coordinator"
-THREAD = "agent-coordinator:thread"
+COORDINATOR, THREAD = ({"AGENT_COORDINATOR_ROLE": r} for r in ("coordinator", "thread"))
 
 
-def call(command, agent_type=COORDINATOR, env=None, cwd="/work", branch="feature", default="main"):
+def call(command, env=COORDINATOR, cwd="/work", branch="feature", default="main"):
     """git の問い合わせは偽物に差し替える。branch は今のブランチ、default は origin/HEAD の指す先。"""
     def fake_git(_cwd, *args):
         if args[0] == "symbolic-ref" and "--short" in args:
@@ -21,9 +20,9 @@ def call(command, agent_type=COORDINATOR, env=None, cwd="/work", branch="feature
         if args[0] == "symbolic-ref":
             return f"refs/remotes/origin/{default}" if default else None
         return None
-    raw = json.dumps({"agent_type": agent_type, "tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}})
+    raw = json.dumps({"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}})
     with mock.patch.object(hook, "run_git", fake_git):
-        return hook.decide(env or {}, raw)
+        return hook.decide(env, raw)
 
 
 class Coordinator(unittest.TestCase):
@@ -69,7 +68,7 @@ class Thread(unittest.TestCase):
     def test_the_folder_after_cd_is_used(self):
         seen = []
         with mock.patch.object(hook, "run_git", lambda cwd, *args: seen.append(cwd)):
-            hook.decide({}, json.dumps({"agent_type": THREAD, "tool_name": "Bash", "cwd": "/work", "tool_input": {"command": "cd ../other && git push"}}))
+            hook.decide(THREAD, json.dumps({"tool_name": "Bash", "cwd": "/work", "tool_input": {"command": "cd ../other && git push"}}))
         self.assertEqual(set(seen), {"/work/../other"})
 
     def test_push_without_refspec_depends_on_current_branch(self):
@@ -90,22 +89,19 @@ class Thread(unittest.TestCase):
         self.assertIsNone(call("gh pr create --fill", THREAD))
         self.assertIsNone(call("gh pr merge 1", COORDINATOR))
 
-    def test_thread_is_found_by_env_too(self):
-        self.assertIsNotNone(call("git push -f", None, env={"AGENT_COORDINATOR_ROLE": "thread"}))
-
 
 class Others(unittest.TestCase):
     def test_other_roles_and_tools_are_ignored(self):
-        self.assertIsNone(call("git commit -m x", None))
-        self.assertIsNone(call("git push -f", "other:agent"))
-        raw = json.dumps({"agent_type": COORDINATOR, "tool_name": "Write", "tool_input": {"command": "git commit"}})
-        self.assertIsNone(hook.decide({}, raw))
+        self.assertIsNone(call("git commit -m x", {}))
+        self.assertIsNone(call("git push -f", {}))
+        raw = json.dumps({"tool_name": "Write", "tool_input": {"command": "git commit"}})
+        self.assertIsNone(hook.decide(COORDINATOR, raw))
 
     def test_bad_input_does_not_block(self):
-        for raw in ["not json", "[]", "null", "", json.dumps({"agent_type": COORDINATOR, "tool_name": "Bash", "tool_input": {}}),
-                    json.dumps({"agent_type": COORDINATOR, "tool_name": "Bash", "tool_input": {"command": 5}})]:
+        for raw in ["not json", "[]", "null", "", json.dumps({"tool_name": "Bash", "tool_input": {}}),
+                    json.dumps({"tool_name": "Bash", "tool_input": {"command": 5}})]:
             with self.subTest(raw=raw):
-                self.assertIsNone(hook.decide({}, raw))
+                self.assertIsNone(hook.decide(COORDINATOR, raw))
 
 
 if __name__ == "__main__":

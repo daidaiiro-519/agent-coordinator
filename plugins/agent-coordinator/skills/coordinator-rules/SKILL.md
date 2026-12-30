@@ -1,10 +1,10 @@
 ---
 name: "coordinator-rules"
-description: "コーディネーターのルール（役割と判断）。agent 定義か hook かプロジェクト指示に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。"
+description: "コーディネーターのルール（役割と判断）。hook かプロジェクト指示に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。"
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# コーディネーターのルール（版 0.75.0）
+# コーディネーターのルール（版 0.76.0）
 
 ## 目的
 

@@ -65,7 +65,7 @@ def due(data, now):
 
 def asked(data, told, repo):
     """案内したことを、ログに残す。"""
-    role = told[2] or os.environ.get("AGENT_COORDINATOR_ROLE") or data.get("agent_type")
+    role = told[2] or data.get("agent_type")
     events.record_here(repo=repo, session=data.get("session_id"), role=role, kind="progress_ask", tool=data.get("tool_name"), summary=str(told[0]), success=1)
 
 

@@ -33,29 +33,15 @@ class SkillSizeTest(unittest.TestCase):
             heading = next(l for l in body(path).splitlines() if l.startswith("# "))
             self.assertRegex(heading, rf"（版 {re.escape(version)}）$", path)
 
-    def test_reference_explains_every_hook_skill_and_agent(self):
+    def test_reference_explains_every_hook_and_skill(self):
         text = (PLUGIN.parents[1] / "docs/REFERENCE.md").read_text(encoding="utf-8")
         hooks = set(re.findall(r"hooks/(\w+\.py)", (PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8")))
-        names = {("hook", n) for n in hooks} | {("Skill", p.parent.name) for p in PLUGIN.glob("skills/*/SKILL.md")} | {("Agent", p.stem) for p in PLUGIN.glob("agents/*.md")}
+        names = {("hook", n) for n in hooks} | {("Skill", p.parent.name) for p in PLUGIN.glob("skills/*/SKILL.md")}
         self.assertEqual(set(re.findall(r"^\| (hook|Skill|Agent) `([^`]+)` \| \S", text, re.M)), names)
 
-    def test_agent_body_calls_existing_skill(self):
-        names = {p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md")}
-        agents = list(PLUGIN.glob("agents/*.md"))
-        self.assertTrue(agents)
-        for path in agents:
-            text = body(path)
-            self.assertIn("## 起動時にすること", text, path)
-            start = text.split("## 起動時にすること", 1)[1].split("\n## ", 1)[0]
-            self.assertEqual(len([l for l in start.splitlines() if l.strip()]), 1, path)
-            self.assertTrue(any(f"Skill「agent-coordinator:{n}」" in start for n in names), path)
-
-    def test_coordinator_agent_calls_rules_and_local(self):
-        text = body(PLUGIN / "agents/coordinator.md")
-        self.assertIn("Skill「agent-coordinator:coordinator-rules」", text)
-        self.assertIn("Skill「agent-coordinator:coordinator-local」", text)
-        self.assertNotIn("coordinator-projects", text)
-
+    def test_plugin_has_no_agent_definition(self):
+        # 役割は、環境変数で決める（hooks/role.py）。
+        self.assertFalse((PLUGIN / "agents").exists())
 
     def test_local_threads_are_handled_by_the_thread_command(self):
         text = body(PLUGIN / "skills/coordinator-local/SKILL.md")

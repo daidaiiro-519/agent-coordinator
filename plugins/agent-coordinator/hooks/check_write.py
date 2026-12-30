@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """PreToolUse（Write・Edit・MultiEdit・NotebookEdit）のフック。役割ごとに、書いてはいけない場所への書き込みを止める。
 
-スレッド（入力の agent_type が agent-coordinator:thread か、環境変数 AGENT_COORDINATOR_ROLE=thread）：memory（~/.claude/projects/<プロジェクト>/memory/ の下）に書くのを止める。
+スレッド：memory（~/.claude/projects/<プロジェクト>/memory/ の下）に書くのを止める。
 プロジェクトの要点は memory の MEMORY.md に置き、書き換えるのはコーディネーターだけ。スレッドは、返事に「要点の変更」を書く。
-コーディネーター（agent_type が agent-coordinator:coordinator）：memory と一時フォルダ（/tmp など）のほかに書くのを止める。ファイルを書くことは作業なので、スレッドに渡す。
+コーディネーター：memory と一時フォルダ（/tmp など）のほかに書くのを止める。ファイルを書くことは作業なので、スレッドに渡す。
 memory の場所を設定で変えている場合（autoMemoryDirectory）と、Bash で書く場合は、止められない。
 """
 import json

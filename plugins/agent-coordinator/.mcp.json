@@ -26,7 +26,7 @@
               },
               "agent": {
                 "type": "string",
-                "description": "スレッドの Agent の名前（既定は agent-coordinator:thread）"
+                "description": "スレッドに使う Agent の名前。作業に合う Agent があるときだけ渡す"
               },
               "repo": {
                 "type": "string",

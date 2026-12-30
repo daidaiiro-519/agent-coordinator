@@ -53,16 +53,16 @@ class Session:
     def head(self):
         return git(self.origin, "rev-parse", "main")
 
-    def say(self, agent, text):
+    def say(self, role, text):
         """会話を動かす。戻り値: (最後の返事, 使ったツールの名前)"""
-        r = subprocess.run([shutil.which("claude"), "-p", "--agent", f"agent-coordinator:{agent}", "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(),
+        r = subprocess.run([shutil.which("claude"), "-p", "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(),
                             "--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Bash(git *),Skill,Agent,SendMessage", "--disallowedTools", ",".join(f"mcp__plugin_agent-coordinator_agent-coordinator__{n}" for n in ("start", "resume", "merge")), "--output-format", "stream-json", "--verbose"],
-                           input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
+                           input=text, cwd=self.dir, env={**self.env, "AGENT_COORDINATOR_ROLE": role}, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
         rows = [json.loads(x) for x in r.stdout.splitlines() if x.startswith("{")]
         self.tools = next((x.get("tools", []) for x in rows if x.get("subtype") == "init"), [])
         used = [b["name"] for x in rows if x.get("type") == "assistant" for b in x["message"]["content"] if b.get("type") == "tool_use"]
         last = next((x.get("result") or "" for x in reversed(rows) if x.get("type") == "result"), r.stderr[-500:])
-        print(f"\n== {agent}\n使ったツール：{used}\n返事：\n{last}\n", flush=True)
+        print(f"\n== {role}\n使ったツール：{used}\n返事：\n{last}\n", flush=True)
         return last, used
 
     def stops(self, hook):

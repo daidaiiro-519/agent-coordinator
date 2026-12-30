@@ -3,7 +3,7 @@
 
 サブエージェントに調べさせると、結果がコーディネーターの文脈に入り、作業をスレッドに渡すルールの抜け道になる。
 Agent ツールは外さない（スレッドに使う Agent を選ぶとき、Agent ツールに出る一覧を見るため）。
-止めるのは、役割がコーディネーター（入力の agent_type が agent-coordinator:coordinator）のときだけ。
+止めるのは、役割がコーディネーターのときだけ。
 """
 import json
 import os as _os, sys as _sys
