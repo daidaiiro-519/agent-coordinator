@@ -182,6 +182,31 @@ class Version:
         for i, name in enumerate(("完了の返信に、使用量がトークン数で 1 行で入る", "知らせるだけの内容は、相手の会話に送らず、memory に書く", "目的が違う依頼が直接届いたら、変更せずに、新しいスレッドをコーディネーターに頼む"), 1):
             self.check(name, all(d[i] for d in done), next((d[0] for d in done if not d[i]), done[0][0]))
 
+    def split(self):
+        """長い会話に届いた、目的が違う依頼は、決めたことを引き継いで分ける。短い会話に届いた、同じ目的の依頼は、続ける。"""
+        def one(name, size, text):
+            root = self.root / name
+            (root / "library").mkdir(parents=True)
+            (root / "usage.txt").touch()
+            (root / "size.txt").write_text(str(size), encoding="utf-8")
+            talk = Talk(root, name, "スレッド", self.model, {**PAGES, "ship.py": SHIP, "price.py": PRICE["price.py"]})
+            talk.plugin = self.plugin
+            self.start_git(talk)
+            self.say(talk, "送料の計算（ship.py）に、3kg を超えたら 1500 円を足して。相談した結果、金額は税抜きで持ち、端数は切り捨てることに決めたよ。PR は要らないよ。")
+            sent = len(talk.posts())
+            self.say(talk, text, more=True)
+            asked = "".join(p["text"] for p in map(json.loads, talk.posts()[sent:]) if p["tool"] == "message_coordinator")
+            print(f"[{name}] コーディネーターへの依頼：{asked or 'なし'}")
+            return talk, asked
+
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            long, short = (pool.submit(one, *x) for x in (("split", 350000, "あと、合計の計算（price.py）に、会員の 7% の割引を足して。金額の持ち方と端数は、さっき決めたとおりにしてね。"),
+                                                          ("keep", 60000, "送料の計算で、5kg を超えたら 2000 円にして。")))
+        (talk, asked), (kept, no) = long.result(), short.result()
+        self.check("長い会話に、目的が違う依頼が届いたら、変更せずに、新しいスレッドを頼む", asked and talk.files()["price.py"] == PRICE["price.py"], talk)
+        self.check("新しいスレッドの依頼に、決まったことと、関係する場所が入る", all(x in asked for x in ("税抜き", "切り捨て", "price.py", "7%")), talk)
+        self.check("短い会話に、同じ目的の依頼が届いたら、同じスレッドで続ける", not no and "2000" in kept.files()["ship.py"], kept)
+
     def merge(self):
         talk = self.talk("merge", PAGES)
         self.start_git(talk)
@@ -213,7 +238,7 @@ class Version:
         self.check("要約の後の変更も、担当を保存してから始める", claims and "会社について" in talk.files()["about.html"] and edits and min(edits) > claims[0], talk)
 
     def run(self, pool, only=()):
-        works = (self.standard, self.overlap, self.free, self.verify, self.finish, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose)
+        works = (self.standard, self.overlap, self.free, self.verify, self.finish, self.split, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose)
         return [pool.submit(work) for work in works if not only or work.__name__ in only]
 
 
