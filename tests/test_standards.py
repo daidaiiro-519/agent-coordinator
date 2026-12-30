@@ -85,6 +85,7 @@ class Standards(unittest.TestCase):
         after = self.told(a)
         self.assertEqual(("図で伝える" in after, "短く書く" in after), (True, False))
         self.save(boss, "要点だけ")
+        self.assertNotIn("無くなりました", self.told(a, "SessionStart", source="resume"))  # 再開のときは、同時に動く発言の hook だけが渡す
         self.assertIn("無くなりました", self.told(a))
         self.assertNotIn("図で伝える", self.compact(a))
 
