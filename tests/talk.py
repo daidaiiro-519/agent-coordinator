@@ -106,7 +106,7 @@ class Talk:
 
     def command(self, *more):
         return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(), "--mcp-config", str(self.mcp),
-                "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits",
+                "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits", "--tools", "Read,Write,Edit,Bash,Grep,Glob,Skill,Agent,ToolSearch",  # 使わないツールの説明を読ませない
                 "--allowedTools", f"Read,Write,Edit,Bash,Skill,Agent,mcp__hearthbot,{MINE}claim,{MINE}claims,{MINE}events"]
 
     def say(self, text, more=False):

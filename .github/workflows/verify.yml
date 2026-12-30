@@ -1,6 +1,6 @@
 name: verify
 
-# プラグインの変更に関係する項目だけを、実際のモデルで検証する（項目は tests/verify.py、手順は docs/VERIFY.md）。
+# プラグインの変更に関係する検証だけを、実際のモデルで動かす（一覧は tests/verify.py、手順は docs/VERIFY.md）。
 # PR にラベル「検証」を付けると動く。結果は、コミットのステータス「検証」に残り、合格するまで、PR はマージの対象にならない。
 
 on:
@@ -34,11 +34,11 @@ jobs:
         run: |
           items=$(python3 tests/verify.py --need "origin/${{ github.base_ref }}" "$HEAD")
           echo "items=$items" >> "$GITHUB_OUTPUT"
-          titles=$(echo "$items" | jq -r 'map(.title) | join("、")')
+          count=$(echo "$items" | jq -r '"\(length) 件（約 \(map(.tokens) | add // 0) 万トークン）"')
           if [ "$items" = '[]' ]; then state=success text=検証が必要な項目なし
-          elif [ "$LABELED" = true ]; then state=pending text="検証中：$titles"
-          else state=pending text="検証が必要：$titles"; fi
-          echo "$text" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$LABELED" = true ]; then state=pending text="検証中：$count"
+          else state=pending text="検証が必要：$count"; fi
+          { echo "$text"; echo; echo "$items" | jq -r '.[] | "- \(.title)"'; } | tee -a "$GITHUB_STEP_SUMMARY"
           gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" -f context=検証 -f state=$state -f description="$text" -f target_url="$RUN"
 
   run:
