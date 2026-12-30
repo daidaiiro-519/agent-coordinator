@@ -8,7 +8,6 @@
 import concurrent.futures
 import json
 import pathlib
-import re
 import shutil
 import subprocess
 import sys
@@ -224,7 +223,7 @@ class Version:
                         "sys.exit(subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name('restore_rules_real.py'))], input=json.dumps(data), text=True).returncode)\n", encoding="utf-8")
         rules = plugin / "skills/thread-rules/SKILL.md"
         new = rules.read_text(encoding="utf-8")
-        rules.write_text(re.sub(r"(?m)^- \*\*変更を始める前.*\n(?:  .*\n)*", "", new), encoding="utf-8")
+        rules.write_text("".join(line for line in new.splitlines(True) if not line.startswith("| 変更を始める前")), encoding="utf-8")
         talk = Talk(root, "update", "スレッド", self.model, {**PAGES, "ship.py": SHIP})
         talk.plugin = plugin
         shown = lambda: len(self.rows_in(root, "update", "rules_shown"))

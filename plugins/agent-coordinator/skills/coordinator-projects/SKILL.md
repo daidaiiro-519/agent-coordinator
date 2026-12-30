@@ -8,7 +8,7 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 
 ## 目的
 
-Claude Projects で、coordinator-rules の役割と判断を行うための手順。coordinator-rules の、要点を読んで・書いて・直す判断（「判断」の「要点」の項目）を、次の保存先で行う。
+Claude Projects で、coordinator-rules の役割と判断を行うための手順。coordinator-rules の、要点を読んで・書いて・直す判断（「判断」の「要点」の行）を、次の保存先で行う。
 
 ### 完了条件
 
