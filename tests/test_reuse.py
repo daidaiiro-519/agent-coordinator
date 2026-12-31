@@ -49,7 +49,7 @@ class Reuse(unittest.TestCase):
         self.plugin = self.base / "plugin"
         (self.plugin / "skills").mkdir(parents=True)
         (self.plugin / "skills/SKILL.md").write_text("ルール 1", encoding="utf-8")
-        for patch in (mock.patch.object(reuse, "PROJECTS", self.projects), mock.patch.object(pathlib.Path, "home", lambda: self.base), mock.patch.object(talk, "alone", lambda: "{}"),
+        for patch in (mock.patch.object(reuse, "PROJECTS", self.projects), mock.patch.object(pathlib.Path, "home", lambda: self.base), mock.patch.object(talk, "alone", lambda: "{}"), mock.patch.object(reuse, "version", lambda: "1.0"),
                       mock.patch.object(talk.shutil, "which", lambda name: str(fake)), mock.patch.dict(os.environ, {"SMOKE_STORE": str(self.base / "store"), "SMOKE_REPORT": str(self.base / "report")})):
             patch.start()
             self.addCleanup(patch.stop)
@@ -96,6 +96,18 @@ class Reuse(unittest.TestCase):
         with mock.patch.object(talk, "tools", lambda: "別のツール"):
             self.run_talk("一")
         self.assertEqual(self.ran(), 6)
+        with mock.patch.object(reuse, "version", lambda: "1.1"):
+            self.run_talk("一")
+        self.assertEqual((self.ran(), self.why()[-1]), (7, "変わった物：Claude Code の版、代わりのツール"))
+
+    def test_only_the_newest_results_stay(self):
+        for text in "一二三四":
+            self.run_talk(text)
+        self.assertEqual(len(list((self.base / "store").rglob("*.tar.gz"))), reuse.KEEP)
+        self.run_talk("四")
+        self.assertEqual(self.ran(), 4)
+        self.run_talk("一")
+        self.assertEqual(self.ran(), 5)
 
     def test_a_changed_first_request_also_runs_the_next_one(self):
         self.run_talk("一", "二")
