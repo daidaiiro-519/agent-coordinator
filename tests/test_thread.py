@@ -84,8 +84,8 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(code, 0)
         bg = [c for c in fake.calls if c[:2] == ["claude", "--bg"]][0]
         self.assertEqual(bg[2:], ["-n", "csv-reader", "--worktree", "csv-reader",
-                                    "--model", "sonnet", "--settings", claude.settings("csv-reader"), "目的：CSV を読む"])
-        self.assertEqual(json.loads(claude.settings("csv-reader")), {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": "csv-reader"}, "permissions": {"deny": ["TaskCreate", "Skill(agent-coordinator:thread-rules)"]}})
+                                    "--model", "sonnet", "--settings", claude.settings("csv-reader"), "目的：CSV を読む" + claude.LAST_LINE])
+        self.assertEqual(json.loads(claude.settings("csv-reader")), {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": "csv-reader"}, "permissions": {"deny": ["TaskCreate"]}})
         self.assertIn("session: s-1", out)
 
     def test_start_passes_a_chosen_agent_and_a_request_that_looks_like_a_flag(self):
@@ -93,7 +93,7 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(self.run_main(fake, "start", "csv-reader", "readme-drafter", "default", "- CSV を読む")[0], 0)
         bg = [c for c in fake.calls if c[:2] == ["claude", "--bg"]][0]
         self.assertEqual(bg[2:4], ["--agent", "readme-drafter"])
-        self.assertEqual(bg[-1], "\n- CSV を読む")
+        self.assertEqual(bg[-1], "\n- CSV を読む" + claude.LAST_LINE)
 
     def test_start_rejects_bad_name(self):
         fake = Fake([])

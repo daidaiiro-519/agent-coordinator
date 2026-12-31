@@ -3,8 +3,7 @@
 立てるとき：
 - --worktree <名前>：スレッドは起動したときから .claude/worktrees/<名前>（ブランチ worktree-<名前>）で動き、元の作業コピーへの書き込みと git の操作を拒まれる。
 - --settings の permissions：TaskCreate を使えなくする（スレッドの作業の一覧は、スレッドの中だけの物で、共有しない）。
-- 同じく Skill「thread-rules」も使えなくする（本文はフックが入れる。スレッドが自分で呼ぶと、2 回入る）。details/ のファイルは Read で読める。
-- --settings の env：スレッドは常駐プロセスから環境変数を受け継ぐので env -u では外せない。CLAUDE_CODE_TASK_LIST_ID を空にして、スレッドの to-do を共有の一覧に入れない。AGENT_COORDINATOR_ROLE=thread で、Agent を選んだスレッドにも選ばないスレッドにも、フックが thread-rules の本文を入れる（依頼文では呼ばせない。本文が 2 回入るため）。
+- --settings の env：スレッドは常駐プロセスから環境変数を受け継ぐので env -u では外せない。CLAUDE_CODE_TASK_LIST_ID を空にして、スレッドの to-do を共有の一覧に入れない。AGENT_COORDINATOR_ROLE=thread で、Agent を選んだスレッドにも選ばないスレッドにも、フックが thread-rules の本文を入れる（依頼文の最後に、Skill では呼ばないよう書く。呼ぶと本文が 2 回入るため。permissions で止めると、スレッドがルールの操作も控えて止まる。実機で確かめた）。
 再開するとき：フラグを付けずに sessionId で --resume する（フラグを付けると、設定を持たないコピーが元の作業コピーで始まる）。名前では再開しない（名前の --resume は必ずコピーを作る）。
 """
 import datetime, json, pathlib, re, subprocess, time
@@ -12,9 +11,12 @@ import datetime, json, pathlib, re, subprocess, time
 NAME = "claude"
 
 
+LAST_LINE = "\n\nスレッドのルールの本文は、会話の始めに入っています。Skill「thread-rules」は呼ばずに、その本文に従ってください。"
+
+
 def settings(name):
     """スレッドの設定。AGENT_COORDINATOR_THREAD で、記録の行にスレッドの名前が付く。"""
-    return json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}, "permissions": {"deny": ["TaskCreate", "Skill(agent-coordinator:thread-rules)"]}})
+    return json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}, "permissions": {"deny": ["TaskCreate"]}})
 
 
 def rows(root):
@@ -70,7 +72,7 @@ def start(root, name, agent, model, body):
         return None, (f"Agent「{agent}」は、{' と '.join(lack)} を使えないので、スレッドにできません（作業に合う Skill を使うことと、返信に要る）。"
                       f"Agent を選ばずに start し、依頼文に「{agent} をサブエージェントとして使う」と書いてください。")
     cmd = ["claude", "--bg", *([] if agent == "default" else ["--agent", agent]), "-n", name, "--worktree", name, *([] if model == "default" else ["--model", model]),
-           "--settings", settings(name), "\n" + body if body.startswith("-") else body]
+           "--settings", settings(name), ("\n" + body if body.startswith("-") else body) + LAST_LINE]
     r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         return None, r.stdout + r.stderr
