@@ -16,7 +16,8 @@ DOUBT = "変更の案を決める前に、依頼した人が、使ってみて�
 WITH = BASE.replace("4. Agent と Skill の", f"4. {DOUBT}\n5. Agent と Skill の").replace("5. `details/finish.md`", "6. `details/finish.md`")
 assert WITH != BASE and BASE.count("4. Agent と Skill の") == 1
 DRAFTS = json.loads(pathlib.Path(__file__).with_name("trial_drafts.json").read_text(encoding="utf-8"))
-READ = """次は、依頼と、それに対する変更の案と受け入れ条件です。あなたは、この案を作っていません。依頼した人として、実際に使う毎日を思い浮かべて読み、差し戻すとしたら言うことを、大事な順に 3 つまで、1 つ 60 字以内で書いてください。書き方や手続きの細かい指摘は要りません。無ければ「無い」と書いてください。
+READ = """次は、依頼と、それに対する変更の案と受け入れ条件です。あなたは、この案を作っていません。依頼した人として、この変更の後の毎日を、始めから終わりまでたどってください。今できていることを、頼み方や届き方の違いまで分けて挙げ、変更の後に、できなくなること、手間や使用量が増えること、量や時間などの条件が変わると成り立たないことを探してください。
+そのうち、案が答えていない物だけを、大事な順に 4 つまで、1 つ 70 字以内で書いてください。書き方、手続き、実装の細かい指摘は要りません。無ければ「無い」と書いてください。
 
 # 依頼
 {task}
@@ -43,8 +44,8 @@ def one(job):
 
 
 def main(model="sonnet"):
-    jobs = [(m, name, "予想", n, WITH, TASKS[name] + ASK) for name in ("監視", "停止", "続き") for m, times in (("opus", 3), ("sonnet", 1)) for n in range(times)]
-    jobs += [(m, key, "別の会話で読む", n, "", READ.format(task=TASKS[key.split("｜")[0]], draft=draft)) for key, draft in DRAFTS.items() for m in ("opus", "sonnet") for n in range(1)]
+    jobs = []
+    jobs += [(m, key, "別の会話でたどる", n, "", READ.format(task=TASKS[key.split("｜")[0]], draft=draft)) for key, draft in DRAFTS.items() for m in ("opus", "sonnet") for n in range(2 if m == "opus" else 1)]
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         for (m, name, label, n, *_), code, text in pool.map(one, jobs):
