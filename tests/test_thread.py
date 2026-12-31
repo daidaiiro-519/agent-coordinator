@@ -269,7 +269,7 @@ class ThreadCommand(unittest.TestCase):
     def merge_fake(self, body, mergeable="MERGEABLE", checks=None, state="OPEN", findings=True, **kw):
         if findings:
             body += "\n## 分かったこと\n特になし"
-        view = json.dumps({"headRefOid": "abc", "body": body, "mergeable": mergeable, "statusCheckRollup": checks if checks is not None else [{"name": "review", "conclusion": "SUCCESS"}]})
+        view = json.dumps({"headRefOid": "abcdef1234567", "body": body, "mergeable": mergeable, "statusCheckRollup": checks if checks is not None else [{"name": "review", "conclusion": "SUCCESS"}]})
         return Fake([row("csv-reader", "s-1", 1)], pr_list=json.dumps([{"url": "https://github.com/o/r/pull/1", "state": state}]), pr_view=view, **kw)
 
     def test_pr_is_looked_up_by_the_branch_the_worktree_is_on(self):
@@ -297,7 +297,7 @@ class ThreadCommand(unittest.TestCase):
         fake = self.merge_fake("## 人の承認が要るか\n要らない")
         code, out, _ = self.run_main(fake, "merge", "csv-reader")
         self.assertEqual(code, 0)
-        self.assertIn(["gh", "pr", "merge", "https://github.com/o/r/pull/1", "--squash", "--delete-branch", "--match-head-commit", "abc"], fake.calls)
+        self.assertIn(["gh", "pr", "merge", "https://github.com/o/r/pull/1", "--squash", "--delete-branch", "--match-head-commit", "abcdef1234567"], fake.calls)
         self.assertIn(["git", "pull", "--ff-only"], fake.calls)
 
     def test_merge_hides_the_warning_gh_prints_on_success(self):
@@ -317,9 +317,18 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("https://github.com/o/r/pull/1", err)
         self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
-        code, _, _ = self.run_main(fake, "merge", "csv-reader", "--approved")
+        code, _, _ = self.run_main(fake, "merge", "csv-reader", "--approved", "abcdef1234567")
         self.assertEqual(code, 0)
         self.assertTrue([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
+
+    def test_merge_stops_when_the_pull_request_changed_after_the_approval(self):
+        for approved in ("1234567", "abc", "", "true"):  # 別のコミット、短すぎる値、空、前の版の値
+            fake = self.merge_fake("人の承認が要るか：要る")
+            code, _, err = self.run_main(fake, "merge", "csv-reader", "--approved", approved)
+            self.assertEqual(code, 1, approved)
+            self.assertIn("もう一度承認" if approved else "承認を頼んで", err)
+            self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
+        self.assertEqual(self.run_main(self.merge_fake("人の承認が要るか：要る"), "merge", "csv-reader", "--approved", "abcdef1")[0], 0)
 
     def test_merge_stops_without_approval_section(self):
         fake = self.merge_fake("作業だけ")
@@ -345,7 +354,7 @@ class ThreadCommand(unittest.TestCase):
 
     def test_an_approved_merge_does_not_need_the_headings(self):
         fake = self.merge_fake("作業だけ", findings=False)
-        self.assertEqual(self.run_main(fake, "merge", "csv-reader", "--approved")[0], 0)
+        self.assertEqual(self.run_main(fake, "merge", "csv-reader", "--approved", "abcdef1234567")[0], 0)
         self.assertTrue([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
 
     def test_merge_accepts_the_headings_of_the_repository(self):
@@ -383,14 +392,14 @@ class ThreadCommand(unittest.TestCase):
         self.assertIn("--approved", err)
         fake = self.merge_fake("人の承認が要るか：要らない", checks=[])
         with mock.patch.object(thread, "sweep"):
-            code, _, _ = self.run_main(fake, "merge", "csv-reader", "--approved")
+            code, _, _ = self.run_main(fake, "merge", "csv-reader", "--approved", "abcdef1234567")
         self.assertEqual(code, 0)
 
     def test_help_prints_commands_only(self):
         code, out, _ = self.run_main(Fake([]), "help")
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith("thread.py help"))
-        self.assertIn("thread.py merge <名前> [--approved]", out)
+        self.assertIn("thread.py merge <名前> [--approved <コミット>]", out)
         self.assertNotIn("立てるとき：", out)
 
     def test_merge_stops_on_conflict(self):
@@ -521,11 +530,11 @@ class ThreadCommand(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             with mock.patch.object(thread, "repo", return_value=pathlib.Path(root)):
                 self.run_main(Fake([row("csv-reader", "s-1", 1, cwd=root)]), "accept", "csv-reader", "矢印が届く")
-                self.run_main(self.merge_fake("人の承認が要るか：要る"), "merge", "csv-reader", "--approved")
+                self.run_main(self.merge_fake("人の承認が要るか：要る"), "merge", "csv-reader", "--approved", "abcdef1234567")
                 self.run_main(Fake([row("csv-reader", "s-1", 1, cwd=root)]), "end", "csv-reader")
         self.assertEqual(self.logged(), [("accept", "csv-reader"), ("thread_merge", "csv-reader"), ("thread_end", "csv-reader")])
         merged = [r for r in thread.events.find(thread.events.db_path())[0] if r["kind"] == "thread_merge"][0]
-        self.assertIn("approved=True", merged["summary"])
+        self.assertIn("approved=abcdef1234567", merged["summary"])
 
     def test_refused_merge_logs_nothing(self):
         self.run_main(self.merge_fake("人の承認が要るか：要る"), "merge", "csv-reader")

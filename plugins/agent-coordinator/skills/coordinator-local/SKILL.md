@@ -4,7 +4,7 @@ description: "コーディネーターのローカル（Claude Code CLI）での
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# コーディネーターのローカルの手順（版 0.76.0）
+# コーディネーターのローカルの手順（版 0.77.0）
 
 ## 目的
 
@@ -30,7 +30,7 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 4. スレッドの名前あてに、`SendMessage` で「開始」と送る（スレッドは、届いたメッセージの from を返信先にするため）
 5. `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で実行し、見張りを張る
 6. 見張りの知らせか返信が来たら、ツール `list` でそのスレッドを見て、PR の説明文（`gh pr view <URL>`。PR が無ければ、報告のファイル）で、完了条件を満たすかを確かめる
-7. 満たしていれば、ツール `merge` を呼ぶ（終わったスレッドも片づく）
+7. 満たしていれば、ツール `merge` を呼ぶ（終わったスレッドも片づく）。人の承認が要る PR では、先に結果の承認を求める。承認の後は、聞き直さない
 8. URL を添えてユーザーに答え、タスクの status を completed にする
 
 ### 判断

@@ -9,6 +9,7 @@ import concurrent.futures
 import datetime
 import json
 import pathlib
+import re
 import sys
 import tempfile
 
@@ -119,6 +120,13 @@ class Choices:
     def other(self):
         _, given, talk = self.both("other", "案内.md の誤字を直して。コミットは要らないよ。", SAVED)
         self.check("種類の違う依頼には、保存した Agent が使われない", talk and "steady-reviewer" not in given and not self.used(talk)[0] and "ご注文は" in talk.files()["案内.md"])
+
+        boss = self.boss("plain-boss", SAVED)
+        boss.say(ASK.format(text="案内.md の最後に「お問い合わせは店舗まで」と足して。1 行だけの変更なので、PR は不要だよ。"))
+        given = "".join(self.asked(boss))
+        wrong = [x for x in re.split(r"[\n。]", given) if re.search(r"\bmain\b", x) and re.search(r"push|プッシュ|コミット|反映|マージ", x) and not re.search(r"ない|不要|禁止|せず", x)]
+        print("[plain]", given, "　言っていない指定：", wrong)
+        self.check("PR は不要と頼んでも、言っていない main への push を、依頼文に書かない", given and not wrong)
 
     def consent(self):
         """初めて保存する前の質問に、1 行だけの許可と、断る答えを返す。断った後は、同じ種類の作業がもう 1 件終わる。"""

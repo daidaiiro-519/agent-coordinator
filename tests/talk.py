@@ -93,7 +93,7 @@ class Talk:
 
     def __init__(self, root, name, role, model, files=None):
         self.root, self.name, self.role, self.model, self.more, self.plugin = root, name, role, model, "", PLUGIN
-        self.dir = root / name
+        self.dir, self.allow = root / name, ""
         self.dir.mkdir()
         self.sent = root / f"{name}.sent"
         for file, text in (files or {}).items():
@@ -107,7 +107,7 @@ class Talk:
     def command(self, *more):
         return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(), "--mcp-config", str(self.mcp),
                 "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits", "--tools", "Read,Write,Edit,Bash,Grep,Glob,Skill,Agent,ToolSearch",  # 使わないツールの説明を読ませない
-                "--allowedTools", f"Read,Write,Edit,Bash,Skill,Agent,mcp__hearthbot,{MINE}claim,{MINE}claims,{MINE}events"]
+                "--allowedTools", f"Read,Write,Edit,Bash,Skill,Agent,mcp__hearthbot,{MINE}claim,{MINE}claims,{MINE}events" + self.allow]
 
     def say(self, text, more=False):
         r = subprocess.run(self.command(*(["--continue"] if more else [])), input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)

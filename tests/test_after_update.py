@@ -38,9 +38,9 @@ class AfterUpdate(base.Claims):
         self.assertNotIn("検索画面", self.cli(self.b, "claims"))
 
     def test_a_merge_is_never_run(self):
-        text = self.failed("merge", {"name": "search", "approved": True})
+        text = self.failed("merge", {"name": "search", "approved": "abcdef1"})
         self.assertIn("hook は実行していない", text)
-        self.assertRegex(text, r"thread\.py merge search --approved")
+        self.assertRegex(text, r"thread\.py merge search --approved abcdef1")
         self.assertNotIn("--approved", self.failed("merge", {"name": "search"}))
         self.assertIn("'a; rm -rf x'", self.failed("merge", {"name": "a; rm -rf x"}))
         self.assertIsNone(self.failed("sweep", {}))
