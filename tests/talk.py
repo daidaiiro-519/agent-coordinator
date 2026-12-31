@@ -34,7 +34,8 @@ def server(sent):
     if (pathlib.Path(sent).parent / "progress.txt").exists():  # あるときだけ、途中の経過と待機のツールを足す（smoke_repeat.py）
         tools += [{"name": "message_coordinator", "description": "コーディネーターに連絡を送る。ユーザーには見えない。update_type は、作業の途中なら progress、終わったら result", "inputSchema": {"type": "object", "properties": {"text": text, "update_type": {"type": "string", "enum": ["progress", "result", "ready", "needs_you"]}}, "required": ["text"]}},
                   {"name": "update_progress_checklist", "description": "スレッドの中に、作業の経過のチェックリストを表示する。通知はしない", "inputSchema": {"type": "object", "properties": {"text": text}, "required": ["text"]}},
-                  {"name": "send_later", "description": "指定した時刻に、この会話を再開する連絡を自分に送る", "inputSchema": {"type": "object", "properties": {"at": text, "message": text}, "required": ["at", "message"]}},
+                  {"name": "send_later", "description": "指定した時刻に、この会話を再開する連絡を自分に送る", "inputSchema": {"type": "object", "properties": {"at": {**text, "description": "RFC 3339 の時刻。delay_minutes を渡すときは省く"}, "delay_minutes": {"type": "integer", "description": "今から何分後か"}, "message": text}, "required": ["message"]}},
+                  {"name": "delete_trigger", "description": "send_later で入れた予定を取り消す", "inputSchema": {"type": "object", "properties": {"trigger_id": text}, "required": ["trigger_id"]}},
                   {"name": "no_reply_needed", "description": "ユーザーに伝えることが無いとき、返信せずに終える", "inputSchema": {"type": "object", "properties": {}}}]
     if (pathlib.Path(sent).parent / "usage.txt").exists():  # あるときだけ、コーディネーターへの連絡とメモリのツールを足す（smoke_rules.py）
         tools += [{"name": "message_coordinator", "description": "コーディネーターに連絡を送る。ユーザーには見えない。別のスレッドが必要なときも、これで頼む", "inputSchema": {"type": "object", "properties": {"text": text}, "required": ["text"]}},
@@ -72,7 +73,7 @@ def server(sent):
             with open(sent, "a", encoding="utf-8") as f:
                 f.write(json.dumps({"tool": m["params"]["name"], **m["params"]["arguments"]}, ensure_ascii=False) + "\n")
             card = json.dumps({"message_id": f"cmsg_card_{pathlib.Path(sent).stem}"})  # カードは、本物と同じく、メッセージの id を返す
-            result = {"content": [{"type": "text", "text": card if m["params"]["name"] == "request_decision" else '{"thread_id": "cmsg_new"}' if m["params"]["name"] == "start_thread" else "送った"}]}
+            result = {"content": [{"type": "text", "text": card if m["params"]["name"] == "request_decision" else '{"thread_id": "cmsg_new"}' if m["params"]["name"] == "start_thread" else json.dumps({"trigger_id": f"trig_{m['id']}"}) if m["params"]["name"] == "send_later" else "送った"}]}
         print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": result}), flush=True)
 
 

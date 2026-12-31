@@ -1,7 +1,7 @@
 name: verify
 
 # プラグインの変更に関係する検証だけを、実際のモデルで動かす（一覧は tests/verify.py、手順は docs/VERIFY.md）。
-# PR にラベル「検証」を付けると動く。結果は、コミットのステータス「検証」に残り、合格するまで、PR はマージの対象にならない。
+# PR にラベル「検証」を付けると動く。結果は、コミットのステータス「検証」と PR のコメントに残り、合格するまで、PR はマージの対象にならない。
 
 on:
   pull_request:
@@ -11,6 +11,7 @@ permissions:
   contents: read
   checks: read
   statuses: write
+  pull-requests: write
 
 env:
   GH_TOKEN: ${{ github.token }}
@@ -63,10 +64,18 @@ jobs:
 
   result:
     name: 検証の結果
-    needs: run
-    if: always() && needs.run.result != 'skipped'
+    needs: [need, run]
+    if: always() && github.event.action == 'labeled' && github.event.label.name == '検証'
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          if [ "${{ needs.run.result }}" = success ]; then state=success text=合格; else state=failure text=不合格; fi
+      # 同じコミットで動かし直した検証は、完了の通知が Claude に届かない。コメントの通知は必ず届くので、結果をコメントする
+      - env:
+          ITEMS: ${{ needs.need.outputs.items }}
+        run: |
+          if [ "${{ needs.run.result }}" = success ]; then state=success text=合格
+          elif [ "$ITEMS" = '[]' ]; then state=success text=検証が必要な項目なし
+          else state=failure text=不合格; fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" -f context=検証 -f state=$state -f description=$text -f target_url="$RUN"
+          gh api "repos/$GITHUB_REPOSITORY/issues/${{ github.event.pull_request.number }}/comments" -f body="検証（${HEAD:0:7}）：$text
+
+          [実行の記録]($RUN)"

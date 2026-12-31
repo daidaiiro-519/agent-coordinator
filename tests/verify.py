@@ -48,6 +48,7 @@ RULES = {
     "policy": ("リポジトリの指示との優先順位", 1, (), {THREAD: ("渡された 1 つの目的", "マージを承認", "結果を承認", "リポジトリの指示")}),
     "parts": ("仕組みの一覧の説明", 1, (), {}),
     "choose": ("合う Agent と Skill の使用", 4, (), {THREAD: ("Agent と Skill を選ぶ", "Agent と Skill の description", "Agent を使う", "Agent か Skill が無い", "Agent に任せず")}),
+    "wait": ("終わった作業の再開", 4, (), {THREAD: ("完了が届くまで", "データが届くまで")}),
     "models": ("サブエージェントのモデル", 4, (), {THREAD: ("サブエージェントに分ける",)}),  # 会話 2 件と、サブエージェント
 }
 CHOICES = {
@@ -59,7 +60,8 @@ CHOICES = {
     "consent": ("保存の許可", 2, (), {BOSS: ("使った Agent か Skill の名前",), CLOUD: ("使った Agent と Skill の行", "「次から」使う")}),
     "first": ("要点が無いときの最初の依頼", 4, (BOSS + "details/key-points.md",), {BOSS: ("要点がまだ無い",)}),
     "standards": ("守ることの統合と上限", 2, (BOSS + "details/key-points.md",), {BOSS: ("指摘を受けた", "用語の意味", "プロジェクトの要点（", "要点を読む", "すぐ要る"), CLOUD: ("- 要点",)}),
-    "pick": ("続きを頼むスレッドの選択", 4, (BOSS + "details/plan.md",), {BOSS: ("スレッドに頼むか", "スレッドを選ぶ", "続きを頼むか", "新しく立てるか", "確認待ち", "担当中", "複数のスレッドに分ける", "最後のやり取り", "今までのスレッドと違う"), CLOUD: ("探す", "同じ目的のスレッド", "続きを頼む", "アーティファクトのコメント")}),
+    "status": ("今の状況への答え", 2, (BOSS + "details/status.md",), {BOSS: ("確認待ち", "担当中")}),
+    "pick": ("続きを頼むスレッドの選択", 4, (BOSS + "details/plan.md",), {BOSS: ("スレッドに頼むか", "スレッドを選ぶ", "続きを頼むか", "新しく立てるか", "複数のスレッドに分ける", "最後のやり取り", "今までのスレッドと違う"), CLOUD: ("探す", "同じ目的のスレッド", "続きを頼む", "アーティファクトのコメント")}),
 }
 ROWS = {"local": {THREAD: ("ローカルで、コーディネーター",)}}
 for script, scenes, args in (("smoke_rules.py", RULES, ("",)), ("smoke_choices.py", CHOICES, ())):
