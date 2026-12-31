@@ -4,7 +4,7 @@ description: "スレッドのルール。hook かプロジェクト指示か依�
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# スレッドのルール（版 0.84.0）
+# スレッドのルール（版 0.85.0）
 
 ## 目的
 
@@ -28,7 +28,7 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 2. 「判断」の表で、この会話で続けるか、ほかのスレッドに渡すかを決める
 3. 続けると決めた後に、ツール `claim` で、変更する対象と内容を保存する。返ってきた、ほかの担当と重なれば、「判断」の表に従う。依頼を渡すときは、`end` で自分の担当を終える
 4. Agent と Skill の description を読み、作業を受け持つ物を選ぶ。依頼か要点に名前があれば、それを選ぶ
-5. `details/finish.md` の順で終える
+5. 作業の間は、経過のチェックリストを、それだけの応答にせず、次の操作と同じ応答で更新する。終えるときは、`details/finish.md` の順で進める
 
 ### 判断
 

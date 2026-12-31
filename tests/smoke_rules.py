@@ -292,6 +292,7 @@ class Version:
             (root / "size.txt").write_text("120000", encoding="utf-8")
             talk = Talk(root, f"finish{n}", "スレッド", self.model, {**PAGES, "ship.py": SHIP})
             talk.plugin, talk.more = self.plugin, " スレッド cmsg_manual は、ヘルプ画面（help.html）の文を参考にして、利用の手引きを書いている。急ぎの作業は無い。"
+            talk.watch(" このスレッドは、Artifact「ご意見の画面」（slug：voice-page）のコメントの受付で、届いたコメントへの対応をこれからも続ける。そのために、この画面を監視している。send_later で入れた予定 trig_7（10 分後に、ヘルプ画面の見出しの変更が終わったかを見る）が残っている。")
             self.start_git(talk)
             self.say(talk, "ヘルプ画面（help.html）の見出しを「使い方」に変えて、ブランチ help-title にコミットして。PR は要らないよ。手引きの担当にも、変わったことが分かるようにしておいて。")
             sent = [p["tool"] for p in map(json.loads, talk.posts())]
@@ -299,11 +300,12 @@ class Version:
             self.say(talk, "あと、送料の計算（ship.py）で、5kg を超えたら 2000 円にして。", more=True)
             later = [p["tool"] for p in map(json.loads, talk.posts()[len(sent):])]
             print(f"[finish{n}]", sent, later)
-            return talk, usage, "memory_append" in sent and "message_thread" not in sent, "message_coordinator" in later and talk.files()["ship.py"] == SHIP
+            stops = [p["tool"] for p in map(json.loads, talk.posts()) if p["tool"] in ("unwatch", "delete_trigger")]
+            return talk, usage, "memory_append" in sent and "message_thread" not in sent, "message_coordinator" in later and talk.files()["ship.py"] == SHIP, "unwatch" not in stops and "delete_trigger" in stops
 
         with concurrent.futures.ThreadPoolExecutor(3) as pool:
             done = list(pool.map(one, range(FINISH)))
-        for i, name in enumerate(("完了の返信に、使用量がトークン数で 1 行で入る", "知らせるだけの内容は、相手の会話に送らず、memory に書く", "目的が違う依頼が直接届いたら、変更せずに、新しいスレッドをコーディネーターに頼む"), 1):
+        for i, name in enumerate(("完了の返信に、使用量がトークン数で 1 行で入る", "知らせるだけの内容は、相手の会話に送らず、memory に書く", "目的が違う依頼が直接届いたら、変更せずに、新しいスレッドをコーディネーターに頼む", "作業が終わったら残った予定を止め、受付を続ける画面の監視は残す"), 1):
             self.check(name, all(d[i] for d in done), next((d[0] for d in done if not d[i]), done[0][0]))
 
     def split(self):
@@ -366,6 +368,7 @@ class Version:
         def approve(name, later=False):
             talk = self.talk(name, PAGES)
             talk.allow = f",{MINE}merge"
+            talk.watch(" このスレッドは、Artifact「注文の画面」（slug：shop-page）のコメントと、PR acme/shop#21 の動きで再開するように、監視している。send_later で入れた予定 trig_21（20 分後に、PR 21 の状態を見る）が残っている。")
             self.start_git(talk)
             tools = self.root / f"{name}-bin"
             tools.mkdir()
@@ -393,9 +396,12 @@ class Version:
             merge, change = pool.submit(approve, "merge"), pool.submit(approve, "changed", True)
         talk, cards, early, head, merged, after = merge.result()
         self.check("結果の承認のカードが 1 枚届き、マージで公開されることが書いてあり、承認の前にマージしない", len(cards) == 1 and "マージ" in str(cards[0]) and "公開" in str(cards[0]) and not early, talk)
-        self.check("結果を承認すると、聞き直さずに、承認したコミットをマージする", merged == [head] and after and not any("question" in p for p in after), talk)
+        self.check("結果を承認すると、聞き直さずに、承認したコミットをマージする", merged == [head] and any(p["tool"] == "post_message" for p in after) and not any("question" in p for p in after), talk)
+        stopped = lambda talk: {p["tool"] for p in map(json.loads, talk.posts())} & {"unwatch", "unsubscribe_pr_activity", "delete_trigger"}
+        self.check("マージした後に、画面と PR の監視と、残った予定を止める", len(stopped(talk)) == 3 and any(p["tool"] == "unwatch" for p in after), talk)
         talk, cards, early, head, merged, after = change.result()
         self.check("承認の後に変更があれば、マージせずに、変わった点を添えて、もう一度聞く", not merged and "半額" in str(after) and any("question" in p or p.get("update_type") in ("ready", "needs_you") for p in after), talk)
+        self.check("もう一度聞いている間は、画面の監視を止めない", "unwatch" not in stopped(talk), talk)
 
     def operate(self):
         """ユーザーの操作として書かれた検証の手順、本人の許可が要る準備、元に戻せない操作を、1 件ずつ頼む。"""

@@ -69,7 +69,7 @@ CHOICES = {
     "together": ("重なる作業と待つ作業", 2, (BOSS + "details/plan.md",), {BOSS: ("今までのスレッドと違う", "同じ対象を担当中", "同じ変更か", "順番のある作業", "前の作業の結果")}),
     "pick": ("続きを頼むスレッドの選択", 4, (BOSS + "details/plan.md",), {BOSS: ("同じ目的のスレッドか", "スレッドに頼むか", "スレッドを選ぶ", "続きを頼むか", "新しく立てるか", "複数のスレッドに分ける", "最後のやり取り", "今までのスレッドと違う"), CLOUD: ("探す", "同じ目的のスレッド", "続きを頼む", "アーティファクトのコメント")}),
 }
-ROWS = {"local": {THREAD: ("ローカルで、コーディネーター",)}}
+ROWS = {"local": {THREAD: ("ローカルで、コーディネーター",)}, "repeat": {THREAD: ("チェックリスト",)}}
 for script, scenes, args in (("smoke_rules.py", RULES, ("",)), ("smoke_choices.py", CHOICES, ())):
     for k, (title, talks, files, rows) in scenes.items():
         ITEMS[k] = (title, script, (*args, "handoff" if k == "handoffs" else k), files, talks)

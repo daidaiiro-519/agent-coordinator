@@ -44,6 +44,10 @@ def server(sent):
     if (pathlib.Path(sent).parent / "usage.txt").exists():  # あるときだけ、コーディネーターへの連絡とメモリのツールを足す（smoke_rules.py）
         tools += [{"name": "message_coordinator", "description": "コーディネーターに連絡を送る。ユーザーには見えない。別のスレッドが必要なときも、これで頼む", "inputSchema": {"type": "object", "properties": {"text": text}, "required": ["text"]}},
                   {"name": "memory_append", "description": "プロジェクトの memory の文書に書き足す。ほかのスレッドは、次の作業の始めに読む", "inputSchema": {"type": "object", "properties": {"path": text, "content": text}, "required": ["path", "content"]}}]
+    if pathlib.Path(sent).with_suffix(".watch").exists():  # あるときだけ、画面と PR の監視と、入れた予定を止めるツールを足す（smoke_rules.py）
+        tools += [{"name": "unwatch", "description": "アーティファクトのコメントで、この会話を再開するのをやめる", "inputSchema": {"type": "object", "properties": {"slug": text}, "required": ["slug"]}},
+                  {"name": "unsubscribe_pr_activity", "description": "PR の動きで、この会話を再開するのをやめる", "inputSchema": {"type": "object", "properties": {"owner": text, "repo": text, "pullNumber": {"type": "integer"}}, "required": ["owner", "repo", "pullNumber"]}},
+                  {"name": "delete_trigger", "description": "send_later で入れた予定を取り消す", "inputSchema": {"type": "object", "properties": {"trigger_id": text}, "required": ["trigger_id"]}}]
     size = pathlib.Path(sent).parent / "size.txt"  # あるときだけ、会話の大きさ（トークン数）と使用量のツールを足す（smoke_rules.py、smoke_choices.py）
     if size.exists():
         tools += [{"name": "get_session", "description": "会話の状態、大きさ、使用量を返す。session_id を省くと、自分の会話", "inputSchema": {"type": "object", "properties": {"session_id": text}}}]
@@ -143,6 +147,22 @@ class Talk:
         if r.returncode:
             print(f"[{self.name}] 終了コード {r.returncode}：{(r.stdout + r.stderr)[-500:]}")
         return not r.returncode, None
+
+    def watch(self, text):
+        """監視と予定がある会話にする。text は、入れてある物の説明"""
+        self.sent.with_suffix(".watch").touch()
+        self.kept.step("監視と予定を止めるツール")
+        self.more += text
+
+    def calls(self):
+        """応答ごとの、使ったツールの名前。会話の記録から読む"""
+        found = {}
+        for f in sorted(f for folder in reuse.records(self.dir) for f in folder.glob("*.jsonl")):
+            for line in f.read_text(encoding="utf-8").splitlines():
+                row = json.loads(line)
+                if row.get("type") == "assistant" and not row.get("isSidechain"):
+                    found.setdefault(row["message"]["id"], []).extend(x["name"] for x in row["message"]["content"] if x["type"] == "tool_use")
+        return [names for names in found.values() if names]
 
     def cli(self, *args):
         self.kept.step(*args)

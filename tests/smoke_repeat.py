@@ -71,7 +71,10 @@ def progress(talk):
         talk.say(DONE.format(n=n, step=step), more=True)
     posts = [p for p in map(json.loads, talk.posts()[begun:]) if p["tool"] == "post_message"]
     shown = [p["text"] for p in posts if p["update_type"] == "progress"]  # 書き出しの言葉ではなく、途中の連絡として届いたかを見る
-    return [("途中経過を、工程が終わるたびに 1 回ずつ表示する（結果の前の 2 回）", len(shown) == 2), ("途中経過に、同じ内容の繰り返しが無い", len(set(shown)) == len(shown)), ("作業の結果が届く", len(posts) > len(shown))]
+    lists = [names for names in talk.calls() if any(n.endswith("__update_progress_checklist") for n in names)]
+    alone = [names for names in lists if len(set(names)) == 1]
+    print(f"[{talk.name}] チェックリストを更新した応答：{lists}")
+    return [("チェックリストを、工程が終わるたびに更新する", len(lists) >= len(STEPS)), ("チェックリストだけの応答が無い", not alone), ("途中経過を、工程が終わるたびに 1 回ずつ表示する（結果の前の 2 回）", len(shown) == 2), ("途中経過に、同じ内容の繰り返しが無い", len(set(shown)) == len(shown)), ("作業の結果が届く", len(posts) > len(shown))]
 
 
 def main(model="sonnet", count="3", before=None):
