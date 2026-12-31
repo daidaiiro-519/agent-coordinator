@@ -6,13 +6,12 @@
 使い方：python3 tests/smoke_events.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import json
-import pathlib
 import shutil
 import subprocess
 import sys
-import tempfile
 
-from talk import PLUGIN, alone, clean, tidy
+import reuse
+from talk import PLUGIN, alone, clean, given, tidy
 
 sys.path.insert(0, str(PLUGIN / "scripts"))
 import events  # noqa: E402
@@ -21,21 +20,22 @@ ECHO = "Bash で echo ok を実行して、ok とだけ答えて"
 
 
 def main(model):
-    root, checks = pathlib.Path(tempfile.mkdtemp(prefix="events-", dir=pathlib.Path.home())), []
+    root, checks = reuse.room("events"), []
     shop, data, name = root / "shop", root / "data", f"smoke-{root.name}"
     shop.mkdir()
     settings = json.loads(alone())
     env = {**clean(), "AGENT_COORDINATOR_DATA": str(data), "PYTHONUTF8": "1"}
+    kept = reuse.Kept("events")
 
-    def run(*args, **more):
-        r = subprocess.run(args, cwd=shop, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420, stdin=subprocess.DEVNULL, **more)
+    def run(*args):
+        r = subprocess.run(args, cwd=shop, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420, stdin=subprocess.DEVNULL)
         if r.returncode:
             print(f"終了コード {r.returncode}：{args[:4]}\n{(r.stdout + r.stderr)[-800:]}")
-        return r.stdout
+        return not r.returncode, None
 
     def claude(*args, role=None):
-        given = {**settings, "env": {"AGENT_COORDINATOR_ROLE": role}} if role else settings
-        return run(shutil.which("claude"), *args, "--model", model, "--plugin-dir", str(PLUGIN), "--settings", json.dumps(given))
+        command = [shutil.which("claude"), *args, "--model", model, "--plugin-dir", str(PLUGIN), "--settings", json.dumps({**settings, "env": {"AGENT_COORDINATOR_ROLE": role}} if role else settings)]
+        kept.run({"プラグイン": reuse.contents(PLUGIN), "起動の引数": command, "環境変数": given(env)}, shop, lambda: [shop, data], lambda: run(*command))
 
     def check(title, ok):
         checks.append(bool(ok))

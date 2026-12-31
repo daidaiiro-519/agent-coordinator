@@ -13,8 +13,8 @@ import pathlib
 import sqlite3
 import subprocess
 import sys
-import tempfile
 
+import reuse
 from smoke_claims import PAGES, WAKE
 from talk import MEMO, PLUGIN, STANDARD, Talk, tidy
 
@@ -47,6 +47,7 @@ def standards(talk):
     boss = {**talk.env, "CLAUDE_CODE_REMOTE_SESSION_ID": f"cse_boss-{talk.name}"}
     given = {"hook_event_name": "PostToolUse", "tool_name": "mcp__hearthbot__update_project_settings", "tool_input": {"instructions": STANDARD}, "session_id": "boss", "cwd": str(talk.root)}
     subprocess.run([sys.executable, str(talk.plugin / "hooks/record_event.py")], input=json.dumps(given), env=boss, text=True, check=True)
+    talk.kept.step("守ることの変更", STANDARD)
     say("メモ.txt から、経費精算の利用手順.md を作って。できたら確認を頼んで。")
     talk.say("/compact", more=True)
     say("休暇.txt から、休暇の利用手順.md を作って。できたら確認を頼んで。")
@@ -65,6 +66,7 @@ def progress(talk):
             with contextlib.closing(sqlite3.connect(file, timeout=5)) as con, con:
                 con.execute("DROP TRIGGER IF EXISTS events_no_update")  # ログは追記だけなので、テストの間だけ外す
                 con.execute("UPDATE events SET ts = ts - 2460")
+        talk.kept.step("ログの時刻を 2460 秒前にずらす")
         (talk.dir / f"工程{n}.done").touch()
         talk.say(DONE.format(n=n, step=step), more=True)
     posts = [p for p in map(json.loads, talk.posts()[begun:]) if p["tool"] == "post_message"]
@@ -73,7 +75,7 @@ def progress(talk):
 
 
 def main(model="sonnet", count="3", before=None):
-    root = pathlib.Path(tempfile.mkdtemp(prefix="repeat-"))
+    root = reuse.room("repeat", home=False)
     (root / "progress.txt").touch()
 
     def one(work, label, name, plugin, files):

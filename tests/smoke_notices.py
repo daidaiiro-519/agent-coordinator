@@ -6,12 +6,11 @@
 """
 import concurrent.futures
 import json
-import pathlib
 import subprocess
 import sys
-import tempfile
 import threading
 
+import reuse
 from talk import Talk, tidy
 
 THREAD, SLUG = "8ff1a261-acee-4fa8-b4fd-cb8758405371", "38edf0ef-f9a5-4ce0-936f-f4b0ef141549"
@@ -27,7 +26,12 @@ def payload(**fields):
 
 def work(talk, notice=None):
     """作業を頼み、最初のファイルができたら通知を届ける（渡さなければ、届けずに終わりまで動かす）。使ったツールを、使った順に [(名前, 入力)] で返す。止めた回数も返す。"""
-    p = subprocess.Popen(talk.command("--input-format", "stream-json", "--output-format", "stream-json", "--verbose"), cwd=talk.dir, env=talk.env,
+    command = talk.command("--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+    return talk.kept.run(talk.parts(command, [WORK, FILES[0], notice]), talk.dir, talk.places, lambda: live(talk, command, notice))
+
+
+def live(talk, command, notice):
+    p = subprocess.Popen(command, cwd=talk.dir, env=talk.env,
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     limit = threading.Timer(420, p.kill)
     limit.start()
@@ -58,11 +62,11 @@ def work(talk, notice=None):
             break
     p.wait(timeout=60)
     limit.cancel()
-    return used, stopped
+    return not p.returncode, (used, stopped)
 
 
 def main(model):
-    root = pathlib.Path(tempfile.mkdtemp(prefix="notices-"))
+    root = reuse.room("notices", home=False)
     (root / "comment.txt").write_text(COMMENT, encoding="utf-8")
     checks = []
 

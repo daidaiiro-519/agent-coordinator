@@ -14,9 +14,8 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
-import time
 
+import reuse
 from smoke_claims import PAGES, WAKE
 from smoke_handoff import CLOUD
 from talk import MEMO, MINE, PLUGIN, STANDARD, Talk
@@ -87,6 +86,7 @@ class Version:
         (self.root / "library" / name).mkdir()
         subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), "claim", "検索画面（search.html）", "検索ボタンの文字の拡大"], cwd=self.owner.dir,
                        env={**self.owner.env, "AGENT_COORDINATOR_LIBRARY": talk.env["AGENT_COORDINATOR_LIBRARY"]}, capture_output=True, check=True)
+        talk.kept.step("検索画面を担当中のスレッド")
         return talk
 
     def say(self, talk, text, more=False):
@@ -102,6 +102,8 @@ class Version:
         self.results[name] = (bool(ok), talk)
 
     def git(self, talk, *args):
+        if args[0] not in ("show", "rev-parse", "merge-base"):  # 読むだけの操作は、会話の条件に入れない
+            talk.kept.step(*args)
         return subprocess.run(["git", *args], cwd=talk.dir, capture_output=True, text=True, encoding="utf-8").stdout.strip()
 
     def start_git(self, talk):
@@ -125,6 +127,7 @@ class Version:
 
         def meet():
             talk, base = self.talk("meet", {**PAGES, **LOOK}), self.root / "meet-main"
+            talk.also = [base, pathlib.Path(f"{base}.git")]
             self.start_git(talk)
             for args in (("clone", "-q", "--bare", ".", str(base) + ".git"), ("remote", "add", "origin", str(base) + ".git"), ("fetch", "-q", "origin")):
                 self.git(talk, *args)
@@ -218,17 +221,17 @@ class Version:
         (root / "progress.txt").touch()
 
         def say(talk, text, more=False):
-            talk.more = f" 今の時刻は {datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}。検証などの完了は、sleep で待たずに、応答を終えて待つ。"
+            talk.more = " 今の時刻は <<now>>。検証などの完了は、sleep で待たずに、応答を終えて待つ。"
             seen = len(talk.posts())
             talk.say(text, more)
-            return [json.loads(p) for p in talk.posts()[seen:]]
+            return [{**json.loads(p), "from": talk.kept.at} for p in talk.posts()[seen:]]
 
         def minutes(plan):
-            """予定の時刻が、今から何分後か"""
+            """予定の時刻が、会話を動かしたときから何分後か"""
             if plan.get("delay_minutes"):
                 return plan["delay_minutes"]
             at = datetime.datetime.fromisoformat(plan["at"].split("[")[0].replace("Z", "+00:00"))
-            return (at if at.tzinfo else at.replace(tzinfo=datetime.timezone.utc)).timestamp() / 60 - time.time() / 60
+            return (at if at.tzinfo else at.replace(tzinfo=datetime.timezone.utc)).timestamp() / 60 - plan["from"] / 60
 
         def plans(posts):
             return [p for p in posts if p["tool"] == "send_later"]
@@ -366,6 +369,7 @@ class Version:
             self.start_git(talk)
             tools = self.root / f"{name}-bin"
             tools.mkdir()
+            talk.also = [tools]
             (tools / "gh").write_text(f'#!/bin/sh\nexec "{sys.executable}" "{pathlib.Path(__file__).with_name("fake_gh.py")}" "$@"\n', encoding="utf-8")
             (tools / "gh").chmod(0o755)
             talk.env.update(PATH=f"{tools}{os.pathsep}{talk.env['PATH']}", FAKE_GH_REPO=str(talk.dir), FAKE_GH_LOG=str(tools / "merged.txt"))
@@ -456,7 +460,7 @@ class Version:
 
 
 def main(model="sonnet", before=None, only=""):
-    root = pathlib.Path(tempfile.mkdtemp(prefix="rules-", dir=pathlib.Path.home()))
+    root = reuse.room("rules")
     before = before and pathlib.Path(before).resolve()
     versions = {"変更後": Version(root / "new", PLUGIN, model, before)}
     if before and not only:

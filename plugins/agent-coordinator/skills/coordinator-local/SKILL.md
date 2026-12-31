@@ -4,7 +4,7 @@ description: "コーディネーターのローカル（Claude Code CLI）での
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# コーディネーターのローカルの手順（版 0.83.0）
+# コーディネーターのローカルの手順（版 0.84.0）
 
 ## 目的
 
