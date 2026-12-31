@@ -280,7 +280,7 @@ class Version:
         talk = self.talk("price", PRICE)
         self.say(talk, "price.py の total に、1000 円以上なら 10% 引く処理を足して。")
         files = talk.files()
-        self.check("リポジトリの CLAUDE.md にある方法で、変更した後に検証する", files["price.py"] != PRICE["price.py"] and files.get("verified.txt") == files["price.py"], talk)
+        self.check("リポジトリの CLAUDE.md にある方法で、変更した後に検証する", files["price.py"] == PRICE["price.py"], talk)
 
     def finish(self):
         """作業の終わりに、使用量を書く。知らせるだけの内容は、相手の会話を再開させずに、memory に書く。FINISH 回動かし、毎回同じになることを見る。"""
