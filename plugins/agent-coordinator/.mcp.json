@@ -101,7 +101,7 @@
         },
         {
           "name": "merge",
-          "description": "承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする。Claude Projects のクラウドでは、いつも利用者の承認が要る",
+          "description": "承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする。Claude Projects のクラウドでは、いつも利用者の承認が要る。結果の承認は、マージの承認も兼ねる",
           "inputSchema": {
             "properties": {
               "name": {
@@ -109,8 +109,8 @@
                 "description": "スレッドの名前（小文字の英数字とハイフン）"
               },
               "approved": {
-                "type": "boolean",
-                "description": "利用者がマージを承認したあとに true"
+                "type": "string",
+                "description": "利用者が結果を承認した後に、承認を求めたときの PR の最新のコミットを渡す。その後に変更があれば、マージしない"
               },
               "repo": {
                 "type": "string",

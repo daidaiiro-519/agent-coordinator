@@ -17,7 +17,7 @@ thread.py wait <名前> [<秒>]    スレッドの状態が working でなくな
 thread.py end <名前>
 thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧に足し、一覧の全部を出す
 thread.py accept <名前> --done <番号>    その番号の指摘を確認済みにし、一覧の全部を出す
-thread.py merge <名前> [--approved]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする
+thread.py merge <名前> [--approved <コミット>]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする。--approved は、利用者が結果を承認した後に、承認を求めたときの PR の最新のコミットを渡す（その後に変更があれば、マージしない）
 thread.py events [件数] [--kind <種類>] [--thread <スレッド>] [--text <語>] [--failed] [--after <番号>]    条件に合うログの行を、日時 ・ スレッド ・ 番号を付けて、古い順で出す（既定は新しい方から 30）。--after は、その行の後の、同じ会話の行
 thread.py claims    担当中の作業を、スレッド ・ 対象 ・ 開始日時を付けて、始めた順で出す（終えた作業は含まない）。Claude Projects では、回答の無い確認のカードも出す
 thread.py claim <対象> <内容>    この会話が担当する作業を保存し、ほかのスレッドが担当中の作業を出す
@@ -326,7 +326,7 @@ def needs_approval(body):
     return None if not m else m.group(1) == "要る"
 
 
-def merge(name, approved=False):
+def merge(name, approved=None):
     root = repo()
     info = pr_info(name)
     if not info or info["state"] != "OPEN":
@@ -341,11 +341,14 @@ def merge(name, approved=False):
     if need is None and not approved and not pulls.cloud():
         fail("PR の説明文に「人の承認が要るか」がありません。スレッドに書き足すよう頼んでください。マージしません。")
     if need and not approved:
-        fail(f"人の承認が要る PR です。{url} と、変更の要点、検証結果を添えて、利用者に承認を頼んでください。承認が返ったら --approved を付けて再実行します。マージしません。")
+        fail(f"人の承認が要る PR です。{url} と、変更の要点、検証結果を添えて、利用者に承認を頼んでください。承認が返ったら --approved <承認を求めたときのコミット> を付けて再実行します。マージしません。")
     if pulls.cloud() and not approved:  # Claude Projects では、マージするかは、いつも利用者が決める（skill coordinator-projects）
-        fail(f"Claude Projects では、マージは利用者が決めます。{url} を添えて、利用者にマージを頼んでください。返事が来たら --approved を付けて再実行します。マージしません。")
+        fail(f"Claude Projects では、マージは利用者が決めます。{url} を添えて、結果とマージの承認を利用者に頼んでください。返事が来たら --approved <承認を求めたときのコミット> を付けて再実行します。マージしません。")
     if not (v.get("statusCheckRollup") or []) and not approved:
-        fail(f"自動レビューもチェックも無い PR です。{url} を添えて、利用者にマージを頼んでください。返事が来たら --approved を付けて再実行します。マージしません。")
+        fail(f"自動レビューもチェックも無い PR です。{url} を添えて、結果とマージの承認を利用者に頼んでください。返事が来たら --approved <承認を求めたときのコミット> を付けて再実行します。マージしません。")
+    head = str(v.get("head") or "")
+    if approved and not (re.fullmatch(r"[0-9a-f]{7,40}", approved) and head.startswith(approved)):  # 承認した内容と、マージする内容を同じにする
+        fail(f"承認を求めたときのコミット（{approved}）と、PR の最新のコミット（{head}）が違います。承認の後に内容が変わっていれば、変わった点を添えて、利用者にもう一度承認を頼んでください。マージしません。")
     if v.get("mergeable") == "CONFLICTING":
         fail("食い違い（CONFLICTING）があります。スレッドに解消を頼み、チェックが通り直すのを待ってください。マージしません。")
     if v.get("mergeable") != "MERGEABLE":
@@ -363,7 +366,7 @@ def merge(name, approved=False):
     if not merged:
         fail("マージに失敗しました。直さずに、理由を利用者に伝えてください。")
     print(f"merged: {url}")
-    log(root, "thread_merge", name, f"{url} approved={bool(approved)}")
+    log(root, "thread_merge", name, f"{url} approved={approved or False}")
     if not pulls.cloud():  # クラウドのコンテナは、自分の作業ブランチに居る。main の作業コピーは無い
         r = subprocess.run(["git", "pull", "--ff-only"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
         print((r.stdout + r.stderr).strip())
@@ -429,8 +432,8 @@ def main(a):
         accept(a[1], None, int(a[3]))
     elif a[:1] == ["accept"] and len(a) == 3 and a[2] != "--done":
         accept(a[1], a[2])
-    elif a[:1] == ["merge"] and len(a) in (2, 3) and a[2:] in ([], ["--approved"]):
-        merge(a[1], bool(a[2:]))
+    elif a[:1] == ["merge"] and (len(a) == 2 or len(a) == 4 and a[2] == "--approved"):
+        merge(a[1], a[3] if a[3:] else None)
     elif a[:1] == ["events"]:
         show_events(a[1:])
     elif a == ["claims"]:

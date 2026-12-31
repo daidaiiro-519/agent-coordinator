@@ -33,8 +33,8 @@ TOOLS = {
     "resume": spec("止まっているスレッドに、続きを頼む" + CLOUD, {"name": NAME, "request": {**TEXT, "description": "続きの依頼"}}, ["name", "request"]),
     "follow": spec("続きの頼み方を 1 行で返す（先頭の語：start ・ send ・ resume ・ new）", {"name": NAME}, ["name"]),
     "list": spec("このリポジトリのスレッドの一覧（名前 ・ 状態 ・ PR ・ 報告のファイルなど）を返す。Claude Projects のクラウドでは、スレッドが出した PR の一覧（名前は、ブランチの claude/ から後ろ）"),
-    "merge": spec("承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする。Claude Projects のクラウドでは、いつも利用者の承認が要る", {
-        "name": NAME, "approved": {"type": "boolean", "description": "利用者がマージを承認したあとに true"}}, ["name"]),
+    "merge": spec("承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする。Claude Projects のクラウドでは、いつも利用者の承認が要る。結果の承認は、マージの承認も兼ねる", {
+        "name": NAME, "approved": {**TEXT, "description": "利用者が結果を承認した後に、承認を求めたときの PR の最新のコミットを渡す。その後に変更があれば、マージしない"}}, ["name"]),
     "end": spec("スレッドを片づける" + CLOUD, {"name": NAME}, ["name"]),
     "accept": spec("利用者の指摘を受け入れの一覧に足す（note）か、その番号の指摘を確認済みにして（done）、一覧の全部を返す", {
         "name": NAME, "note": {**TEXT, "description": "足す指摘"}, "done": {"type": "integer", "minimum": 0, "description": "確認済みにする指摘の番号"}}, ["name"]),
@@ -62,7 +62,7 @@ def command(name, a):
     if name in ("follow", "end"):
         return [name, a["name"]]
     if name == "merge":
-        return ["merge", a["name"], *(["--approved"] if a.get("approved") else [])]
+        return ["merge", a["name"], *(["--approved", str(a["approved"])] if a.get("approved") else [])]
     if name == "accept":
         if ("note" in a) == ("done" in a):
             return "note か done の、どちらか 1 つを渡す"

@@ -2,7 +2,7 @@
   "$schema": "urn:agents-skills-creator:skill:v1",
   "name": "coordinator-local",
   "description": "コーディネーターのローカル（Claude Code CLI）での手順。hook に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。",
-  "title": "コーディネーターのローカルの手順（版 0.76.0）",
+  "title": "コーディネーターのローカルの手順（版 0.77.0）",
   "purpose": "ユーザーが、ローカル（Claude Code CLI）でも、coordinator-rules のとおりに結果を受け取れるようにする。",
   "goal": "依頼が背景のスレッドで完了し、マージされた結果がユーザーに届いている。",
   "done": [
@@ -17,7 +17,7 @@
     "スレッドの名前あてに、`SendMessage` で「開始」と送る（スレッドは、届いたメッセージの from を返信先にするため）",
     "`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で実行し、見張りを張る",
     "見張りの知らせか返信が来たら、ツール `list` でそのスレッドを見て、PR の説明文（`gh pr view <URL>`。PR が無ければ、報告のファイル）で、完了条件を満たすかを確かめる",
-    "満たしていれば、ツール `merge` を呼ぶ（終わったスレッドも片づく）",
+    "満たしていれば、ツール `merge` を呼ぶ（終わったスレッドも片づく）。人の承認が要る PR では、先に PR の最新のコミット（`gh pr view <URL> --json headRefOid`）を控えて、結果の承認を求める。承認の後は、調べ直しも聞き直しもせず、控えたコミットを `approved` に渡す",
     "URL を添えてユーザーに答え、タスクの status を completed にする"
   ],
   "judgments": [

@@ -116,7 +116,7 @@ class Need(unittest.TestCase):
         self.assertEqual(self.need(), [])
         for old, new in (("早い", "安い"), ("`a`", "`b`"), ("迷う", "困る")):
             self.commit(name, text.replace(old, new))
-            self.assertEqual(self.need(), ["local"])
+            self.assertEqual(self.need(), ["approve"])
 
     def test_a_row_without_a_check_needs_every_check_of_the_document(self):
         self.git("switch", "-q", "main")

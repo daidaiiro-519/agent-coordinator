@@ -19,7 +19,7 @@ BODY = "## 結果\n### 分かったこと\nx\n### 人の承認が要るか\n要�
 
 def pull(number, ref, state="open", merged=None, repo="o/r", created="2026-12-24T00:00:00Z"):
     return {"number": number, "html_url": f"https://github.com/o/r/pull/{number}", "state": state, "merged_at": merged, "title": f"題 {number}", "created_at": created,
-            "body": BODY, "mergeable": True, "head": {"ref": ref, "sha": f"sha{number}", "repo": {"full_name": repo}}, "base": {"repo": {"full_name": "o/r"}}}
+            "body": BODY, "mergeable": True, "head": {"ref": ref, "sha": f"{number:040x}", "repo": {"full_name": repo}}, "base": {"repo": {"full_name": "o/r"}}}
 
 
 class Cloud(unittest.TestCase):
@@ -87,12 +87,12 @@ class Cloud(unittest.TestCase):
         self.assertIn("waiting", names)
 
     def test_merge_checks_then_merges_the_checked_commit_without_graphql(self):
-        code, out, err = self.main("merge", "new", "--approved")
+        code, out, err = self.main("merge", "new", "--approved", f"{3:040x}")
         self.assertEqual((code, err), (0, ""))
         self.assertIn("merged: https://github.com/o/r/pull/3", out)
         put, delete = self.writes()
         self.assertEqual(put[2], "repos/o/r/pulls/3/merge")
-        self.assertIn("sha=sha3", put)
+        self.assertIn(f"sha={3:040x}", put)
         self.assertIn("merge_method=squash", put)
         self.assertEqual(delete[2], "repos/o/r/git/refs/heads/claude/new")
         self.assertFalse([c for c in self.calls if c[:2] == ["gh", "pr"] or c[:2] == ["git", "pull"]])
@@ -104,14 +104,14 @@ class Cloud(unittest.TestCase):
             with self.subTest(word):
                 self.pulls[0] = {**pull(3, "claude/new"), **change}
                 self.checks = [{"name": "test", "status": "completed", "conclusion": "success"}] if checks is None else checks
-                code, _, err = self.main("merge", "new", "--approved")
+                code, _, err = self.main("merge", "new", "--approved", f"{3:040x}")
                 self.assertEqual(code, 1)
                 self.assertIn(word, err)
                 self.assertEqual(self.writes(), [])
 
     def test_a_failure_after_the_first_hundred_checks_stops_the_merge(self):
         self.checks = [{"name": f"c{n}", "status": "completed", "conclusion": "success"} for n in range(100)] + [{"name": "last", "status": "completed", "conclusion": "failure"}]
-        code, _, err = self.main("merge", "new", "--approved")
+        code, _, err = self.main("merge", "new", "--approved", f"{3:040x}")
         self.assertEqual((code, self.writes()), (1, []))
         self.assertIn("last", err)
 
@@ -122,7 +122,7 @@ class Cloud(unittest.TestCase):
             with self.subTest(twins):
                 self.calls.clear()
                 self.checks = twins
-                code, out, err = self.main("merge", "new", "--approved")
+                code, out, err = self.main("merge", "new", "--approved", f"{3:040x}")
                 self.assertEqual((code, len(self.writes())), (0, 2) if ok else (1, 0), err)
                 self.assertIn("中止された方を数えないチェック：test" if ok else "test", out if ok else err)
 
@@ -131,7 +131,7 @@ class Cloud(unittest.TestCase):
             with self.subTest(body):
                 self.calls.clear()
                 self.pulls[0] = {**pull(3, "claude/new"), "body": body}
-                code, out, err = self.main("merge", "new", "--approved")
+                code, out, err = self.main("merge", "new", "--approved", f"{3:040x}")
                 self.assertEqual((code, err), (0, ""))
                 self.assertIn("merged:", out)
                 self.assertEqual(self.writes()[0][2], "repos/o/r/pulls/3/merge")
@@ -146,14 +146,14 @@ class Cloud(unittest.TestCase):
 
     def test_a_refused_merge_fails_and_keeps_the_branch(self):
         self.refused = ("/merge",)
-        code, out, err = self.main("merge", "new", "--approved")
+        code, out, err = self.main("merge", "new", "--approved", f"{3:040x}")
         self.assertEqual(code, 1)
         self.assertIn("409", out)
         self.assertEqual(len(self.writes()), 1)
 
     def test_a_branch_that_cannot_be_deleted_does_not_undo_the_merge(self):
         self.refused = ("/git/refs",)
-        code, out, _ = self.main("merge", "new", "--approved")
+        code, out, _ = self.main("merge", "new", "--approved", f"{3:040x}")
         self.assertEqual(code, 0)
         self.assertIn("消せなかった", out)
 

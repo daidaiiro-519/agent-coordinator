@@ -38,7 +38,7 @@ class Commands(unittest.TestCase):
             ("end", {"name": "a"}, ["end", "a"]),
             ("list", {}, ["list"]),
             ("merge", {"name": "a"}, ["merge", "a"]),
-            ("merge", {"name": "a", "approved": True}, ["merge", "a", "--approved"]),
+            ("merge", {"name": "a", "approved": "abcdef1"}, ["merge", "a", "--approved", "abcdef1"]),
             ("accept", {"name": "a", "note": "直す"}, ["accept", "a", "直す"]),
             ("accept", {"name": "a", "done": 0}, ["accept", "a", "--done", "0"]),
             ("events", {}, ["events"]),
