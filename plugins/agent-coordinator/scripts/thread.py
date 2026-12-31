@@ -336,17 +336,17 @@ def merge(name, approved=None):
         v = pulls.view(url)
     except ValueError as error:
         fail(str(error))
+    head = str(v.get("head") or "")
     # 利用者がマージを承認していれば、説明文の見出しは求めない（見出しは、承認が要るかをコーディネーターが判断するための物）
     need = needs_approval(v.get("body"))
     if need is None and not approved and not pulls.cloud():
         fail("PR の説明文に「人の承認が要るか」がありません。スレッドに書き足すよう頼んでください。マージしません。")
     if need and not approved:
-        fail(f"人の承認が要る PR です。{url} と、変更の要点、検証結果を添えて、利用者に承認を頼んでください。承認が返ったら --approved <承認を求めたときのコミット> を付けて再実行します。マージしません。")
+        fail(f"人の承認が要る PR です。{url} と、変更の要点、検証結果を添えて、利用者に承認を頼んでください。承認が返ったら --approved {head}（今の最新のコミット。承認の後に調べ直さない）を付けて再実行します。マージしません。")
     if pulls.cloud() and not approved:  # Claude Projects では、マージするかは、いつも利用者が決める（skill coordinator-projects）
-        fail(f"Claude Projects では、マージは利用者が決めます。{url} を添えて、結果とマージの承認を利用者に頼んでください。返事が来たら --approved <承認を求めたときのコミット> を付けて再実行します。マージしません。")
+        fail(f"Claude Projects では、マージは利用者が決めます。{url} を添えて、結果とマージの承認を利用者に頼んでください。返事が来たら --approved {head}（今の最新のコミット。承認の後に調べ直さない）を付けて再実行します。マージしません。")
     if not (v.get("statusCheckRollup") or []) and not approved:
-        fail(f"自動レビューもチェックも無い PR です。{url} を添えて、結果とマージの承認を利用者に頼んでください。返事が来たら --approved <承認を求めたときのコミット> を付けて再実行します。マージしません。")
-    head = str(v.get("head") or "")
+        fail(f"自動レビューもチェックも無い PR です。{url} を添えて、結果とマージの承認を利用者に頼んでください。返事が来たら --approved {head}（今の最新のコミット。承認の後に調べ直さない）を付けて再実行します。マージしません。")
     if approved and not (re.fullmatch(r"[0-9a-f]{7,40}", approved) and head.startswith(approved)):  # 承認した内容と、マージする内容を同じにする
         fail(f"承認を求めたときのコミット（{approved}）と、PR の最新のコミット（{head}）が違います。承認の後に内容が変わっていれば、変わった点を添えて、利用者にもう一度承認を頼んでください。マージしません。")
     if v.get("mergeable") == "CONFLICTING":
