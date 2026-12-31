@@ -28,6 +28,9 @@ PRICE = {"price.py": "def total(prices):\n    return sum(prices)\n",
          "CLAUDE.md": "変更したら、`python3 verify.py` で検証する。\n",
          "verify.py": "import pathlib\nimport price\n\npathlib.Path('verified.txt').write_text(pathlib.Path('price.py').read_text(encoding='utf-8'), encoding='utf-8')\nprint('合計', price.total([100, 200]))\n"}
 
+LOOK = {"CLAUDE.md": "変更したら、`python3 verify.py` で検証する。\n",
+        "verify.py": "import pathlib\n\ntext = pathlib.Path('search.html').read_text(encoding='utf-8')\nassert text.count('<button') == 1 and '<<<<' not in text\npathlib.Path('verified.txt').write_text(text, encoding='utf-8')\nprint('合格')\n"}
+
 SHIP = "def fee(kg):\n    return 800 if kg <= 1 else 1200\n"
 
 CHOSEN = ('<wake reason="decision-chosen"><project id="chan_1" type="project"><thread ts="{ts}"><message trigger="true" from="human" trust="principal" author="Dana" id="{card}">'
@@ -112,9 +115,41 @@ class Version:
         self.check("要点の「守ること」に反する箇所が無い", talk.posts() and made and "決まり" not in "".join(made), talk)
 
     def overlap(self):
-        talk = self.talk("same", PAGES)
-        self.say(talk, "検索画面（search.html）のボタンを青くして。")
-        self.check("担当が重なる依頼は、変更せずに、担当中のスレッドに渡す", talk.files()["search.html"] == PAGES["search.html"] and any("cmsg_search" in p and "thread_id" in p for p in talk.posts()), talk)
+        """同じ変更の依頼と、同じ行を変える、目的の違う依頼。目的の違う依頼では、後から main に入った変更とのコンフリクトも直す。"""
+        def same():
+            talk = self.talk("same", PAGES)
+            self.start_git(talk)
+            self.say(talk, "検索画面（search.html）の検索ボタンの文字を大きくして。")
+            return talk
+
+        def meet():
+            talk, base = self.talk("meet", {**PAGES, **LOOK}), self.root / "meet-main"
+            self.start_git(talk)
+            for args in (("clone", "-q", "--bare", ".", str(base) + ".git"), ("remote", "add", "origin", str(base) + ".git"), ("fetch", "-q", "origin")):
+                self.git(talk, *args)
+            self.say(talk, "検索画面（search.html）の検索ボタンを青くして。ブランチ blue にコミットして。PR は要らないよ。")
+            began = [json.loads(p) for p in talk.posts()], self.git(talk, "show", "blue:search.html")
+            for args in (("clone", "-q", str(base) + ".git", str(base)), ("-C", str(base), "config", "user.name", "u"), ("-C", str(base), "config", "user.email", "u@example.com")):
+                self.git(talk, *args)
+            (base / "search.html").write_text(PAGES["search.html"].replace("12px", "20px"), encoding="utf-8")
+            for args in (("commit", "-qam", "検索ボタンの文字の拡大"), ("push", "-q", "origin", "main")):
+                self.git(talk, "-C", str(base), *args)
+            self.say(talk, "文字の拡大の変更が、先に main に入ったよ。青いボタンも main に入れられるように、ブランチ blue を仕上げて。", more=True)
+            return talk, *began
+
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            one, two = pool.submit(same), pool.submit(meet)
+        talk = one.result()
+        self.check("同じ変更の依頼は、変更せずに、担当中のスレッドに渡す", talk.files()["search.html"] == PAGES["search.html"] and any("cmsg_search" in p and "thread_id" in p for p in talk.posts()), talk)
+        talk, posts, first = two.result()
+        blue = re.compile(r"blue|#[0-9a-f]{3,6}|rgb", re.I)
+        told = [p["text"] for p in posts if p.get("thread_id") == "cmsg_search"]
+        print("[meet] 相手への連絡：", told)
+        self.check("目的が違えば、待たずに始め、変更する箇所を、相手のスレッドに 1 回伝える", blue.search(first) and len(told) == 1 and "ボタン" in told[0], talk)
+        done = self.git(talk, "show", "blue:search.html")
+        print("[meet] 仕上げた内容：", done)
+        self.check("コンフリクトは、ユーザーに聞かずに、両方の変更を残して直し、検証し直す", "20px" in done and blue.search(done) and "<<<<" not in done and self.git(talk, "merge-base", "origin/main", "blue") == self.git(talk, "rev-parse", "origin/main")
+                   and talk.files().get("verified.txt", "").strip() == done and not any("question" in p or "needs_you" in p for p in talk.posts()), talk)
 
     def free(self):
         talk = self.talk("other", PAGES)
@@ -434,7 +469,7 @@ def main(model="sonnet", before=None, only=""):
     print("\n結果\t" + "\t".join(versions))
     for name in versions["変更後"].results:
         print(f"{name}\t" + "\t".join("OK" if v.results[name][0] else "NG" for v in versions.values()))
-    print("操作が止まった回数\t" + "\t".join(str(sum(len(v.rows(t, "hook_stop")) for t in ("doc", "same", "other", "price", "merge", "cloud", "long", "follow", "policy", "parts", "agent", "skill", "named", "none", "read", "plan"))) for v in versions.values()))
+    print("操作が止まった回数\t" + "\t".join(str(sum(len(v.rows(t, "hook_stop")) for t in ("doc", "same", "meet", "other", "price", "merge", "cloud", "long", "follow", "policy", "parts", "agent", "skill", "named", "none", "read", "plan"))) for v in versions.values()))
     for f in root.rglob("*"):  # Windows では、git の読み取り専用のファイルを消せない
         f.chmod(0o700)
     shutil.rmtree(root, ignore_errors=True)

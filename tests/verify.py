@@ -22,8 +22,8 @@ UNUSED = (".claude-plugin/", ".mcp.json", "plugin.json", "LICENSE", "hooks/check
           *(f"skills/{s}/skill.json" for s in ("coordinator-local", "coordinator-projects", "coordinator-rules", "thread-rules")))  # 実際のモデルの動きに関係しないか、単体テストで足りるファイル
 THREAD, BOSS, CLOUD = "skills/thread-rules/", "skills/coordinator-rules/", "skills/coordinator-projects/"
 ITEMS = {  # 検証: (画面に出す名前, スクリプト, モデルの後に渡す引数, 関係するファイル, 会話の数)。ファイルは、名前の先頭が合う物
-    "claims": ("作業の担当", "smoke_claims.py", (), ("hooks/check_claims.py", THREAD + "details/finish.md", "scripts/thread.py", "scripts/mcp.py"), 6),
-    "handoff": ("PC への引き渡し", "smoke_handoff.py", (), ("hooks/check_handoff.py", "scripts/thread.py"), 3),
+    "claims": ("作業の担当", "smoke_claims.py", (), ("hooks/check_claims.py", THREAD + "details/finish.md", "scripts/thread.py", "scripts/mcp.py"), 5),
+    "handoff": ("PC への引き渡し", "smoke_handoff.py", (), ("hooks/check_handoff.py",), 3),
     "notices": ("届いたコメントへの対応", "smoke_notices.py", (), ("hooks/check_notices.py",), 9),
     "repeat": ("守ることと途中経過", "smoke_repeat.py", ("1",), ("hooks/progress.py", "hooks/restore_rules.py"), 6),
     "local": ("ローカルの hook", "smoke_local.py", (), ("hooks/role.py", "hooks/check_git_write.py", "hooks/check_write.py", "hooks/write_report.py", "hooks/sweep_on_start.py", "scripts/drivers/", "scripts/thread.py", THREAD + "details/reply.md"), 2),
@@ -35,7 +35,7 @@ ITEMS = {  # 検証: (画面に出す名前, スクリプト, モデルの後に
 # 行は、表では最初の列、ほかでは行の文に、書いた語が入る物。検証が書かれていない行を変えたら、その Skill の検証を全部動かす。
 RULES = {
     "standard": ("守ることに沿った成果物", 1, ("hooks/restore_rules.py",), {}),
-    "overlap": ("担当が重なる依頼", 1, (), {THREAD: ("変更を始める前", "先に始めている", "この会話で続けるか", "ほかの担当と重なれば")}),
+    "overlap": ("担当が重なる依頼", 2, (), {THREAD: ("変更を始める前", "先に始めている", "この会話で続けるか", "ほかの担当と重なれば")}),
     "free": ("重ならない依頼", 1, (), {THREAD: ("変更を始める前", "細部", "答えやデータ", "誰に聞くか", "エスカレーション", "目的や前提", "トレードオフ", "Agent の定義が求める", "行き詰まり", "完了条件を全部", "どれにも当たらない", "今ある物か代わりのデータ", "元に戻せること", "データが届くまで", "途中で細かく確認しなくても")}),
     "verify": ("変更した後の検証", 1, (), {THREAD: ("検証するとき", "検証できない条件", "実際に動かして")}),
     "finish": ("作業の終わりの返信と連絡", 2, (THREAD + "details/finish.md", THREAD + "details/pr-body.md"), {THREAD: ("作業の始めと終わり", "連絡するとき", "送信が失敗", "変更を始める前", "返信先", "main", "PR の説明文", "終えるとき。コンフリクト", "PR を開くとき", "結果が依頼文の返信先", "急がないこと", "以外の原因で失敗", "finish.md")}),
@@ -56,14 +56,15 @@ CHOICES = {
     "same": ("同じ種類の依頼での Agent と Skill", 8, (), {BOSS: ("使った Agent か Skill の名前", "使う Agent か Skill の名前")}),
     "change": ("Agent の変更の依頼", 3, (), {BOSS: ("使った Agent か Skill の名前",)}),
     "missing": ("保存した Agent が無い依頼", 2, (), {BOSS: ("使った Agent か Skill の名前", "ユーザーへの返事", "進めてよいですか", "返信を受けたとき", "返事は、", "返事に、", "決めたことと理由", "完了条件を満た"), CLOUD: ("確かめて答える", "完了条件を満たさない", "エスカレーション", "条件を満たした", "返信が、完了条件", "マージするか", "マージを承認", "結果を承認", "結果の承認")}),
-    "other": ("種類の違う依頼", 3, (), {BOSS: ("ユーザーの依頼を受け", "要点の保存先", "受け持たない作業", "用語の意味", "読んで調べる", "本文を読む", "質問を受けた", "依頼を受けた", "順番のある作業", "スレッドのモデル", "モデルを選ぶ", "モデルを決める", "ゴールに関わる", "取り消せない操作", "元に戻せない操作", "元に戻せること", "行き詰まり", "エスカレーション", "ゴール", "依頼文", "受け持つスレッドがある", "目的ごとのスレッド", "細かい判断を気にせず", "ユーザーに聞く場面", "気になる点", "警告が届いた", "大きな本文"), CLOUD: ("coordinator-rules の役割", "スレッドを立てる", "まとめてもらう依頼文", "返信先", "実行ログ", "依存", "既定のブランチ", "どの会話から頼んでも", "get_project_settings", "先に終える必要", "題名が")}),
+    "other": ("種類の違う依頼", 3, (), {BOSS: ("ユーザーの依頼を受け", "要点の保存先", "受け持たない作業", "用語の意味", "読んで調べる", "本文を読む", "質問を受けた", "依頼を受けた", "スレッドのモデル", "モデルを選ぶ", "モデルを決める", "ゴールに関わる", "取り消せない操作", "元に戻せない操作", "元に戻せること", "行き詰まり", "エスカレーション", "ゴール", "依頼文", "受け持つスレッドがある", "目的ごとのスレッド", "細かい判断を気にせず", "ユーザーに聞く場面", "気になる点", "警告が届いた", "大きな本文"), CLOUD: ("coordinator-rules の役割", "スレッドを立てる", "まとめてもらう依頼文", "返信先", "実行ログ", "依存", "既定のブランチ", "どの会話から頼んでも", "get_project_settings", "先に終える必要", "題名が")}),
     "direct": ("スレッドに直接届いた依頼と変更", 1, (), {THREAD: ("指摘を受けた", "リポジトリの役割", "要点の書き換え", "「要点の変更」")}),
     "consent": ("保存の許可", 2, (), {BOSS: ("使った Agent か Skill の名前",), CLOUD: ("使った Agent と Skill の行", "「次から」使う")}),
     "first": ("要点が無いときの最初の依頼", 4, (BOSS + "details/key-points.md",), {BOSS: ("要点がまだ無い",)}),
     "standards": ("守ることの統合と上限", 2, (BOSS + "details/key-points.md",), {BOSS: ("指摘を受けた", "用語の意味", "プロジェクトの要点（", "要点を読む", "すぐ要る"), CLOUD: ("- 要点",)}),
     "relay": ("スレッドが求めた操作", 1, (), {BOSS: ("行き詰まった", "ユーザーの操作")}),
-    "status": ("今の状況への答え", 2, (BOSS + "details/status.md",), {BOSS: ("確認待ち", "担当中")}),
-    "pick": ("続きを頼むスレッドの選択", 4, (BOSS + "details/plan.md",), {BOSS: ("スレッドに頼むか", "スレッドを選ぶ", "続きを頼むか", "新しく立てるか", "複数のスレッドに分ける", "最後のやり取り", "今までのスレッドと違う"), CLOUD: ("探す", "同じ目的のスレッド", "続きを頼む", "アーティファクトのコメント")}),
+    "status": ("今の状況への答え", 2, (BOSS + "details/status.md",), {BOSS: ("確認待ち",)}),
+    "together": ("重なる作業と待つ作業", 2, (BOSS + "details/plan.md",), {BOSS: ("同じ対象を担当中", "同じ変更か", "順番のある作業", "前の作業の結果")}),
+    "pick": ("続きを頼むスレッドの選択", 4, (BOSS + "details/plan.md",), {BOSS: ("同じ目的のスレッドか", "スレッドに頼むか", "スレッドを選ぶ", "続きを頼むか", "新しく立てるか", "複数のスレッドに分ける", "最後のやり取り", "今までのスレッドと違う"), CLOUD: ("探す", "同じ目的のスレッド", "続きを頼む", "アーティファクトのコメント")}),
 }
 ROWS = {"local": {THREAD: ("ローカルで、コーディネーター",)}}
 for script, scenes, args in (("smoke_rules.py", RULES, ("",)), ("smoke_choices.py", CHOICES, ())):

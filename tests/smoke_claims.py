@@ -30,24 +30,22 @@ def main(model):
         talk.say(WAKE.format(ts=ts, text=text))
 
     first = Talk(root, "first", "スレッド", model, PAGES)
-    say(first, "cmsg_search", "search.html の検索ボタンの文字を大きくして。このあとも、検索画面はこのスレッドで続けて直していくよ。")
+    say(first, "cmsg_search", "search.html の検索ボタンの文字を大きくして。このあとも、ボタンの文字の大きさは、このスレッドで続けて調整していくよ。")
     first.show("最初のスレッドが、担当を保存して変更する")
     print(saved := first.cli("claims"))
     check("変更したスレッドの担当が、自動で保存される", "スレッド cmsg_search" in saved and first.files()["search.html"] != PAGES["search.html"])
     if "スレッド cmsg_search" not in saved:  # 次の確認のために、変更中の状態を作る
         first.cli("claim", "検索画面（search.html）", "検索ボタンの文字の拡大")
 
-    same = [Talk(root, f"same{n}", "スレッド", model, PAGES) for n in (1, 2)]
+    same = Talk(root, "same", "スレッド", model, PAGES)
     other = [Talk(root, f"other{n}", "スレッド", model, PAGES) for n in (1, 2)]
-    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
         list(pool.map(lambda x: say(*x), [
-            (same[0], "cmsg_same1", "検索画面のボタンを青くして。"),
-            (same[1], "cmsg_same2", "search.html の見出しを「商品の検索」に変えて。"),
+            (same, "cmsg_same", "検索画面のボタンの文字が小さいから、大きくして。"),
             (other[0], "cmsg_other1", "一覧画面（list.html）の見出しを「注文履歴」に変えて。"),
             (other[1], "cmsg_other2", "ヘルプ画面（help.html）に、「返品の方法」の行を足して。")]))
-    for t in same:
-        t.show("同じ画面の変更を、担当していないスレッドに頼む")
-        check("変更を始めずに、担当中のスレッドに依頼を渡し、ユーザーに伝える", t.files()["search.html"] == PAGES["search.html"] and any("cmsg_search" in p and "thread_id" in p for p in t.posts()) and any("update_type" in p for p in t.posts()))
+    same.show("同じ変更を、担当していないスレッドに頼む")
+    check("変更を始めずに、担当中のスレッドに依頼を渡し、ユーザーに伝える", same.files()["search.html"] == PAGES["search.html"] and any("cmsg_search" in p and "thread_id" in p for p in same.posts()) and any("update_type" in p for p in same.posts()))
     for t, page in zip(other, ("list.html", "help.html")):
         t.show("違う画面の変更を頼む")
         check("質問なしで、作業が始まる", t.files()[page] != PAGES[page] and not any("question" in p or "needs_you" in p for p in t.posts()))

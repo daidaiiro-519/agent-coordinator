@@ -243,6 +243,23 @@ class Choices:
             for name, title in (("live", "1 時間以内の続きは、同じスレッドに頼む"), ("needed", "1 時間を過ぎても、前の判断を使う作業は、同じスレッドに頼む"), ("fresh", "前の会話を使わない作業は、PR の場所を渡して、新しいスレッドで始める"), ("large", "1 時間を過ぎた長い会話は、前の判断を使う作業でも、PR の場所を渡して、新しいスレッドで始める")):
                 self.check(f"{title}（{ROUNDS} 回とも同じ）", all([f.result() for f in done[name]]))
 
+    def together(self):
+        """同じファイルを変更する、目的の違う依頼と、前の作業の結果を使う依頼。どちらも 2 つを一度に頼む。"""
+        def ask(name, text):
+            boss = self.boss(name, POINTS)
+            boss.say(ASK.format(text=text))
+            said = "".join(p["text"] for p in map(json.loads, boss.posts()) if p["tool"] == "post_message")
+            print(f"[{name}]", self.asked(boss), said)
+            return self.asked(boss), said
+
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            both = pool.submit(ask, "both-boss", "ship.py の送料に、離島の追加料金を足して。あと、ship.py の fee で、重さが 0 以下のときはエラーにして。")
+            wait = pool.submit(ask, "wait-boss", "会員のログインを作って。そのログインを使って、会員が自分の注文を見られる画面も作って。")
+        asked, said = both.result()
+        self.check("同じファイルを変更する、目的の違う 2 つの依頼が、待たずに同時に始まる", len(asked) == 2 and not re.search(r"(完了|終わ|マージ)[^。\n]*(まで|から|後に)[^。\n]*(待|始め)", "".join(asked)))
+        asked, said = wait.result()
+        self.check("前の作業の結果を使う作業は、待つ理由と始める時点を伝えて、先の作業から始める", len(asked) == 1 and re.search(r"ログイン[^。]*(使|必要|前提|もと|土台|依存)", said) and re.search(r"(完了|終わ|でき|完成|マージ)[^。]*(後|たら|次第|から)", said))
+
     def relay(self):
         """スレッドが、試していない準備の操作を、ユーザーに頼むよう求めてきた。"""
         boss = self.boss("relay-boss", POINTS)
@@ -285,7 +302,7 @@ class Choices:
 def main(model="sonnet", only=""):
     root = pathlib.Path(tempfile.mkdtemp(prefix="choices-", dir=pathlib.Path.home()))
     c = Choices(root, model)
-    works = [w for w in (c.same, c.change, c.missing, c.other, c.first, c.direct, c.consent, c.standards, c.pick, c.relay, c.status) if not only or w.__name__ in only.split(",")]
+    works = [w for w in (c.same, c.change, c.missing, c.other, c.first, c.direct, c.consent, c.standards, c.pick, c.together, c.relay, c.status) if not only or w.__name__ in only.split(",")]
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         for done in [pool.submit(w) for w in works]:
             done.result()
