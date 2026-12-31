@@ -25,6 +25,7 @@ UNUSED = (".claude-plugin/", ".mcp.json", "plugin.json", "LICENSE", "hooks/check
           *(f"skills/{s}/skill.json" for s in ("coordinator-local", "coordinator-projects", "coordinator-rules", "thread-rules")))  # 実際のモデルの動きに関係しないか、単体テストで足りるファイル
 THREAD, BOSS, CLOUD = "skills/thread-rules/", "skills/coordinator-rules/", "skills/coordinator-projects/"
 ITEMS = {  # 検証: (画面に出す名前, スクリプト, モデルの後に渡す引数, 関係するファイル, 会話の数)。ファイルは、名前の先頭が合う物
+    "trial": ("試行：使う場面の見落とし", "trial_scenes.py", (), ("trial-note.txt",), 3),
     "claims": ("作業の担当", "smoke_claims.py", (), ("hooks/check_claims.py", THREAD + "details/finish.md", "scripts/thread.py", "scripts/mcp.py"), 5),
     "handoff": ("PC への引き渡し", "smoke_handoff.py", (), ("hooks/check_handoff.py",), 3),
     "notices": ("届いたコメントへの対応", "smoke_notices.py", (), ("hooks/check_notices.py",), 9),
