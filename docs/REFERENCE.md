@@ -175,7 +175,7 @@ hook と Skill ごとの分け方は、次のとおりです。
 | `tests/test_thread.py` | `thread.py` の単体テスト |
 | `tests/test_sweep_on_start.py` | `sweep_on_start.py` の単体テスト |
 | `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill がルールの4つだけであること、ルールの4つの見出しの版が `plugin.json` の版と同じであること、Agent の定義が無いこと、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあること、背景に移った後の手順が coordinator-local の拡張にあることのテスト |
-| `docs/handover-v0.40.0/` ・ `handover/agent-coordinator-handover.zip` | 作り直すための文書（原則、要件、設計、ファイルごとの仕様、受け入れ基準）。ソースコードは含まない。zip は、`docs/handover-v0.40.0/` と同じ文書を 1 つにまとめた物 |
+| `docs/handover-v0.40.0/` ・ `handover/agent-coordinator-handover.zip` | 作り直すための文書（要件、設計、ファイルごとの仕様、受け入れ基準）。ソースコードは含まない。zip は、`docs/handover-v0.40.0/` と同じ文書を 1 つにまとめた物 |
 | `README.md` ・ `docs/USAGE.md` ・ `docs/ARCHITECTURE.md` ・ `docs/images/` | 初めて見る人への紹介、使い方、仕組み、その図。図を中心に短くし、Claude Projects の標準の機能との違いを示す。詳しい説明は、この文書に書く。図は `docs/images/source/index.html` を直し、`node docs/images/source/render.js` で書き出す |
 | `.github/workflows/claude-review.yml` ・ `REVIEW.md` | 下書き（Draft）でない PR を、標準の `/code-review` と `REVIEW.md` のルールでレビューし、コメントする。最後のコミットをレビューした記録が無いか、重要な指摘が残っていれば、チェックは失敗する。作業中の PR は下書きにし、修正が終わってから解除する。secret `CLAUDE_CODE_OAUTH_TOKEN`（`claude setup-token` で作る）が要る |
 
