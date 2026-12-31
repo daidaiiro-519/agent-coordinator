@@ -3,6 +3,7 @@
 立てるとき：
 - --worktree <名前>：スレッドは起動したときから .claude/worktrees/<名前>（ブランチ worktree-<名前>）で動き、元の作業コピーへの書き込みと git の操作を拒まれる。
 - --settings の permissions：TaskCreate を使えなくする（スレッドの作業の一覧は、スレッドの中だけの物で、共有しない）。
+- 同じく Skill「thread-rules」も使えなくする（本文はフックが入れる。スレッドが自分で呼ぶと、2 回入る）。details/ のファイルは Read で読める。
 - --settings の env：スレッドは常駐プロセスから環境変数を受け継ぐので env -u では外せない。CLAUDE_CODE_TASK_LIST_ID を空にして、スレッドの to-do を共有の一覧に入れない。AGENT_COORDINATOR_ROLE=thread で、Agent を選んだスレッドにも選ばないスレッドにも、フックが thread-rules の本文を入れる（依頼文では呼ばせない。本文が 2 回入るため）。
 再開するとき：フラグを付けずに sessionId で --resume する（フラグを付けると、設定を持たないコピーが元の作業コピーで始まる）。名前では再開しない（名前の --resume は必ずコピーを作る）。
 """
@@ -13,7 +14,7 @@ NAME = "claude"
 
 def settings(name):
     """スレッドの設定。AGENT_COORDINATOR_THREAD で、記録の行にスレッドの名前が付く。"""
-    return json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}, "permissions": {"deny": ["TaskCreate"]}})
+    return json.dumps({"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": name}, "permissions": {"deny": ["TaskCreate", "Skill(agent-coordinator:thread-rules)"]}})
 
 
 def rows(root):
@@ -66,7 +67,7 @@ def missing_tools(root, agent):
 def start(root, name, agent, model, body):
     lack = missing_tools(root, agent)
     if lack:
-        return None, (f"Agent「{agent}」は、{' と '.join(lack)} を使えないので、スレッドにできません（ルールの skill を呼べず、返信も送れない）。"
+        return None, (f"Agent「{agent}」は、{' と '.join(lack)} を使えないので、スレッドにできません（作業に合う Skill を使うことと、返信に要る）。"
                       f"Agent を選ばずに start し、依頼文に「{agent} をサブエージェントとして使う」と書いてください。")
     cmd = ["claude", "--bg", *([] if agent == "default" else ["--agent", agent]), "-n", name, "--worktree", name, *([] if model == "default" else ["--model", model]),
            "--settings", settings(name), "\n" + body if body.startswith("-") else body]

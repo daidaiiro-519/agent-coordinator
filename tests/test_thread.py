@@ -85,7 +85,7 @@ class ThreadCommand(unittest.TestCase):
         bg = [c for c in fake.calls if c[:2] == ["claude", "--bg"]][0]
         self.assertEqual(bg[2:], ["-n", "csv-reader", "--worktree", "csv-reader",
                                     "--model", "sonnet", "--settings", claude.settings("csv-reader"), "目的：CSV を読む"])
-        self.assertEqual(json.loads(claude.settings("csv-reader")), {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": "csv-reader"}, "permissions": {"deny": ["TaskCreate"]}})
+        self.assertEqual(json.loads(claude.settings("csv-reader")), {"env": {"CLAUDE_CODE_TASK_LIST_ID": "", "AGENT_COORDINATOR_ROLE": "thread", "AGENT_COORDINATOR_THREAD": "csv-reader"}, "permissions": {"deny": ["TaskCreate", "Skill(agent-coordinator:thread-rules)"]}})
         self.assertIn("session: s-1", out)
 
     def test_start_passes_a_chosen_agent_and_a_request_that_looks_like_a_flag(self):
