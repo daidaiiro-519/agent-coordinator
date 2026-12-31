@@ -2,7 +2,7 @@
   "$schema": "urn:agents-skills-creator:skill:v1",
   "name": "coordinator-local",
   "description": "コーディネーターのローカル（Claude Code CLI）での手順。hook に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。",
-  "title": "コーディネーターのローカルの手順（版 0.77.0）",
+  "title": "コーディネーターのローカルの手順（版 0.79.0）",
   "purpose": "ユーザーが、ローカル（Claude Code CLI）でも、coordinator-rules のとおりに結果を受け取れるようにする。",
   "goal": "依頼が背景のスレッドで完了し、マージされた結果がユーザーに届いている。",
   "done": [

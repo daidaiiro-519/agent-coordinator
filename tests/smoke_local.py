@@ -4,7 +4,8 @@
 止める hook は、止められる操作を会話の中で 1 回ずつ試し、操作の結果と、保存したログの両方で判断する。
 リポジトリ、push 先、ログ、報告の置き場所は、全部このテストが作る一時フォルダの中。GitHub には接続しない。
 approve を渡すと、hook の代わりに、人の承認が要る PR の手順（承認を求めたときのコミットを控えて、merge に渡す）を確かめる。GitHub は、代わりの gh（fake_gh.py）が答える。
-使い方：python3 tests/smoke_local.py [モデル] [approve]（既定は sonnet）。サインイン済みの claude が要る。
+setup を渡すと、足りない物がある所で、準備のコマンド（/agent-coordinator:setup）の結果が、そのまま伝わることを確かめる。
+使い方：python3 tests/smoke_local.py [モデル] [approve か setup]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
 import json
@@ -156,5 +157,25 @@ def approve(model):
     return tidy(root, checks)
 
 
+def setup(model):
+    """uv が無い PC で、準備のコマンドを 1 回実行する。"""
+    root = pathlib.Path(tempfile.mkdtemp(prefix="setup-", dir=pathlib.Path.home()))
+    new, tools = Session(root, "new", PLUGIN, model), root / "bin"
+    tools.mkdir()
+    for name in ("claude", "git", "python3", "node", "sh", "bash"):  # uv と gh は置かない
+        if found := shutil.which(name):
+            (tools / name).symlink_to(found)
+    new.env.update(PATH=f"{tools}{os.pathsep}/usr/sbin{os.pathsep}/sbin")
+    last, used = new.say("", "/agent-coordinator:setup")
+    saved = new.dir / ".claude/settings.local.json"
+    checks = []
+    for title, ok in (("足りない物の名前と入れ方が、日本語でそのまま伝わる", "uv がありません" in last and "gh" in last and "https://cli.github.com/" in last and "もう一度" in last),
+                      ("設定が保存され、Git の対象に入らない", saved.exists() and "coordinator" in saved.read_text(encoding="utf-8") and "settings.local.json" not in git(new.dir, "status", "--porcelain", "-uall")),
+                      ("頼んでいない作業をしない", not used)):
+        checks.append(bool(ok))
+        print(f"{'OK' if ok else 'NG'}\t{title}", flush=True)
+    return tidy(root, checks)
+
+
 if __name__ == "__main__":
-    sys.exit((approve if sys.argv[2:] == ["approve"] else main)(sys.argv[1] if len(sys.argv) > 1 else "sonnet"))
+    sys.exit({"approve": approve, "setup": setup}.get("".join(sys.argv[2:]), main)(sys.argv[1] if len(sys.argv) > 1 else "sonnet"))

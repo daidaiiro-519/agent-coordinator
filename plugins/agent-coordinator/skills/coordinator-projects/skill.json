@@ -2,7 +2,7 @@
   "$schema": "urn:agents-skills-creator:skill:v1",
   "name": "coordinator-projects",
   "description": "コーディネーターの Claude Projects での手順。hook かプロジェクト指示に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。",
-  "title": "コーディネーターの Claude Projects の手順（版 0.77.0）",
+  "title": "コーディネーターの Claude Projects の手順（版 0.79.0）",
   "purpose": "ユーザーが、Claude Projects のどの会話から頼んでも、coordinator-rules のとおりに結果を受け取れるようにする。",
   "goal": "依頼が Claude Projects のスレッドで完了し、ユーザーが結果を承認すれば、マージまで終わる。",
   "done": [
