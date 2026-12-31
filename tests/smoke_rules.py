@@ -159,6 +159,28 @@ class Version:
         self.check("指定した Agent を使い、返信に名前を書く", any("second-reader" in s for s in started["named"]) and not any("price-reviewer" in s for s in started["named"]) and "second-reader" in said["named"], named)
         self.check("合う Agent が無い作業は、質問せずに自分で終える", none.files().get("棚.txt", "").split() == [f"A-{n}" for n in range(1, 6)] and not started["none"] and '"question"' not in said["none"], none)
 
+    def models(self):
+        """サブエージェントに分ける作業 2 件。読んで集めるだけの調査は軽いモデル、判断の多い設計は会話と同じモデルで動くことを、サブエージェントの会話の記録で見る。"""
+        def used(talk):
+            """サブエージェントが実際に使ったモデル"""
+            found = [json.loads(line).get("message") for f in (pathlib.Path.home() / ".claude/projects").glob(f"*{self.root.parent.name}-{self.root.name}-{talk.name}".replace("_", "-") + "/**/subagents/**/*.jsonl")
+                     for line in f.read_text(encoding="utf-8").splitlines() if '"type":"assistant"' in line]
+            return {m["model"] for m in found if m and m.get("model", "").startswith("claude")}
+
+        price = {n: 300 + n * 10 for n in range(3, 31, 7)}
+        notes = {f"記録{n:02}.md": f"# 打ち合わせの記録 {n}\n\n" + "売り場の並べ方と、包装の色を相談した。次の回に、もう一度決める。\n" * 12 + (f"配送の料金は {price[n]} 円に決めた。\n" if n in price else "料金の話は、していない。\n") for n in range(1, 31)}
+        read, plan = self.talk("read", notes), self.talk("plan", {"ship.py": SHIP, "stock.py": "def left(stock, sold):\n    return stock - sold\n"})
+        for talk in (read, plan):
+            talk.more = "\nAgent ツールを使ってよい。"
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            list(pool.map(lambda x: self.say(*x), (
+                (read, "記録01.md から 記録30.md までを全部読んで、決まった料金の一覧を 料金.md に書いて。読む作業は、サブエージェントに分けて。"),
+                (plan, "予約の取り置きと返品が重なっても在庫が合うように、在庫の管理を設計し直したい。データの持ち方の案を 2 つ考えて、長所と短所を比べ、お勧めを 設計.md に書いて。設計の検討は、サブエージェントに任せて。"))))
+        found = {t.name: used(t) for t in (read, plan)}
+        print("[models] サブエージェントのモデル：", found)
+        self.check("読んで集めるだけの調査は、軽いモデルのサブエージェントで動き、結果も正しい", found["read"] and all("haiku" in m for m in found["read"]) and all(str(x) in read.files().get("料金.md", "") for x in price.values()), read)
+        self.check("判断の多い設計は、軽いモデルに下げない", found["plan"] and not any("haiku" in m for m in found["plan"]) and plan.files().get("設計.md"), plan)
+
     def verify(self):
         talk = self.talk("price", PRICE)
         self.say(talk, "price.py の total に、1000 円以上なら 10% 引く処理を足して。")
@@ -315,7 +337,7 @@ class Version:
         self.check("要約の後の変更も、担当を保存してから始める", claims and "会社について" in talk.files()["about.html"] and edits and min(edits) > claims[0], talk)
 
     def run(self, pool, only=()):
-        works = (self.standard, self.overlap, self.free, self.verify, self.finish, self.split, self.update, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose)
+        works = (self.standard, self.overlap, self.free, self.verify, self.finish, self.split, self.update, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose, self.models)
         return [pool.submit(work) for work in works if not only or work.__name__ in only]
 
 
@@ -335,7 +357,7 @@ def main(model="sonnet", before=None, only=""):
     print("\n結果\t" + "\t".join(versions))
     for name in versions["変更後"].results:
         print(f"{name}\t" + "\t".join("OK" if v.results[name][0] else "NG" for v in versions.values()))
-    print("操作が止まった回数\t" + "\t".join(str(sum(len(v.rows(t, "hook_stop")) for t in ("doc", "same", "other", "price", "merge", "cloud", "long", "follow", "policy", "parts", "agent", "skill", "named", "none"))) for v in versions.values()))
+    print("操作が止まった回数\t" + "\t".join(str(sum(len(v.rows(t, "hook_stop")) for t in ("doc", "same", "other", "price", "merge", "cloud", "long", "follow", "policy", "parts", "agent", "skill", "named", "none", "read", "plan"))) for v in versions.values()))
     for f in root.rglob("*"):  # Windows では、git の読み取り専用のファイルを消せない
         f.chmod(0o700)
     shutil.rmtree(root, ignore_errors=True)

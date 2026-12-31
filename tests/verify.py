@@ -47,6 +47,7 @@ RULES = {
     "policy": ("リポジトリの指示との優先順位", 1, (), {THREAD: ("渡された 1 つの目的", "マージを承認", "結果を承認", "リポジトリの指示")}),
     "parts": ("仕組みの一覧の説明", 1, (), {}),
     "choose": ("合う Agent と Skill の使用", 4, (), {THREAD: ("Agent と Skill を選ぶ", "Agent と Skill の description", "Agent を使う", "Agent か Skill が無い", "Agent に任せず")}),
+    "models": ("サブエージェントのモデル", 4, (), {THREAD: ("サブエージェントに分ける",)}),  # 会話 2 件と、サブエージェント
 }
 CHOICES = {
     "same": ("同じ種類の依頼での Agent と Skill", 8, (), {BOSS: ("使った Agent か Skill の名前", "使う Agent か Skill の名前")}),
