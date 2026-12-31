@@ -35,26 +35,20 @@
 
 **Claude Code（ローカル）**
 
-[uv](https://docs.astral.sh/uv/)、Python 3.11以上、[GitHub CLI](https://cli.github.com/)（`gh`）を使います。プラグインを入れます。
+プラグインを入れます。
 
 ```
 /plugin marketplace add daidaiiro-519/agent-coordinator
 /plugin install agent-coordinator@agent-coordinator
 ```
 
-コーディネーターを使うリポジトリの `.claude/settings.local.json` に、次を1回だけ書きます。自分のPCだけで使う設定なので、コミットしません。`<一覧の名前>` は、スレッドと共有するタスク一覧の名前です。
+コーディネーターを使うリポジトリで `claude` を起動し、準備のコマンドを1回だけ実行します。足りない物があれば、入れ方が表示されます。
 
-```json
-{
-  "env": {
-    "AGENT_COORDINATOR_ROLE": "coordinator",
-    "CLAUDE_CODE_TASK_LIST_ID": "<一覧の名前>",
-    "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"
-  }
-}
+```
+/agent-coordinator:setup
 ```
 
-あとは、そのリポジトリで `claude` を起動して、依頼するだけです。
+あとは、Claude Code を開き直して、依頼するだけです。
 
 普通の Claude として使う方法と、1つのリポジトリだけで使う設定は[使い方](docs/USAGE.md)にあります。
 

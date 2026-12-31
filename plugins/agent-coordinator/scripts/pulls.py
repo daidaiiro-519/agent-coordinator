@@ -2,7 +2,7 @@
 
 Claude Projects のクラウドのコンテナでは、GitHub の GraphQL が断られ、それを使う gh pr が全部失敗する（HTTP 403）。そこでは、同じことを REST（gh api）で行う。
 """
-import json, os, re, subprocess
+import json, os, re, subprocess, sys
 
 URL = re.compile(r"/([^/]+/[^/]+)/pull/(\d+)$")
 
@@ -14,7 +14,10 @@ def cloud(env=None):
 
 
 def run(*cmd, cwd=None):
-    return subprocess.run(["gh", *cmd], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        return subprocess.run(["gh", *cmd], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(cmd, 127, "", "GitHub CLI（gh）がありません。/agent-coordinator:setup を実行すると、入れ方が分かります。")
 
 
 def api(path, *options, cwd=None):
@@ -35,7 +38,10 @@ def find(branch):
         if cloud():
             rows = [{"url": p["html_url"], "state": state(p)} for p in api(f"repos/{{owner}}/{{repo}}/pulls?head={{owner}}:{branch}&state=all&per_page=1")]
         else:
-            rows = json.loads(run("pr", "list", "--head", branch, "--state", "all", "--json", "url,state", "--limit", "1").stdout)
+            r = run("pr", "list", "--head", branch, "--state", "all", "--json", "url,state", "--limit", "1")
+            if r.returncode == 127:
+                print(r.stderr, file=sys.stderr)
+            rows = json.loads(r.stdout)
     except ValueError:
         return None
     return rows[0] if rows else None

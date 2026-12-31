@@ -21,8 +21,6 @@
 
 ## Claude Code（ローカル）
 
-[uv](https://docs.astral.sh/uv/)、Python 3.11以上、[GitHub CLI](https://cli.github.com/)（`gh`）を使います。
-
 1. Claude Code で、プラグインを入れる。
 
 ```
@@ -30,20 +28,33 @@
 /plugin install agent-coordinator@agent-coordinator
 ```
 
-2. コーディネーターを使うリポジトリの `.claude/settings.local.json` に、次を1回だけ書く。`<一覧の名前>` は、スレッドと共有するタスク一覧の名前。
+2. コーディネーターを使うリポジトリで `claude` を起動し、準備のコマンドを1回だけ実行する。
+
+```
+/agent-coordinator:setup
+```
+
+3. Claude Code を開き直し、依頼する。
+
+準備のコマンドが行うことは、次のとおりです。もう一度実行しても、前からある設定は変わりません。
+
+| すること | 内容 |
+|---|---|
+| 必要な物の確認 | Git、[uv](https://docs.astral.sh/uv/)、Python 3.11以上、[GitHub CLI](https://cli.github.com/)（`gh`）とそのサインイン。足りなければ、入れ方を表示する |
+| 設定の保存 | `.claude/settings.local.json` の `env` に、次の3つを足す |
+| Git の対象から外す | `.gitignore` に `.claude/settings.local.json` を足す（すでに外れていれば、何もしない） |
 
 ```json
 {
   "env": {
     "AGENT_COORDINATOR_ROLE": "coordinator",
-    "CLAUDE_CODE_TASK_LIST_ID": "<一覧の名前>",
+    "CLAUDE_CODE_TASK_LIST_ID": "<スレッドと共有するタスク一覧の名前。リポジトリのフォルダの名前になる>",
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"
   }
 }
 ```
 
-3. リポジトリの `.gitignore` に、`.claude/settings.local.json` を足す。共有の `settings.json` に書くと、このリポジトリを使う全員がコーディネーターになるので、書かない。
-4. そのリポジトリで `claude` を起動し、依頼する。
+共有の `settings.json` に書くと、このリポジトリを使う全員がコーディネーターになるので、書きません。
 
 普通の Claude として使うときは、その会話だけ設定を外します。設定の無いフォルダでは、いつも普通の Claude です。
 
@@ -53,7 +64,7 @@ claude --settings '{"env":{"AGENT_COORDINATOR_ROLE":""}}'
 
 設定したリポジトリでも、スレッド、サブエージェント、Claude Projects の会話（クラウドと、Remote Control で PC を使う物）は、コーディネーターになりません。
 
-0.75.0 以前の `claude --agent agent-coordinator:coordinator` と、設定の `"agent": "agent-coordinator:coordinator"` は使えません。上の設定に書き換えて、起動し直します。
+0.75.0 以前の `claude --agent agent-coordinator:coordinator` と、設定の `"agent": "agent-coordinator:coordinator"` は使えません。その設定を消し、準備のコマンドを実行してから、起動し直します。
 
 プラグインは、自分のすべてのリポジトリで有効になります。
 
@@ -80,7 +91,7 @@ claude plugin marketplace add daidaiiro-519/agent-coordinator
 claude plugin install agent-coordinator@agent-coordinator --scope project
 ```
 
-3. コーディネーターとして使う人は、上の `.claude/settings.local.json` も書きます。
+3. コーディネーターとして使う人は、上の準備のコマンドも実行します。
 
 | 項目 | 保存先 | 役割 |
 |---|---|---|
