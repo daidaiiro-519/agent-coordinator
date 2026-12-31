@@ -143,7 +143,7 @@ def claim(target, work):
     print("担当を保存した" if events.save_claim(root, session, target, work) else "この会話が担当中の対象")
     others = [c for c in events.claims(events.db_path(), root, session)[0] if not c["mine"]]
     if others:
-        print("\nほかのスレッドが担当中の作業。同じ対象を先に始めたスレッドがあれば、end で担当を終え、変更せずに依頼を渡す")
+        print("\nほかのスレッドが担当中の作業。対象が重なるときは、ルールの「判断」に従う。依頼を渡すなら、end で担当を終える")
         print("\n".join("- " + events.claim_line(c) for c in others))
 
 
