@@ -20,6 +20,7 @@ NEEDED = {  # コマンド: (名前, {OS: 入れ方}, 説明のページ)
     "uv": ("uv", {"Darwin": "brew install uv", "Windows": "winget install --id astral-sh.uv -e", "Linux": "curl -LsSf https://astral.sh/uv/install.sh | sh"}, "https://docs.astral.sh/uv/getting-started/installation/"),
     "gh": ("GitHub CLI（gh）", {"Darwin": "brew install gh", "Windows": "winget install --id GitHub.cli -e"}, "https://cli.github.com/"),
 }
+AGAIN = ["", "✗ の項目を直してから、もう一度 /agent-coordinator:setup を実行してください。"]
 
 
 def git(*args, cwd=None):
@@ -50,7 +51,9 @@ def save(root):
     except (ValueError, AttributeError):
         return f"✗ `{FILE}` を JSON として読めないため、変えていません。書き方を直してから、もう一度実行してください", False
     wanted = {"AGENT_COORDINATOR_ROLE": "coordinator", "CLAUDE_CODE_TASK_LIST_ID": root.name, "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}
-    new = {k: v for k, v in wanted.items() if not env.get(k)}
+    new = {k: v for k, v in wanted.items() if k not in env}
+    if env.get("AGENT_COORDINATOR_ROLE", "coordinator") != "coordinator":
+        return f"✗ `{FILE}` の `AGENT_COORDINATOR_ROLE` が、コーディネーターを使わない値になっているため、変えていません。使うなら、`coordinator` に書き換えてください", True
     if not new:
         return f"✓ 設定は、`{FILE}` に保存済みです", True
     env.update(new)
@@ -77,13 +80,13 @@ def main():
     lacks = [f"✗ {x}" for x in missing()]
     top = shutil.which("git") and git("rev-parse", "--show-toplevel")
     if not top or top.returncode:
-        return lacks + (["✗ ここは Git のリポジトリではないため、設定を保存していません。使うリポジトリのフォルダで `claude` を起動して、もう一度実行してください"] if top else [])
+        return lacks + (["✗ ここは Git のリポジトリではないため、設定を保存していません。使うリポジトリのフォルダで `claude` を起動してください"] if top else []) + AGAIN
     root = pathlib.Path(top.stdout.strip())
     said, saved = save(root)
     lines = lacks or ["✓ 必要なコマンドがそろっています"]
     lines += [said] + ([ignore(root)] if saved else [])
     if any(x.startswith("✗") for x in lines):
-        return lines + ["", "✗ の項目を直してから、もう一度 /agent-coordinator:setup を実行してください。"]
+        return lines + AGAIN
     return lines + ["", "準備ができました。Claude Code を開き直して、依頼してください。"]
 
 

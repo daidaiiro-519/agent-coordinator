@@ -73,6 +73,13 @@ class Setup(unittest.TestCase):
         self.assertEqual(once[1], f"*.log\n{FILE}\n")
         self.assertEqual(self.settings(), {"permissions": {"allow": ["Bash(ls)"]}, "env": {"NAME": "値", "CLAUDE_CODE_TASK_LIST_ID": "mine", "AGENT_COORDINATOR_ROLE": "coordinator", "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}})
 
+    def test_turned_off_role_is_kept_and_told(self):
+        (self.root / ".claude").mkdir()
+        text = json.dumps({"env": {"AGENT_COORDINATOR_ROLE": ""}})
+        (self.root / FILE).write_text(text, encoding="utf-8")
+        self.assertIn("コーディネーターを使わない値", self.run_it())
+        self.assertEqual((self.root / FILE).read_text(encoding="utf-8"), text)
+
     def test_already_ignored_does_not_touch_gitignore(self):
         (self.root / ".gitignore").write_text(".claude/\n", encoding="utf-8")
         self.run_it()
@@ -108,7 +115,9 @@ class Setup(unittest.TestCase):
 
     def test_without_git_nothing_is_written(self):
         (self.bin / "git").unlink()
-        self.assertIn("Git がありません", self.run_it())
+        said = self.run_it()
+        self.assertIn("Git がありません", said)
+        self.assertIn("もう一度", said)
         self.assertFalse((self.root / ".claude").exists())
 
     def test_claude_projects_needs_nothing(self):
