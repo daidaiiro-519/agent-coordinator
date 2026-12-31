@@ -1,0 +1,25 @@
+name: trial
+on:
+  push:
+    branches: [claude/project-thread-umyqde]
+    paths: [trial/GO]
+permissions:
+  contents: read
+jobs:
+  trial:
+    name: ${{ matrix.case }} ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [start]
+        variant: [before, a, b]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - run: npm install -g @anthropic-ai/claude-code && claude --version
+      - run: python3 trial/run.py ${{ matrix.case }} ${{ matrix.variant }} | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
