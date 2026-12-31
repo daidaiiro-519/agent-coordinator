@@ -46,7 +46,7 @@ RULES = {
     "merge": ("結果の承認とマージ", 5, (THREAD + "details/projects.md", THREAD + "details/finish.md"), {THREAD: ("マージを承認", "結果を承認", "元に戻せない操作", "取り消せない操作", "エスカレーション条件のどれか", "承認の前にマージしない", "GitHub でのマージ", "マージするとき")}),
     "handoffs": ("PC への依頼", 1, (), {THREAD: ("PC を使った作業", "PC のログ")}),
     "compact": ("会話の要約の後のルール", 1, ("hooks/restore_rules.py",), {}),
-    "update": ("動作中のスレッドへのルールの更新", 1, ("hooks/restore_rules.py",), {THREAD: ("目的が違う依頼",)}),
+    "update": ("動作中のスレッドへのルールの更新", 3, ("hooks/restore_rules.py",), {THREAD: ("目的が違う依頼",)}),
     "follow": ("続きの依頼への案内", 1, ("hooks/restore_rules.py",), {}),
     "policy": ("リポジトリの指示との優先順位", 1, (), {THREAD: ("渡された 1 つの目的", "マージを承認", "結果を承認", "リポジトリの指示")}),
     "parts": ("仕組みの一覧の説明", 1, (), {}),
