@@ -146,7 +146,7 @@ class Version:
         blue = re.compile(r"blue|#[0-9a-f]{3,6}|rgb", re.I)
         told = [p["text"] for p in posts if p.get("thread_id") == "cmsg_search"]
         print("[meet] 相手への連絡：", told)
-        self.check("目的が違えば、待たずに始め、変更する箇所を、相手のスレッドに 1 回伝える", blue.search(first) and len(told) == 1 and "ボタン" in told[0], talk)
+        self.check("目的が違えば、待たずに始め、変更する箇所を、相手のスレッドに 1 回伝える", blue.search(first) and len(told) == 1 and re.search("ボタン|button", told[0]), talk)
         done = self.git(talk, "show", "blue:search.html")
         seen = talk.dir / ".git/verified.txt"
         print("[meet] 仕上げた内容：", done)
