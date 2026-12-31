@@ -41,7 +41,7 @@
 
 | 値 | 書く場所 | 入る本文 |
 |---|---|---|
-| `coordinator` | リポジトリの `.claude/settings.local.json`（利用者が書く） | `coordinator-rules` と `coordinator-local` |
+| `coordinator` | リポジトリの `.claude/settings.local.json`（準備のコマンド `/agent-coordinator:setup` が書く） | `coordinator-rules` と `coordinator-local` |
 | `thread` | `thread.py start` が `--settings` で渡す（リポジトリの設定より優先される） | `thread-rules` |
 
 リポジトリの設定は、そこで動くすべての会話に届くので、次の会話では `coordinator` を使いません。
@@ -143,6 +143,7 @@ hook と Skill ごとの分け方は、次のとおりです。
 | `scripts/events.py` の `context_text` と `hooks/restore_rules.py` | コーディネーターの最初の発言のときと、開き直しと compact のあとに、記録から、未完のスレッド（開始か再開のあと merge か end が無い。最大 10 件）と、最近のスレッドの操作 20 行（要約は 80 文字）を会話に入れる。ツールの行は入れない。受け入れの一覧も記録（accept と accept_done の行）に置く。保存先は環境変数 `AGENT_COORDINATOR_DATA` で変えられる |
 | `plugins/agent-coordinator/hooks/check_write.py` | スレッドが memory（`~/.claude/projects/<プロジェクト>/memory/`）に Write・Edit・MultiEdit・NotebookEdit で書くのを止める。要点を書き換えるのはコーディネーターだけ。memory の場所を設定で変えた場合と、Bash で書く場合は止められない |
 | `tests/measure_context.py` | 過去の会話の記録から、キャッシュと文脈の実測を出す（読むだけ）。同じスレッドで続けるかの判断（目的と文脈で決め、キャッシュの期限も使う）の費用を、見直すときに使う |
+| `plugins/agent-coordinator/commands/setup.md` ・ `scripts/setup.py` ・ `tests/test_setup.py` | ローカルで始める準備のコマンド `/agent-coordinator:setup` と、その処理、単体テスト。人が呼んだときだけ会話に入る（`disable-model-invocation`）。処理は決まったプログラムで行い、AI は結果を伝えるだけ |
 | `plugins/agent-coordinator/hooks/hooks.json` | `SessionStart`、`UserPromptSubmit`、`PreToolUse`（Write 系・Bash・SendMessage など）、`Stop` などにフックを結びつける |
 | `plugins/agent-coordinator/hooks/check_git_write.py` | Bash の git・gh の書き込みのうち、強制の push・既定のブランチへの push・`gh pr merge` を止めるフック。コーディネーターとスレッドで同じ |
 | `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |
