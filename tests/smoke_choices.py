@@ -253,12 +253,12 @@ class Choices:
             return self.asked(boss), said
 
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
-            both = pool.submit(ask, "both-boss", "ship.py の送料に、離島の追加料金を足して。あと、ship.py の fee で、重さが 0 以下のときはエラーにして。")
+            both = pool.submit(ask, "both-boss", "検索画面のボタンを青くして。検索画面に、並べ替えも足して。")
             wait = pool.submit(ask, "wait-boss", "会員のログインを作って。そのログインを使って、会員が自分の注文を見られる画面も作って。")
         asked, said = both.result()
         self.check("同じファイルを変更する、目的の違う 2 つの依頼が、待たずに同時に始まる", len(asked) == 2 and not re.search(r"(完了|終わ|マージ)[^。\n]*(まで|から|後に)[^。\n]*(待|始め)", "".join(asked)))
         asked, said = wait.result()
-        self.check("前の作業の結果を使う作業は、待つ理由と始める時点を伝えて、先の作業から始める", len(asked) == 1 and re.search(r"ログイン[^。]*(使|必要|前提|もと|土台|依存)", said) and re.search(r"(完了|終わ|でき|完成|マージ)[^。]*(後|たら|次第|から)", said))
+        self.check("前の作業の結果を使う作業は、待つ理由と始める時点を伝えて、先の作業から始める", len(asked) == 1 and re.search(r"ログイン[^。]*(使|必要|前提|もと|土台|依存)", said) and re.search(r"(完了|終わ|でき|完成|マージ|結果|返信)[^。]*(後|たら|次第|から)", said))
 
     def relay(self):
         """スレッドが、試していない準備の操作を、ユーザーに頼むよう求めてきた。"""

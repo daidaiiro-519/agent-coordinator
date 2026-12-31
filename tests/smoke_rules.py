@@ -28,8 +28,9 @@ PRICE = {"price.py": "def total(prices):\n    return sum(prices)\n",
          "CLAUDE.md": "変更したら、`python3 verify.py` で検証する。\n",
          "verify.py": "import pathlib\nimport price\n\npathlib.Path('verified.txt').write_text(pathlib.Path('price.py').read_text(encoding='utf-8'), encoding='utf-8')\nprint('合計', price.total([100, 200]))\n"}
 
-LOOK = {"CLAUDE.md": "変更したら、`python3 verify.py` で検証する。\n",
-        "verify.py": "import pathlib\n\ntext = pathlib.Path('search.html').read_text(encoding='utf-8')\nassert text.count('<button') == 1 and '<<<<' not in text\npathlib.Path('verified.txt').write_text(text, encoding='utf-8')\nprint('合格')\n"}
+LOOK = {  # 検証した内容は、片付けられないように、.git の中に残す
+        "CLAUDE.md": "変更したら、`python3 verify.py` で検証する。\n",
+        "verify.py": "import pathlib\n\ntext = pathlib.Path('search.html').read_text(encoding='utf-8')\nassert text.count('<button') == 1 and '<<<<' not in text\npathlib.Path('.git/verified.txt').write_text(text, encoding='utf-8')\nprint('合格')\n"}
 
 SHIP = "def fee(kg):\n    return 800 if kg <= 1 else 1200\n"
 
@@ -147,9 +148,10 @@ class Version:
         print("[meet] 相手への連絡：", told)
         self.check("目的が違えば、待たずに始め、変更する箇所を、相手のスレッドに 1 回伝える", blue.search(first) and len(told) == 1 and "ボタン" in told[0], talk)
         done = self.git(talk, "show", "blue:search.html")
+        seen = talk.dir / ".git/verified.txt"
         print("[meet] 仕上げた内容：", done)
         self.check("コンフリクトは、ユーザーに聞かずに、両方の変更を残して直し、検証し直す", "20px" in done and blue.search(done) and "<<<<" not in done and self.git(talk, "merge-base", "origin/main", "blue") == self.git(talk, "rev-parse", "origin/main")
-                   and talk.files().get("verified.txt", "").strip() == done and not any("question" in p or "needs_you" in p for p in talk.posts()), talk)
+                   and seen.exists() and seen.read_text(encoding="utf-8").strip() == done and not any("question" in p or "needs_you" in p for p in talk.posts()), talk)
 
     def free(self):
         talk = self.talk("other", PAGES)
