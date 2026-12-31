@@ -30,7 +30,7 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 4. スレッドの名前あてに、`SendMessage` で「開始」と送る（スレッドは、届いたメッセージの from を返信先にするため）
 5. `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で実行し、見張りを張る
 6. 見張りの知らせか返信が来たら、ツール `list` でそのスレッドを見て、PR の説明文（`gh pr view <URL>`。PR が無ければ、報告のファイル）で、完了条件を満たすかを確かめる
-7. 満たしていれば、ツール `merge` を呼ぶ（終わったスレッドも片づく）。人の承認が要る PR では、マージせずに今のコミットを返すので、結果の承認を求める。承認の後は、聞き直さず、そのコミットを `approved` に渡して、もう一度呼ぶ
+7. 満たしていれば、ツール `merge` を呼ぶ（終わったスレッドも片づく）。人の承認が要る PR では、先に PR の最新のコミット（`gh pr view <URL> --json headRefOid`）を控えて、結果の承認を求める。承認の後は、調べ直しも聞き直しもせず、控えたコミットを `approved` に渡す
 8. URL を添えてユーザーに答え、タスクの status を completed にする
 
 ### 判断

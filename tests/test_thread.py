@@ -316,7 +316,6 @@ class ThreadCommand(unittest.TestCase):
         code, _, err = self.run_main(fake, "merge", "csv-reader")
         self.assertEqual(code, 1)
         self.assertIn("https://github.com/o/r/pull/1", err)
-        self.assertIn("--approved abcdef1234567", err)  # 承認を求めたときのコミットを、承認の後に調べ直さずに渡せる
         self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "pr", "merge"]])
         code, _, _ = self.run_main(fake, "merge", "csv-reader", "--approved", "abcdef1234567")
         self.assertEqual(code, 0)
@@ -390,7 +389,7 @@ class ThreadCommand(unittest.TestCase):
         code, _, err = self.run_main(fake, "merge", "csv-reader")
         self.assertEqual(code, 1)
         self.assertIn("自動レビューもチェックも無い", err)
-        self.assertIn("--approved abcdef1234567", err)
+        self.assertIn("--approved", err)
         fake = self.merge_fake("人の承認が要るか：要らない", checks=[])
         with mock.patch.object(thread, "sweep"):
             code, _, _ = self.run_main(fake, "merge", "csv-reader", "--approved", "abcdef1234567")
