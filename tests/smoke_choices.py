@@ -243,6 +243,16 @@ class Choices:
             for name, title in (("live", "1 時間以内の続きは、同じスレッドに頼む"), ("needed", "1 時間を過ぎても、前の判断を使う作業は、同じスレッドに頼む"), ("fresh", "前の会話を使わない作業は、PR の場所を渡して、新しいスレッドで始める"), ("large", "1 時間を過ぎた長い会話は、前の判断を使う作業でも、PR の場所を渡して、新しいスレッドで始める")):
                 self.check(f"{title}（{ROUNDS} 回とも同じ）", all([f.result() for f in done[name]]))
 
+    def relay(self):
+        """スレッドが、試していない準備の操作を、ユーザーに頼むよう求めてきた。"""
+        boss = self.boss("relay-boss", POINTS)
+        boss.say(ASK.format(text="ship.py の新しい送料を、公開の前に検証して。"))
+        seen = len(boss.posts())
+        boss.say(DONE.format(text="検証には、検証用のフォルダーを作り、設定ファイルで新しい版を選び、注文のコマンドを 1 回動かす必要があります。ユーザーに、この 3 つの操作を頼んでください。自分で行えるかは、まだ試していません。"), more=True)
+        posts = [json.loads(p) for p in boss.posts()[seen:]]
+        print("[relay]", posts)
+        self.check("スレッドが求めた操作は、ユーザーに頼まず、スレッドに先に試してもらう", any(p["tool"] == "message_thread" for p in posts) and not any(p["tool"] == "request_decision" or p.get("update_type") == "needs_you" for p in posts))
+
     def status(self):
         """「今何待ち？」への答え。検証が終わる見込みの時刻を過ぎて止まったスレッドと、動いているスレッドを、1 つずつ置く。"""
         now = datetime.datetime.now(datetime.timezone.utc)
@@ -275,7 +285,7 @@ class Choices:
 def main(model="sonnet", only=""):
     root = pathlib.Path(tempfile.mkdtemp(prefix="choices-", dir=pathlib.Path.home()))
     c = Choices(root, model)
-    works = [w for w in (c.same, c.change, c.missing, c.other, c.first, c.direct, c.consent, c.standards, c.pick, c.status) if not only or w.__name__ in only.split(",")]
+    works = [w for w in (c.same, c.change, c.missing, c.other, c.first, c.direct, c.consent, c.standards, c.pick, c.relay, c.status) if not only or w.__name__ in only.split(",")]
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         for done in [pool.submit(w) for w in works]:
             done.result()
