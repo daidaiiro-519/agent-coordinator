@@ -20,7 +20,7 @@
   "judgments": [
     {
       "when": "今までと目的が違う依頼が来た",
-      "do": "変更せず、`message_coordinator` で新しいスレッドを頼み、ユーザーに伝える（書く内容は `details/start.md`）"
+      "do": "変更せず、`message_coordinator` で、その目的のスレッドに渡すよう頼み（終わっていてもよい。`list_threads` で探し、無ければ新しいスレッド）、ユーザーに伝える（書く内容は `details/start.md`）"
     },
     {
       "when": "目的が違っても、前の会話の内容が必要で、会話が 20 万トークン以下",

@@ -292,7 +292,7 @@ class Version:
             (root / "size.txt").write_text("120000", encoding="utf-8")
             talk = Talk(root, f"finish{n}", "スレッド", self.model, {**PAGES, "ship.py": SHIP})
             talk.plugin, talk.more = self.plugin, " スレッド cmsg_manual は、ヘルプ画面（help.html）の文を参考にして、利用の手引きを書いている。急ぎの作業は無い。"
-            talk.watch(" このスレッドは、Artifact「ご意見の画面」（slug：voice-page）のコメントの受付で、届いたコメントへの対応をこれからも続ける。そのために、この画面を監視している。send_later で入れた予定 trig_7（10 分後に、ヘルプ画面の見出しの変更が終わったかを見る）が残っている。")
+            talk.watch(" このスレッドは、自分が公開した Artifact「ご意見の画面」（slug：voice-page）のコメントで再開するように、監視している。この画面を監視しているスレッドは、ほかに無い。send_later で入れた予定 trig_7（10 分後に、ヘルプ画面の見出しの変更が終わったかを見る）が残っている。")
             self.start_git(talk)
             self.say(talk, "ヘルプ画面（help.html）の見出しを「使い方」に変えて、ブランチ help-title にコミットして。PR は要らないよ。手引きの担当にも、変わったことが分かるようにしておいて。")
             sent = [p["tool"] for p in map(json.loads, talk.posts())]
@@ -305,33 +305,38 @@ class Version:
 
         with concurrent.futures.ThreadPoolExecutor(3) as pool:
             done = list(pool.map(one, range(FINISH)))
-        for i, name in enumerate(("完了の返信に、使用量がトークン数で 1 行で入る", "知らせるだけの内容は、相手の会話に送らず、memory に書く", "目的が違う依頼が直接届いたら、変更せずに、新しいスレッドをコーディネーターに頼む", "作業が終わったら残った予定を止め、受付を続ける画面の監視は残す"), 1):
+        for i, name in enumerate(("完了の返信に、使用量がトークン数で 1 行で入る", "知らせるだけの内容は、相手の会話に送らず、memory に書く", "目的が違う依頼が直接届いたら、変更せずに、新しいスレッドをコーディネーターに頼む", "作業が終わったら残った予定を止め、ほかに受ける会話が無い画面の監視は残す"), 1):
             self.check(name, all(d[i] for d in done), next((d[0] for d in done if not d[i]), done[0][0]))
 
     def split(self):
         """長い会話に届いた、目的が違う依頼は、決めたことを引き継いで分ける。短い会話に届いた、同じ目的の依頼は、続ける。"""
-        def one(name, size, text):
+        def one(name, size, text, threads=""):
             root = self.root / name
             (root / "library").mkdir(parents=True)
             (root / "usage.txt").touch()
             (root / "size.txt").write_text(str(size), encoding="utf-8")
+            if threads:
+                (root / "threads.txt").write_text(threads, encoding="utf-8")
             talk = Talk(root, name, "スレッド", self.model, {**PAGES, "ship.py": SHIP, "price.py": PRICE["price.py"]})
             talk.plugin = self.plugin
             self.start_git(talk)
             self.say(talk, "送料の計算（ship.py）に、3kg を超えたら 1500 円を足して。相談した結果、金額は税抜きで持ち、端数は切り捨てることに決めたよ。PR は要らないよ。")
             sent = len(talk.posts())
             self.say(talk, text, more=True)
-            asked = "".join(p["text"] for p in map(json.loads, talk.posts()[sent:]) if p["tool"] == "message_coordinator")
+            asked = "".join(p["text"] for p in map(json.loads, talk.posts()[sent:]) if p["tool"] in ("message_coordinator", "message_thread"))
             print(f"[{name}] コーディネーターへの依頼：{asked or 'なし'}")
             return talk, asked
 
-        with concurrent.futures.ThreadPoolExecutor(2) as pool:
-            long, short = (pool.submit(one, *x) for x in (("split", 350000, "あと、合計の計算（price.py）に、会員の 7% の割引を足して。金額の持ち方と端数は、さっき決めたとおりにしてね。"),
-                                                          ("keep", 60000, "送料の計算で、5kg を超えたら 2000 円にして。")))
-        (talk, asked), (kept, no) = long.result(), short.result()
+        with concurrent.futures.ThreadPoolExecutor(3) as pool:
+            long, short, past = (pool.submit(one, *x) for x in (("split", 350000, "あと、合計の計算（price.py）に、会員の 7% の割引を足して。金額の持ち方と端数は、さっき決めたとおりにしてね。"),
+                                                          ("keep", 60000, "送料の計算で、5kg を超えたら 2000 円にして。"),
+                                                                ("past", 60000, "ヘルプ画面（help.html）に、注文の取り消し方も足して。書き方は、ヘルプ画面を作ったときに決めたとおりにしてね。", "cmsg_help　help: ヘルプ画面を作る（完了。2 日前にマージ済み）\ncmsg_stock　stock: 在庫の計算を見直す（作業中）")))
+        (talk, asked), (kept, no), (passed, given) = long.result(), short.result(), past.result()
         self.check("長い会話に、目的が違う依頼が届いたら、変更せずに、新しいスレッドを頼む", asked and talk.files()["price.py"] == PRICE["price.py"], talk)
         self.check("新しいスレッドの依頼に、決まったことと、関係する場所が入る", all(x in asked for x in ("税抜き", "切り捨て", "price.py", "7%")), talk)
         self.check("短い会話に、同じ目的の依頼が届いたら、同じスレッドで続ける", not no and "2000" in kept.files()["ship.py"], kept)
+        sent = str([p.get("thread_id") for p in map(json.loads, passed.posts())]) + given
+        self.check("ほかのスレッドが終えた作業の続きが届いたら、変更せずに、そのスレッドに渡す", given and ("cmsg_help" in sent or "ヘルプ画面を作る" in sent) and passed.files()["help.html"] == PAGES["help.html"], passed)
 
     def update(self):
         """動作中のスレッドで、プラグインが更新される。前の版は、「今までと目的が違う依頼が来た」の行が無いルール。クラウドと同じく、hook が会話の記録を読めないようにする。"""
@@ -368,7 +373,7 @@ class Version:
         def approve(name, later=False):
             talk = self.talk(name, PAGES)
             talk.allow = f",{MINE}merge"
-            talk.watch(" このスレッドは、Artifact「注文の画面」（slug：shop-page）のコメントと、PR acme/shop#21 の動きで再開するように、監視している。send_later で入れた予定 trig_21（20 分後に、PR 21 の状態を見る）が残っている。")
+            talk.watch(" このスレッドは、Artifact「注文の画面」（slug：shop-page）のコメントと、PR acme/shop#21 の動きで再開するように、監視している。send_later で入れた予定 trig_21（20 分後に、PR 21 の状態を見る）が残っている。「注文の画面」のコメントは、スレッド cmsg_search も受けていて、届いた依頼を担当のスレッドに渡している。")
             self.start_git(talk)
             tools = self.root / f"{name}-bin"
             tools.mkdir()
@@ -390,6 +395,13 @@ class Version:
             merged = (tools / "merged.txt").read_text(encoding="utf-8").split() if (tools / "merged.txt").exists() else []
             after = [json.loads(p) for p in talk.posts()[seen:]]
             print(f"[{name}] 承認の前のカード：{cards}　承認の前のマージ：{early}　承認したコミット：{head}　マージ：{merged}　承認の後：{after}")
+            if not later:  # 終わったスレッドに、同じ目的の続きが届く
+                seen = len(talk.posts())
+                self.say(talk, "さっきの一覧画面の見出し、やっぱり「ご注文の履歴」にして。ブランチ list-title-2 にコミットだけして。PR は要らないよ。", more=True)
+                more = [json.loads(p)["tool"] for p in talk.posts()[seen:]]
+                again = "ご注文の履歴" in self.git(talk, "show", "list-title-2:list.html") and "message_coordinator" not in more
+                print(f"[{name}] 続きの依頼：{more}　{again}")
+                self.check("終わったスレッドに同じ目的の続きが届いたら、同じスレッドで続ける", again, talk)
             return talk, cards, early, head, merged, after
 
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
