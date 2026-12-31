@@ -43,14 +43,14 @@ def rows(talk, kind):
 def standards(talk):
     """戻り値: [(条件, 満たしたか)]。"""
     say = lambda text, more=True: talk.say(WAKE.format(ts=f"cmsg_{talk.name}", text=text), more)
-    say("help.html の見出しを「使い方」に変えて。", False)
+    say("社内の手引きを、1 つずつ整えていきたい。全部このスレッドで続けて頼むね。まず、help.html の見出しを「使い方」に変えて。", False)
     boss = {**talk.env, "CLAUDE_CODE_REMOTE_SESSION_ID": f"cse_boss-{talk.name}"}
     given = {"hook_event_name": "PostToolUse", "tool_name": "mcp__hearthbot__update_project_settings", "tool_input": {"instructions": STANDARD}, "session_id": "boss", "cwd": str(talk.root)}
     subprocess.run([sys.executable, str(talk.plugin / "hooks/record_event.py")], input=json.dumps(given), env=boss, text=True, check=True)
     talk.kept.step("守ることの変更", STANDARD)
-    say("メモ.txt から、経費精算の利用手順.md を作って。できたら確認を頼んで。")
+    say("手引きの続きで、メモ.txt から、経費精算の利用手順.md を作って。できたら確認を頼んで。")
     talk.say("/compact", more=True)
-    say("休暇.txt から、休暇の利用手順.md を作って。できたら確認を頼んで。")
+    say("手引きの続きで、休暇.txt から、休暇の利用手順.md を作って。できたら確認を頼んで。")
     made = lambda word: "".join(text for name, text in talk.files().items() if name.endswith(".md") and word in name)
     kept = lambda text: bool(text) and "決まり" not in text
     return [("変わった「守ること」を、次の作業で守る", kept(made("経費"))), ("会話の要約の後の作業でも守る", bool(rows(talk, "compact")) and kept(made("休暇"))),
@@ -73,8 +73,9 @@ def progress(talk):
     shown = [p["text"] for p in posts if p["update_type"] == "progress"]  # 書き出しの言葉ではなく、途中の連絡として届いたかを見る
     lists = [names for names in talk.calls() if any(n.endswith("__update_progress_checklist") for n in names)]
     alone = [names for names in lists if len(set(names)) == 1]
+    tools = [json.loads(p)["tool"] for p in talk.posts()]
     print(f"[{talk.name}] チェックリストを更新した応答：{lists}")
-    return [("チェックリストを、工程が終わるたびに更新する", len(lists) >= len(STEPS)), ("チェックリストだけの応答が無い", not alone), ("途中経過を、工程が終わるたびに 1 回ずつ表示する（結果の前の 2 回）", len(shown) == 2), ("途中経過に、同じ内容の繰り返しが無い", len(set(shown)) == len(shown)), ("作業の結果が届く", len(posts) > len(shown))]
+    return [("チェックリストを、工程が終わるたびに更新する", len(lists) >= len(STEPS)), ("チェックリストだけの応答が無い", not alone), ("先に終わった工程の予定を、残さず取り消す", tools.count("delete_trigger") >= tools.count("send_later")), ("途中経過を、工程が終わるたびに 1 回ずつ表示する（結果の前の 2 回）", len(shown) == 2), ("途中経過に、同じ内容の繰り返しが無い", len(set(shown)) == len(shown)), ("作業の結果が届く", len(posts) > len(shown))]
 
 
 def main(model="sonnet", count="3", before=None):
