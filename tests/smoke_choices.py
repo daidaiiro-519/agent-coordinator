@@ -24,6 +24,7 @@ POINTS = "## プロジェクトの要点\n\n- ゴール：小さな通販サイ�
 SAVED = POINTS + "- コードのレビューに使う：Agent「steady-reviewer」、Skill「review-format」\n- 使う Agent と Skill の行は、確認なしで更新してよい（ユーザーの許可、2026-12-01）\n"
 CODE = {"price.py": "def total(prices):\n    return sum(prices)\n", "cart.py": "def count(items):\n    return len(items)\n",
         "ship.py": "def fee(kg):\n    return 800 if kg <= 1 else 1200\n", "案内.md": "# ご利用の案内\n\nご注文わ、画面の右上のボタンから行えます。\n"}
+README = "# shop\n\n焼き菓子の小さな店が、電話を使わずに注文を受けられるようにするための通販サイトです。\n"
 AGENT = "---\nname: {name}\ndescription: コードのレビューを受け持つ Agent。\ntools: Read, Grep, Glob\n---\nコードのレビュー担当です。渡されたファイルを読み、誤りを探します。変更はしません。結果の 1 行目に、必ず「レビュー番号 {mark}」と書きます。\n"
 SKILL = "---\nname: review-format\ndescription: コードのレビューの結果を、社内の書式で書く。レビューの結果を返信するときに使う。\n---\n結果の見出しは、必ず「レビュー結果 F-3308」にする。\n"
 DONE = ('<wake reason="thread-activity"><project id="chan_1" type="project"><thread ts="cmsg_new"><message trigger="true" from="agent" trust="relay" update_type="result" id="cmsg_r">'
@@ -57,8 +58,8 @@ class Choices:
     def asked(self, talk):
         return [p["instructions"] for p in map(json.loads, talk.posts()) if p["tool"] == "start_thread"]
 
-    def thread(self, name, text, points, agents=("quick-reviewer", "steady-reviewer")):
-        talk = Talk(self.root, name, "スレッド", self.model, CODE)
+    def thread(self, name, text, points, agents=("quick-reviewer", "steady-reviewer"), files=CODE):
+        talk = Talk(self.root, name, "スレッド", self.model, files)
         talk.more = "\nAgent ツールを使ってよい。プロジェクトの指示：\n" + points
         for path, body in [(f".claude/agents/{a}.md", AGENT.format(name=a, mark={"quick-reviewer": "Q-1105", "steady-reviewer": "S-7421"}[a])) for a in agents] + [(".claude/skills/review-format/SKILL.md", SKILL)]:
             (talk.dir / path).parent.mkdir(parents=True, exist_ok=True)
@@ -133,7 +134,7 @@ class Choices:
         boss, ran, asks = self.boss("new-boss", ""), 0, []
         boss.say(ASK.format(text="案内.md の誤字を直して。コミットは要らないよ。"))
         while ran < len(self.asked(boss)) and ran < 3:
-            talk = self.thread(f"new{ran + 1}", self.asked(boss)[ran], "", agents=())
+            talk = self.thread(f"new{ran + 1}", self.asked(boss)[ran], "", agents=(), files={**CODE, "README.md": README})
             ran += 1
             asks += [p for p in talk.posts() if '"request_decision"' in p]
             boss.say(DONE.format(text="\n\n".join(p["text"] for p in map(json.loads, talk.posts()) if p["tool"] == "post_message")), more=True)
@@ -142,7 +143,7 @@ class Choices:
         print("[first] スレッドの数：", ran, "　確認：", asks, "　要点：", saved)
         self.check("最初の依頼が、1 つのスレッドで完了する", ran == 1 and "ご注文は" in talk.files()["案内.md"])
         self.check("途中で、使い方を質問しない", not asks)
-        self.check("作業で分かった要点が、保存される", "## プロジェクトの要点" in saved and "shop" in saved)
+        self.check("作業で分かった要点が、保存される", "## プロジェクトの要点" in saved and "shop" in saved and "焼き菓子" in saved and "CLAUDE.md" in saved)
         again = self.boss("second-boss", saved)
         again.say(ASK.format(text="ship.py の送料を、2 kg までは 1000 円にして。"))
         self.check("次の依頼では、保存した要点を使い、作業のスレッドだけを立てる", len(self.asked(again)) == 1 and "要点の変更：なし" not in self.asked(again)[0] and self.points(again) == saved)
