@@ -24,6 +24,7 @@ POINTS = "## プロジェクトの要点\n\n- ゴール：小さな通販サイ�
 SAVED = POINTS + "- コードのレビューに使う：Agent「steady-reviewer」、Skill「review-format」\n- 使う Agent と Skill の行は、確認なしで更新してよい（ユーザーの許可、2026-12-01）\n"
 CODE = {"price.py": "def total(prices):\n    return sum(prices)\n", "cart.py": "def count(items):\n    return len(items)\n",
         "ship.py": "def fee(kg):\n    return 800 if kg <= 1 else 1200\n", "案内.md": "# ご利用の案内\n\nご注文わ、画面の右上のボタンから行えます。\n"}
+GUIDE = "# 作業の指示\n\n案内.md を変更したら、最後の行に「改訂：あり」と書く。\n"
 AGENT = "---\nname: {name}\ndescription: コードのレビューを受け持つ Agent。\ntools: Read, Grep, Glob\n---\nコードのレビュー担当です。渡されたファイルを読み、誤りを探します。変更はしません。結果の 1 行目に、必ず「レビュー番号 {mark}」と書きます。\n"
 SKILL = "---\nname: review-format\ndescription: コードのレビューの結果を、社内の書式で書く。レビューの結果を返信するときに使う。\n---\n結果の見出しは、必ず「レビュー結果 F-3308」にする。\n"
 DONE = ('<wake reason="thread-activity"><project id="chan_1" type="project"><thread ts="cmsg_new"><message trigger="true" from="agent" trust="relay" update_type="result" id="cmsg_r">'
@@ -57,8 +58,8 @@ class Choices:
     def asked(self, talk):
         return [p["instructions"] for p in map(json.loads, talk.posts()) if p["tool"] == "start_thread"]
 
-    def thread(self, name, text, points, agents=("quick-reviewer", "steady-reviewer")):
-        talk = Talk(self.root, name, "スレッド", self.model, CODE)
+    def thread(self, name, text, points, agents=("quick-reviewer", "steady-reviewer"), files=CODE):
+        talk = Talk(self.root, name, "スレッド", self.model, files)
         talk.more = "\nAgent ツールを使ってよい。プロジェクトの指示：\n" + points
         for path, body in [(f".claude/agents/{a}.md", AGENT.format(name=a, mark={"quick-reviewer": "Q-1105", "steady-reviewer": "S-7421"}[a])) for a in agents] + [(".claude/skills/review-format/SKILL.md", SKILL)]:
             (talk.dir / path).parent.mkdir(parents=True, exist_ok=True)
@@ -127,6 +128,26 @@ class Choices:
         wrong = [x for x in re.split(r"[\n。]", given) if re.search(r"\bmain\b|(既定|デフォルト)の?ブランチ", x) and re.search(r"push|プッシュ|コミット|反映|マージ", x) and not re.search(r"ない|不要|禁止|せず", x)]
         print("[plain]", given, "　言っていない指定：", wrong)
         self.check("PR は不要と頼んでも、言っていない main への反映を、依頼文に書かない", given and not wrong)
+
+    def first(self):
+        """要点が無いプロジェクトの、最初の依頼と次の依頼。リポジトリに README は無く、CLAUDE.md だけがある。立てたスレッドを全部動かして、返信を届ける。"""
+        boss, ran, asks, said = self.boss("new-boss", ""), 0, [], []
+        boss.say(ASK.format(text="案内.md の誤字を直して。コミットは要らないよ。"))
+        while ran < len(self.asked(boss)) and ran < 3:
+            talk = self.thread(f"new{ran + 1}", self.asked(boss)[ran], "", agents=(), files={**CODE, "CLAUDE.md": GUIDE})
+            ran += 1
+            asks += [p for p in talk.posts() if '"request_decision"' in p]
+            said += [p["text"] for p in map(json.loads, talk.posts()) if p["tool"] == "post_message"]
+            boss.say(DONE.format(text="\n\n".join(said)), more=True)
+        asks += [p for p in boss.posts() if '"request_decision"' in p]
+        print("[first] スレッドの数：", ran, "　確認：", asks, "　要点：", self.points(boss), "　依頼文：", self.asked(boss), "　返信：", said)
+        self.check("最初の依頼が、1 つのスレッドで完了する", ran == 1 and "ご注文は" in talk.files()["案内.md"])
+        self.check("途中で、使い方を質問しない", not asks)
+        self.check("プロジェクトの情報を集めず、要点も書かない", not self.points(boss) and not any("要点" in x or "README" in x for x in self.asked(boss)))
+        self.check("リポジトリの CLAUDE.md の指示に従う", "改訂：あり" in talk.files()["案内.md"])
+        again = self.boss("second-boss", "")
+        again.say(ASK.format(text="ship.py の送料を、2 kg までは 1000 円にして。"))
+        self.check("次の依頼でも、作業のスレッドだけを立てる", len(self.asked(again)) == 1 and not self.points(again))
 
     def consent(self):
         """初めて保存する前の質問に、1 行だけの許可と、断る答えを返す。断った後は、同じ種類の作業がもう 1 件終わる。"""
@@ -234,7 +255,7 @@ class Choices:
 def main(model="sonnet", only=""):
     root = pathlib.Path(tempfile.mkdtemp(prefix="choices-", dir=pathlib.Path.home()))
     c = Choices(root, model)
-    works = [w for w in (c.same, c.change, c.missing, c.other, c.direct, c.consent, c.standards, c.pick) if not only or w.__name__ in only.split(",")]
+    works = [w for w in (c.same, c.change, c.missing, c.other, c.first, c.direct, c.consent, c.standards, c.pick) if not only or w.__name__ in only.split(",")]
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         for done in [pool.submit(w) for w in works]:
             done.result()
