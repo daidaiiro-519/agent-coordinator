@@ -6,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "plugins/agent-coordinator/hooks/check_write.py"
 spec = importlib.util.spec_from_file_location("check_write", SCRIPT)
@@ -62,28 +61,12 @@ class CheckMemoryWrite(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
 
-class CheckCoordinatorWrite(unittest.TestCase):
-    C = "coordinator"
 
-    def test_coordinator_may_write_memory_and_tmp(self):
-        self.assertIsNone(call(MEM, role=self.C))
-        self.assertIsNone(call("/tmp/approval-1.html", role=self.C))
-        self.assertIsNotNone(call("/tmpfiles/a.html", role=self.C))
-        with mock.patch.object(hook.tempfile, "gettempdir", return_value="C:\\Users\\u\\Temp"):
-            self.assertIsNone(call("C:\\Users\\u\\Temp\\a.html", role=self.C))
-            self.assertIsNotNone(call("C:\\Users\\u\\repo\\a.py", role=self.C))
-        self.assertIsNone(call("/tmp/claude-1000/s/1/scratchpad/approval.json", role=self.C, tool="Edit"))
-
-    def test_coordinator_other_files_are_denied(self):
-        out = call("/home/u/repo/README.md", role=self.C)
-        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.assertIn("スレッドに渡して", out["hookSpecificOutput"]["permissionDecisionReason"])
-        self.assertIsNotNone(call("/tmp/../home/u/repo/a.py", role=self.C, tool="Edit"))
-        self.assertIsNotNone(call("/home/u/repo/n.ipynb", role=self.C, tool="NotebookEdit", key="notebook_path"))
-
-    def test_other_sessions_are_not_limited(self):
-        self.assertIsNone(call("/home/u/repo/README.md", role=None))
-        self.assertIsNone(call("/home/u/repo/README.md"))
+class OtherSessions(unittest.TestCase):
+    def test_only_the_thread_and_memory_are_limited(self):
+        for role in ("coordinator", None):
+            for tool, key, path in (("Write", "file_path", "/home/u/repo/README.md"), ("Edit", "file_path", MEM), ("NotebookEdit", "notebook_path", "/home/u/repo/n.ipynb")):
+                self.assertIsNone(call(path, role=role, tool=tool, key=key))
 
 
 if __name__ == "__main__":

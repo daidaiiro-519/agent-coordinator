@@ -55,7 +55,7 @@
 
 この hook は、`SessionStart` と `UserPromptSubmit` で、会話で呼び済みのルールの skill（前に呼んだものすべて）を調べます。最後の compact 以降の会話に、その skill の今の版の本文が無いとき（compact で本文が付け直されないとき、プラグインの更新で版が変わったとき）、hook が今の本文を会話に入れます。Claude Projects では会話の記録（transcript）を読めないので、呼び済みかを操作のログで判断し、会話が要約されたときに、必ず今の本文を入れます。skill の本文の先頭の見出しにある版は、`plugin.json` の `version` と同じです。
 
-共有のタスク一覧と、役割ごとに git やファイルの書き込みを止めるフックは、ローカル（Claude Code CLI）だけで働きます。
+共有のタスク一覧と、main への push や、スレッドの要点の書き換えを止めるフックは、ローカル（Claude Code CLI）だけで働きます。
 
 ## 機械的に行うことと、AI に任せること
 
@@ -75,8 +75,7 @@ hook と Skill ごとの分け方は、次のとおりです。
 | hook `check_notices.py` | 機械的に知らせ、AI が判断 | 届いた依頼に、作業の途中でも気づけるようにするため。操作は止めない |
 | hook `check_handoff.py` | 機械的に渡し、AI が判断 | PC のスレッドは、クラウドのデータを読めないため。対象が重なるかは、意味の判断のため |
 | hook `collect_export.py` | 機械的 | PC のログを、書き換えずにライブラリへ保存するため |
-| hook `check_agent_call.py` | 機械的 | ローカルのコーディネーターが、作業をスレッドに渡さずに進めるのを防ぐため |
-| hook `check_write.py` | 機械的 | 要点と成果物を書く役割を、毎回同じに分けるため |
+| hook `check_write.py` | 機械的 | 要点を書き換える人を、コーディネーターだけに保つため |
 | hook `check_git_write.py` | 機械的 | 承認の前のマージや、main への push を、毎回防ぐため |
 | hook `write_report.py` | 機械的 | スレッドの報告を、一覧から読めるようにするため |
 | hook `sweep_on_start.py` | 機械的 | マージ済みのスレッドの片づけを、毎回行うため |
@@ -141,18 +140,17 @@ hook と Skill ごとの分け方は、次のとおりです。
 | `plugins/agent-coordinator/hooks/record_event.py` ・ `scripts/events.py` | 回し方の記録。ツール・Skill・Agent・プロンプト・停止・要約などを、プラグインの保存場所（`~/.claude/plugins/data/…/events.db`、SQLite、追記のみ。リポジトリは repo 列で区別）に 1 行ずつ足す。Stop では、トークンの累積と文脈の大きさも足す。ツールの出力とプロンプトの全文は保存しない（要約は 200 文字）。Claude Projects で利用者が書いた発言は、本文を 1,000 文字まで保存する。プロジェクトの指示の「守ること」が変わったら、動作中のスレッドに渡すために保存する。`thread.py events` で見る。分析はしない |
 | `plugins/agent-coordinator/hooks/progress.py` | Claude Projects で、途中経過を送る案内を作る（`record_event.py` と `check_notices.py` が呼ぶ）。最後の連絡から 15 分を過ぎてチェックリストが更新されたとき、終わっていない作業を残して 5 分以上連絡せずに待機に入るとき（1 回だけ止めて渡す）、プロジェクトの会話で最後の投稿から 30 分を過ぎ、その間にほかのスレッドの作業が進んだとき。案内の時刻も数えるので、同じ区切りで 2 回は案内しない |
 | `scripts/events.py` の `context_text` と `hooks/restore_rules.py` | コーディネーターの最初の発言のときと、開き直しと compact のあとに、記録から、未完のスレッド（開始か再開のあと merge か end が無い。最大 10 件）と、最近のスレッドの操作 20 行（要約は 80 文字）を会話に入れる。ツールの行は入れない。受け入れの一覧も記録（accept と accept_done の行）に置く。保存先は環境変数 `AGENT_COORDINATOR_DATA` で変えられる |
-| `plugins/agent-coordinator/hooks/check_write.py` | スレッドが memory（`~/.claude/projects/<プロジェクト>/memory/`）に Write・Edit・MultiEdit・NotebookEdit で書くのを止める。要点を書き換えるのはコーディネーターだけ。コーディネーターが、memory と `/tmp` のほかに書くのも止める。memory の場所を設定で変えた場合と、Bash で書く場合は止められない |
+| `plugins/agent-coordinator/hooks/check_write.py` | スレッドが memory（`~/.claude/projects/<プロジェクト>/memory/`）に Write・Edit・MultiEdit・NotebookEdit で書くのを止める。要点を書き換えるのはコーディネーターだけ。memory の場所を設定で変えた場合と、Bash で書く場合は止められない |
 | `tests/measure_context.py` | 過去の会話の記録から、キャッシュと文脈の実測を出す（読むだけ）。同じスレッドで続けるかの判断（目的と文脈で決め、キャッシュの期限も使う）の費用を、見直すときに使う |
 | `plugins/agent-coordinator/hooks/hooks.json` | `SessionStart`、`UserPromptSubmit`、`PreToolUse`（Write 系・Bash・SendMessage など）、`Stop` などにフックを結びつける |
-| `plugins/agent-coordinator/hooks/check_git_write.py` | Bash の git・gh の書き込みを役割ごとに止めるフック。コーディネーターは commit・push・ブランチの作成、スレッドは強制の push・既定のブランチへの push・`gh pr merge` |
+| `plugins/agent-coordinator/hooks/check_git_write.py` | Bash の git・gh の書き込みのうち、強制の push・既定のブランチへの push・`gh pr merge` を止めるフック。コーディネーターとスレッドで同じ |
 | `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |
 | `plugins/agent-coordinator/hooks/check_claims.py` | 依頼が届いたときに、担当中の作業を会話に足し、担当の無いスレッドの変更（ファイル ・ git の commit と push ・ アーティファクト）の前に、担当を保存させるフック。一度も保存していない会話では一度だけ止め、保存したことのある会話では、止めずに促す。スレッドを閉じたときに、担当を終える |
 | `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、1 分以上の間隔で 3 回まで、開くよう知らせるフック。操作は止めない。本文のある通知では知らせない。長い作業の間は、3 分ごとに、新しい通知の確認を促す。途中経過の案内（`progress.py`）も、待機に入る前に渡す |
 | `plugins/agent-coordinator/hooks/check_handoff.py` | PC のセッションを始めるとき、ほかのスレッドが担当中の作業を示すフック。全部が依頼文に入るまで止める（3 回まで）。渡す物が無いときは止めない |
 | `plugins/agent-coordinator/scripts/stops.py` ・ `tests/test_stops.py` | hook が操作を止めたことのログの保存と、その単体テスト。ファイルを書くツール、公開するページ、シェルのヒアドキュメントの本文は保存しない |
-| `plugins/agent-coordinator/hooks/check_pending.py` ・ `check_reply_shape.py` ・ `check_artifact_read.py` | 0.71.0 で外した hook の、何もしないファイル。更新の前に始まった会話が呼んでも、止まらないようにする。その会話が無くなったら、消す |
+| `plugins/agent-coordinator/hooks/check_pending.py` ・ `check_reply_shape.py` ・ `check_artifact_read.py` ・ `check_agent_call.py` | 外した hook（始めの3つは 0.71.0、`check_agent_call.py` は 0.76.0）の、何もしないファイル。更新の前に始まった会話が呼んでも、止まらないようにする。その会話が無くなったら、消す |
 | `plugins/agent-coordinator/hooks/sweep_on_start.py` | SessionStart のフック。コーディネーターが始まるとき、PR がマージ済みか閉じたスレッドを片づける（`thread.py sweep`。キャッシュが生きているスレッドは残る）。失敗しても開始を止めない |
-| `plugins/agent-coordinator/hooks/check_agent_call.py` | コーディネーターが Agent ツールでサブエージェントを呼ぶのを止めるフック |
 | `plugins/agent-coordinator/scripts/thread.py` | コーディネーターがスレッドを立てる（`start`：名前の形と重なりの確認、`--worktree`・`--settings`）・再開する（`resume`：sessionId でフラグなし。動いているスレッドは断る）・一覧にする（`list`：状態・プルリクエスト・報告のファイル・最後の動きからの経過・文脈の大きさ・キャッシュが生きているか）・続きの頼み方を決める（`follow`：start・send・resume・new のどれか）・利用者の指摘を受け入れの一覧に足す（`accept`）・マージする（`merge`）・片づける（`end`・`sweep`）コマンド。最上位の `bin/` には置かない（claude.ai が受け付けないため） |
 | `plugins/agent-coordinator/hooks/restore_rules.py` | 呼び済みのルールの skill と、ローカルのセッションの役割のルールの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を入れるフック。Claude Projects の会話では、transcript を読めないので、ルールを呼んだかを操作のログで判断する。まだなら呼ぶよう伝え、呼んだ後は、会話が要約されたときと、プラグインの更新で呼んだルールの内容が変わったときに、今の本文を入れる。更新のときは、次の発言のときに 1 回だけ渡し、版の番号だけの変更では渡さない（会話にある内容の印を、操作のログに残して比べる）。ローカルのコーディネーターが背景に移ったか開き直したときは、スレッドの止まった知らせを張り直すよう伝える。入れる本文の `${CLAUDE_PLUGIN_ROOT}` はプラグインのパスに置き換える |
 | `tests/test_check_git_write.py` ・ `tests/test_write_report.py` | `check_git_write.py` ・ `write_report.py` の単体テスト |
@@ -175,7 +173,6 @@ hook と Skill ごとの分け方は、次のとおりです。
 | `tests/test_progress.py` | `progress.py` の単体テスト |
 | `tests/test_thread.py` | `thread.py` の単体テスト |
 | `tests/test_sweep_on_start.py` | `sweep_on_start.py` の単体テスト |
-| `tests/test_check_agent_call.py` | `check_agent_call.py` の単体テスト |
 | `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill がルールの4つだけであること、ルールの4つの見出しの版が `plugin.json` の版と同じであること、Agent の定義が無いこと、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあること、背景に移った後の手順が coordinator-local の拡張にあることのテスト |
 | `docs/handover-v0.40.0/` ・ `handover/agent-coordinator-handover.zip` | 作り直すための文書（原則、要件、設計、ファイルごとの仕様、受け入れ基準）。ソースコードは含まない。zip は、`docs/handover-v0.40.0/` と同じ文書を 1 つにまとめた物 |
 | `README.md` ・ `docs/USAGE.md` ・ `docs/ARCHITECTURE.md` ・ `docs/images/` | 初めて見る人への紹介、使い方、仕組み、その図。図を中心に短くし、Claude Projects の標準の機能との違いを示す。詳しい説明は、この文書に書く。図は `docs/images/source/index.html` を直し、`node docs/images/source/render.js` で書き出す |

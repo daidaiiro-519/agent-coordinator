@@ -26,28 +26,24 @@ def call(command, env=COORDINATOR, cwd="/work", branch="feature", default="main"
 
 
 class Coordinator(unittest.TestCase):
-    def test_commit_push_and_branch_creation_are_denied(self):
-        for command in ["git commit -m x", "git push", "git push origin feature", "git checkout -b new", "git checkout -B new",
-                        "git switch -c new", "git switch -C new", "git branch new", "git branch new main"]:
-            with self.subTest(command=command):
-                out = call(command)
-                self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
-                self.assertIn("thread.py merge", out["hookSpecificOutput"]["permissionDecisionReason"])
-
-    def test_wrappers_and_chains_are_seen(self):
-        for command in ["git -C /x commit -m y", "git -c user.name=a commit -m y", "GIT_AUTHOR_NAME=a git commit -m y",
-                        "git add . && git commit -m y", "ls; git push", "echo a | git push", "git status\ngit commit -m y"]:
-            with self.subTest(command=command):
-                self.assertIsNotNone(call(command))
-
-    def test_reads_and_other_branch_operations_are_allowed(self):
-        for command in ["git status", "git log --oneline", "git diff", "git branch", "git branch -a", "git branch --list x", "git branch -d old",
-                        "git checkout main", "git switch main", "git pull --ff-only", "git fetch", "echo git commit", "gh pr view 1"]:
+    def test_work_in_a_branch_is_allowed(self):
+        for command in ["git commit -m x", "git push", "git push -u origin feature", "git checkout -b new", "git switch -c new", "git branch new main"]:
             with self.subTest(command=command):
                 self.assertIsNone(call(command))
 
+    def test_main_is_protected_as_in_a_thread(self):
+        for command in ["git push origin main", "git push -f", "gh pr merge 1", "git -C /x push origin HEAD:main", "git -c user.name=a push origin main",
+                        "GIT_TRACE=1 git push origin main", "git add . && git push origin main", "echo a | git push origin main", "git status\ngit push origin main"]:
+            with self.subTest(command=command):
+                self.assertEqual(call(command), call(command, THREAD))
+                self.assertIn("ツール merge", call(command)["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_subagents_are_seen(self):
+        raw = json.dumps({"tool_name": "Bash", "agent_id": "a1", "cwd": "/work", "tool_input": {"command": "git push origin main"}})
+        self.assertIsNotNone(hook.decide(COORDINATOR, raw))
+
     def test_unreadable_command_is_allowed(self):
-        self.assertIsNone(call("git commit -m 'unclosed"))
+        self.assertIsNone(call("git push origin main 'unclosed"))
 
 
 class Thread(unittest.TestCase):
@@ -56,7 +52,7 @@ class Thread(unittest.TestCase):
             with self.subTest(command=command):
                 out = call(command, THREAD)
                 self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
-                self.assertIn("コーディネーターに返信", out["hookSpecificOutput"]["permissionDecisionReason"])
+                self.assertIn("ツール merge", out["hookSpecificOutput"]["permissionDecisionReason"])
 
     def test_push_to_default_branch_is_denied(self):
         for command in ["git push origin main", "git push --all", "(git push origin main)", "{ git push origin main; }", "git push origin --all", "git push --mirror", "git push origin --branches", "git push origin master", "git push origin HEAD:main", "git push origin x:refs/heads/main",
@@ -87,7 +83,6 @@ class Thread(unittest.TestCase):
     def test_gh_pr_merge_is_denied(self):
         self.assertIsNotNone(call("gh pr merge 1 --squash", THREAD))
         self.assertIsNone(call("gh pr create --fill", THREAD))
-        self.assertIsNone(call("gh pr merge 1", COORDINATOR))
 
 
 class Others(unittest.TestCase):

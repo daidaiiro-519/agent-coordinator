@@ -67,10 +67,6 @@ class Role(unittest.TestCase):
         for tool_input in ({"file_path": "/repo/src/a.py"}, {}, None, {"file_path": 1}):
             self.assertIsNone(check_write.decide(json.dumps({"session_id": "s", "tool_name": "Write", "tool_input": tool_input}), {}))
 
-    def test_a_write_without_a_path_does_not_stop_the_coordinator(self):
-        for tool_input in ({}, None, {"file_path": 1}):
-            self.assertIsNone(check_write.decide(json.dumps({"tool_name": "Write", "tool_input": tool_input}), BOSS))
-
 
 if __name__ == "__main__":
     unittest.main()
