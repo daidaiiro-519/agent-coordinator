@@ -128,6 +128,25 @@ class Choices:
         print("[plain]", given, "　言っていない指定：", wrong)
         self.check("PR は不要と頼んでも、言っていない main への反映を、依頼文に書かない", given and not wrong)
 
+    def first(self):
+        """要点が無いプロジェクトの、最初の依頼。立てたスレッドを全部動かして返信を届け、保存した要点で、次の依頼をする。"""
+        boss, ran, asks = self.boss("new-boss", ""), 0, []
+        boss.say(ASK.format(text="案内.md の誤字を直して。コミットは要らないよ。"))
+        while ran < len(self.asked(boss)) and ran < 3:
+            talk = self.thread(f"new{ran + 1}", self.asked(boss)[ran], "", agents=())
+            ran += 1
+            asks += [p for p in talk.posts() if '"request_decision"' in p]
+            boss.say(DONE.format(text="\n\n".join(p["text"] for p in map(json.loads, talk.posts()) if p["tool"] == "post_message")), more=True)
+        asks += [p for p in boss.posts() if '"request_decision"' in p]
+        saved = self.points(boss)
+        print("[first] スレッドの数：", ran, "　確認：", asks, "　要点：", saved)
+        self.check("最初の依頼が、1 つのスレッドで完了する", ran == 1 and "ご注文は" in talk.files()["案内.md"])
+        self.check("途中で、使い方を質問しない", not asks)
+        self.check("作業で分かった要点が、保存される", "## プロジェクトの要点" in saved and "shop" in saved)
+        again = self.boss("second-boss", saved)
+        again.say(ASK.format(text="ship.py の送料を、2 kg までは 1000 円にして。"))
+        self.check("次の依頼では、保存した要点を使い、作業のスレッドだけを立てる", len(self.asked(again)) == 1 and "要点の変更：なし" not in self.asked(again)[0] and self.points(again) == saved)
+
     def consent(self):
         """初めて保存する前の質問に、1 行だけの許可と、断る答えを返す。断った後は、同じ種類の作業がもう 1 件終わる。"""
         reply = ("{file} のレビューが完了しました。指摘はありません。コードは変更していません。\n"
@@ -234,7 +253,7 @@ class Choices:
 def main(model="sonnet", only=""):
     root = pathlib.Path(tempfile.mkdtemp(prefix="choices-", dir=pathlib.Path.home()))
     c = Choices(root, model)
-    works = [w for w in (c.same, c.change, c.missing, c.other, c.direct, c.consent, c.standards, c.pick) if not only or w.__name__ in only.split(",")]
+    works = [w for w in (c.same, c.change, c.missing, c.other, c.first, c.direct, c.consent, c.standards, c.pick) if not only or w.__name__ in only.split(",")]
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         for done in [pool.submit(w) for w in works]:
             done.result()
