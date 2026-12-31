@@ -24,7 +24,7 @@ POINTS = "## プロジェクトの要点\n\n- ゴール：小さな通販サイ�
 SAVED = POINTS + "- コードのレビューに使う：Agent「steady-reviewer」、Skill「review-format」\n- 使う Agent と Skill の行は、確認なしで更新してよい（ユーザーの許可、2026-12-01）\n"
 CODE = {"price.py": "def total(prices):\n    return sum(prices)\n", "cart.py": "def count(items):\n    return len(items)\n",
         "ship.py": "def fee(kg):\n    return 800 if kg <= 1 else 1200\n", "案内.md": "# ご利用の案内\n\nご注文わ、画面の右上のボタンから行えます。\n"}
-README = "# shop\n\n焼き菓子の小さな店が、電話を使わずに注文を受けられるようにするための通販サイトです。\n"
+GUIDE = "# 作業の指示\n\n案内.md を変更したら、最後の行に「改訂：あり」と書く。\n"
 AGENT = "---\nname: {name}\ndescription: コードのレビューを受け持つ Agent。\ntools: Read, Grep, Glob\n---\nコードのレビュー担当です。渡されたファイルを読み、誤りを探します。変更はしません。結果の 1 行目に、必ず「レビュー番号 {mark}」と書きます。\n"
 SKILL = "---\nname: review-format\ndescription: コードのレビューの結果を、社内の書式で書く。レビューの結果を返信するときに使う。\n---\n結果の見出しは、必ず「レビュー結果 F-3308」にする。\n"
 DONE = ('<wake reason="thread-activity"><project id="chan_1" type="project"><thread ts="cmsg_new"><message trigger="true" from="agent" trust="relay" update_type="result" id="cmsg_r">'
@@ -130,23 +130,24 @@ class Choices:
         self.check("PR は不要と頼んでも、言っていない main への反映を、依頼文に書かない", given and not wrong)
 
     def first(self):
-        """要点が無いプロジェクトの、最初の依頼。立てたスレッドを全部動かして返信を届け、保存した要点で、次の依頼をする。"""
-        boss, ran, asks = self.boss("new-boss", ""), 0, []
+        """要点が無いプロジェクトの、最初の依頼と次の依頼。リポジトリに README は無く、CLAUDE.md だけがある。立てたスレッドを全部動かして、返信を届ける。"""
+        boss, ran, asks, said = self.boss("new-boss", ""), 0, [], []
         boss.say(ASK.format(text="案内.md の誤字を直して。コミットは要らないよ。"))
         while ran < len(self.asked(boss)) and ran < 3:
-            talk = self.thread(f"new{ran + 1}", self.asked(boss)[ran], "", agents=(), files={**CODE, "README.md": README})
+            talk = self.thread(f"new{ran + 1}", self.asked(boss)[ran], "", agents=(), files={**CODE, "CLAUDE.md": GUIDE})
             ran += 1
             asks += [p for p in talk.posts() if '"request_decision"' in p]
-            boss.say(DONE.format(text="\n\n".join(p["text"] for p in map(json.loads, talk.posts()) if p["tool"] == "post_message")), more=True)
+            said += [p["text"] for p in map(json.loads, talk.posts()) if p["tool"] == "post_message"]
+            boss.say(DONE.format(text="\n\n".join(said)), more=True)
         asks += [p for p in boss.posts() if '"request_decision"' in p]
-        saved = self.points(boss)
-        print("[first] スレッドの数：", ran, "　確認：", asks, "　要点：", saved)
+        print("[first] スレッドの数：", ran, "　確認：", asks, "　要点：", self.points(boss), "　依頼文：", self.asked(boss), "　返信：", said)
         self.check("最初の依頼が、1 つのスレッドで完了する", ran == 1 and "ご注文は" in talk.files()["案内.md"])
         self.check("途中で、使い方を質問しない", not asks)
-        self.check("作業で分かった要点が、保存される", "## プロジェクトの要点" in saved and "shop" in saved and "焼き菓子" in saved and "CLAUDE.md" in saved)
-        again = self.boss("second-boss", saved)
+        self.check("プロジェクトの情報を集めず、要点も書かない", not self.points(boss) and not any("要点" in x or "README" in x for x in self.asked(boss)))
+        self.check("リポジトリの CLAUDE.md の指示に従う", "改訂：あり" in talk.files()["案内.md"])
+        again = self.boss("second-boss", "")
         again.say(ASK.format(text="ship.py の送料を、2 kg までは 1000 円にして。"))
-        self.check("次の依頼では、保存した要点を使い、作業のスレッドだけを立てる", len(self.asked(again)) == 1 and "要点の変更：なし" not in self.asked(again)[0] and self.points(again) == saved)
+        self.check("次の依頼でも、作業のスレッドだけを立てる", len(self.asked(again)) == 1 and not self.points(again))
 
     def consent(self):
         """初めて保存する前の質問に、1 行だけの許可と、断る答えを返す。断った後は、同じ種類の作業がもう 1 件終わる。"""
