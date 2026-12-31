@@ -1,0 +1,19 @@
+name: trial
+on:
+  push:
+    branches: [claude/verify-principles]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - run: git clone -q --depth 1 https://github.com/daidaiiro-519/jamlow /tmp/jamlow
+      - run: npm install -g @anthropic-ai/claude-code && claude --version
+      - run: python3 trial/run.py /tmp/jamlow/plugins/jamlow
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
