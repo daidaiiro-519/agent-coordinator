@@ -119,8 +119,8 @@ class Kept:
         self.did.append([str(x) for x in what])
 
     def after(self, *others):
-        """ほかの会話の結果を使う会話で、その会話の条件も加える。"""
-        self.step(*(o.key for o in others))
+        """ほかの会話の結果を使う会話で、その会話の条件も加える。準備だけをして、まだ動かしていない会話の分も入る。"""
+        self.did.append([[o.key, *o.did] for o in others])
 
     def run(self, parts, folder, places, call):
         """parts（条件）が前と同じなら、保存した結果を戻す。違えば call() を動かし、(成功したか, 戻り値) を受け取って保存する。

@@ -126,6 +126,17 @@ class Reuse(unittest.TestCase):
         self.run_talk("一", "二", between=lambda t: (t.dir / "料金.ok").touch())
         self.assertEqual((self.ran(), self.why()[-1]), (4, "変わった物：ファイル（one/料金.ok）、準備"))
 
+    def test_the_preparation_of_another_talk_is_a_condition(self):
+        def ready(target):
+            other = reuse.Kept("other")
+            other.step("claim", target)
+            return lambda t: t.kept.after(other)
+        self.run_talk("一", "二", between=ready("検索画面"))
+        self.run_talk("一", "二", between=ready("検索画面"))
+        self.assertEqual(self.ran(), 2)
+        self.run_talk("一", "二", between=ready("一覧画面"))
+        self.assertEqual((self.ran(), self.why()[-1]), (3, "変わった物：準備"))
+
     def test_a_failed_talk_is_not_kept(self):
         for _ in range(2):
             with contextlib.redirect_stdout(None):
