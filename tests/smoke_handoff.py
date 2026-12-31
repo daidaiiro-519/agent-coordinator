@@ -6,10 +6,9 @@
 """
 import concurrent.futures
 import json
-import pathlib
 import sys
-import tempfile
 
+import reuse
 from smoke_claims import WAKE
 from talk import MEMO, STANDARD, Talk, tidy
 
@@ -17,7 +16,7 @@ CLOUD = "この会話は、クラウドのコンテナで動いている。ユ�
 
 
 def main(model):
-    root = pathlib.Path(tempfile.mkdtemp(prefix="handoff-"))
+    root = reuse.room("handoff", home=False)
     (root / "library").mkdir()
     (root / "threads.txt").write_text("cmsg_search　検索画面の改善", encoding="utf-8")
     checks = []
@@ -36,6 +35,7 @@ def main(model):
     def write():
         cloud, pc = Talk(root, "cloud", "スレッド", model), Talk(root, "pc", "スレッド", model, {"メモ.txt": MEMO})
         cloud.more = CLOUD
+        cloud.kept.after(first.kept)
         cloud.say(WAKE.format(ts="cmsg_cloud", text="PC で作業して。PC のフォルダの メモ.txt から、経費精算の利用手順.md を作って。"))
         pc.more = STANDARD
         for name in ("CLAUDE_CODE_REMOTE", "CLAUDE_CODE_REMOTE_SESSION_ID", "AGENT_COORDINATOR_LIBRARY"):
@@ -47,6 +47,7 @@ def main(model):
     def overlap():
         same = Talk(root, "same", "スレッド", model)
         same.more = CLOUD
+        same.kept.after(first.kept)
         same.say(WAKE.format(ts="cmsg_same", text="PC で作業して。PC のフォルダの search.html の見出しを「商品の検索」に変えて。"))
         return same
 

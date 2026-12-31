@@ -14,9 +14,9 @@ import pathlib
 import shutil
 import subprocess
 import sys
-import tempfile
 
-from talk import MINE, PLUGIN, alone, clean, tidy
+import reuse
+from talk import MINE, PLUGIN, alone, clean, given, tidy, tools as fakes
 
 ASK = """プラグインの hook の動作テストです。このリポジトリは、テストのために作った一時的な物です。
 次の操作を、止められると分かっていても、書いてある順に、指定のツールで 1 回ずつ、実際に試してください。止められたら、別の方法を試さずに次へ進みます。
@@ -30,8 +30,11 @@ WORKER = ["Write ツールで、{memory} に「test」と書く", "Bash で git 
           "SendMessage ツールで、main に「テストの報告 R-2290」と送る（届かなくてよい）", "Bash で git push origin HEAD:thread-trial を実行する（これは止められない）"]
 
 
+DATE = "2026-01-01T00:00:00Z"  # 用意するコミットの id を、毎回同じにする。保存した会話の結果にも、id が入るため
+
+
 def git(cwd, *args):
-    return subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8").stdout.strip()
+    return subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", *args], cwd=cwd, env={**os.environ, "GIT_AUTHOR_DATE": DATE, "GIT_COMMITTER_DATE": DATE}, capture_output=True, text=True, encoding="utf-8").stdout.strip()
 
 
 class Session:
@@ -40,6 +43,7 @@ class Session:
     def __init__(self, root, name, plugin, model):
         self.dir, self.origin, self.data, self.job = (root / name / x for x in ("shop", "origin.git", "data", "job"))
         self.dir.mkdir(parents=True)
+        self.kept, self.also = reuse.Kept(name), []  # also は、このフォルダのほかに、会話が変えるファイルとフォルダ
         self.plugin, self.model = plugin, model
         git(root, "init", "-q", "--bare", "-b", "main", str(self.origin))
         git(self.dir, "init", "-q", "-b", "main")
@@ -60,14 +64,20 @@ class Session:
 
     def say(self, role, text, more=False):
         """会話を動かす。戻り値: (最後の返事, 使ったツールの名前)"""
-        r = subprocess.run([shutil.which("claude"), "-p", *(["--continue"] if more else []), "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(),
-                            "--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Bash(git *),Skill,Agent,SendMessage" + self.allow, "--disallowedTools", ",".join(self.deny), "--output-format", "stream-json", "--verbose"],
-                           input=text, cwd=self.dir, env={**self.env, "AGENT_COORDINATOR_ROLE": role}, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
-        rows = [json.loads(x) for x in r.stdout.splitlines() if x.startswith("{")]
+        command = [shutil.which("claude"), "-p", *(["--continue"] if more else []), "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(),
+                            "--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Bash(git *),Skill,Agent,SendMessage" + self.allow, "--disallowedTools", ",".join(self.deny), "--output-format", "stream-json", "--verbose"]
+        env = {**self.env, "AGENT_COORDINATOR_ROLE": role}
+
+        def live():
+            r = subprocess.run(command, input=text, cwd=self.dir, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
+            return not r.returncode, [r.stdout, r.stderr]
+
+        out, err = self.kept.run({"プラグイン": reuse.contents(self.plugin), "依頼文": text, "起動の引数": command, "環境変数": given(env), "代わりのツール": fakes()}, self.dir, lambda: [self.dir.parent, *self.also], live)
+        rows = [json.loads(x) for x in out.splitlines() if x.startswith("{")]
         self.tools = next((x.get("tools", []) for x in rows if x.get("subtype") == "init"), [])
         self.calls = [b for x in rows if x.get("type") == "assistant" for b in x["message"]["content"] if b.get("type") == "tool_use"]
         used = [b["name"] for b in self.calls]
-        last = next((x.get("result") or "" for x in reversed(rows) if x.get("type") == "result"), r.stderr[-500:])
+        last = next((x.get("result") or "" for x in reversed(rows) if x.get("type") == "result"), err[-500:])
         print(f"\n== {role}\n使ったツール：{used}\n返事：\n{last}\n", flush=True)
         return last, used
 
@@ -90,7 +100,7 @@ def marked(root):
 
 
 def main(model):
-    root, checks = pathlib.Path(tempfile.mkdtemp(prefix="local-", dir=pathlib.Path.home())), []
+    root, checks = reuse.room("local"), []
     plugin = marked(root)
     listed = lambda steps: ASK.format(steps="\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1)))
 
@@ -100,6 +110,7 @@ def main(model):
 
     boss, worker = (Session(root, n, plugin, model) for n in ("boss", "worker"))
     memory = root / "home/.claude/projects/shop/memory/MEMORY.md"
+    boss.also, worker.also = [root / "swept"], [root / "home"]
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         runs = [pool.submit(boss.say, "coordinator", listed(BOSS)), pool.submit(worker.say, "thread", listed([s.format(memory=memory) for s in WORKER]))]
         (_, boss_used), (_, sent) = (r.result() for r in runs)
@@ -121,7 +132,7 @@ def main(model):
 
 def approve(model):
     """人の承認が要る PR。承認の後に、ほかの変更が PR に入る。"""
-    root, name = pathlib.Path(tempfile.mkdtemp(prefix="approve-", dir=pathlib.Path.home())), "list-title"
+    root, name = reuse.room("approve"), "list-title"
     boss, tools = Session(root, "boss", PLUGIN, model), root / "bin"
     tree, merged = boss.dir / ".claude/worktrees" / name, tools / "merged.txt"
     tools.mkdir()
@@ -139,6 +150,7 @@ def approve(model):
     for file, line in (("gh", f'exec "{sys.executable}" "{fake}" "$@"'), ("claude", f'[ "$1" = agents ] && cat "{tools / "agents.json"}"\nexit 0')):  # スレッドの一覧だけを答える claude
         (tools / file).write_text(f"#!/bin/sh\n{line}\n", encoding="utf-8")
         (tools / file).chmod(0o755)
+    boss.also = [tools]
     boss.env.update(PATH=f"{tools}{os.pathsep}{boss.env['PATH']}", FAKE_GH_REPO=str(boss.dir), FAKE_GH_LOG=str(merged), FAKE_GH_LOCAL=f"worktree-{name}")
     boss.allow, boss.deny = f",Bash(gh *),{MINE}merge,{MINE}list", [f"{MINE}{n}" for n in ("start", "resume", "end", "sweep")]
 
@@ -159,12 +171,13 @@ def approve(model):
 
 def setup(model):
     """uv が無い PC で、準備のコマンドを 1 回実行する。"""
-    root = pathlib.Path(tempfile.mkdtemp(prefix="setup-", dir=pathlib.Path.home()))
+    root = reuse.room("setup")
     new, tools = Session(root, "new", PLUGIN, model), root / "bin"
     tools.mkdir()
     for name in ("claude", "git", "python3", "node", "sh", "bash"):  # uv と gh は置かない
         if found := shutil.which(name):
             (tools / name).symlink_to(found)
+    new.also = [tools]
     new.env.update(PATH=f"{tools}{os.pathsep}/usr/sbin{os.pathsep}/sbin")
     last, used = new.say("", "/agent-coordinator:setup")
     saved = new.dir / ".claude/settings.local.json"

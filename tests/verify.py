@@ -3,7 +3,9 @@
 
 使い方：python3 tests/verify.py <検証> [モデル]（その検証を動かす。既定は sonnet。サインイン済みの claude が要る）
 　　　　python3 tests/verify.py --need <比べるブランチ> <コミット>（まだ必要な検証を JSON で出す。gh が要る）
+　　　　python3 tests/verify.py --report <フォルダ>（各検証が SMOKE_RESULT に書いた結果を、PR のコメントの文にまとめる）
 NG があれば、不合格（終了コード 1）にする。結果は、GitHub Actions の要約にも書く。
+会話の結果は SMOKE_STORE（既定は ~/.cache/agent-coordinator-verify）に保存し、条件が同じ会話では、モデルを動かさずに使う（reuse.py）。
 """
 import functools
 import json
@@ -12,6 +14,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -71,6 +74,7 @@ for script, scenes, args in (("smoke_rules.py", RULES, ("",)), ("smoke_choices.p
     for k, (title, talks, files, rows) in scenes.items():
         ITEMS[k] = (title, script, (*args, "handoff" if k == "handoffs" else k), files, talks)
         ROWS[k] = rows
+MANY = 2  # 使用量が見込みのこの倍数を超えたら、結果に印を付ける（後で原因を調べるため。止めはしない）
 TALK = 16  # 依頼 1 件で使うトークン（万）。2026 年 12 月 30 日の実測の平均
 
 
@@ -159,35 +163,62 @@ def passed(commit, title):
 
 
 def tokens(since):
-    """この検証の会話が使ったトークン（会話のログから数える）。戻り値: (会話の数, 入力, キャッシュの読み込み, キャッシュの書き込み, 出力)"""
-    talks, seen = 0, {}
+    """この検証の会話が使ったトークン（会話の記録から数える。保存した結果の分は、since より前なので入らない）。戻り値: (入力, キャッシュの読み込み, キャッシュの書き込み, 出力)"""
+    seen, start = {}, time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(since))
     for f in (pathlib.Path.home() / ".claude/projects").rglob("*.jsonl"):
-        if f.stat().st_mtime < since:
-            continue
-        talks += "subagents" not in f.parts
-        for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+        for line in f.read_text(encoding="utf-8", errors="replace").splitlines() if f.stat().st_mtime >= since else ():
             try:
-                message = json.loads(line).get("message") or {}
+                row = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(message, dict) and message.get("usage"):
+            message = row.get("message")
+            if isinstance(message, dict) and message.get("usage") and (row.get("timestamp") or "") >= start:
                 seen[message.get("id")] = message["usage"]  # 1 つの応答が複数の行に分かれるので、id ごとに最後の値を使う
-    return talks, *(sum(u.get(k) or 0 for u in seen.values()) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
+    return tuple(sum(u.get(k) or 0 for u in seen.values()) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
+
+
+def counts(result):
+    """(新しく動かした会話の数, 保存した結果だけを使った会話の数)。途中の依頼から動かした会話は、動かした方に数える"""
+    new = {x["name"] for x in result["talks"] if not x["reused"]}
+    return len(new), len({x["name"] for x in result["talks"]} - new)
+
+
+def told(result):
+    """検証 1 つの結果の説明（箇条書きの行）"""
+    used, guess, new = sum(result["tokens"]), result["guess"] * 10_000, [x for x in result["talks"] if not x["reused"]]
+    lines = ["新しく動かした会話 {} 件、保存した結果を使った会話 {} 件".format(*counts(result)),
+             f"使用量：約 {used / 10_000:.0f} 万トークン（見込み 約 {result['guess']} 万。うちキャッシュの読み込み {100 * result['tokens'][1] / used if used else 0:.0f}%）" + ("　⚠️ 見込みを大きく超えた" if used > guess * MANY else "")]
+    whys = {}
+    for x in new:
+        whys.setdefault(x["why"], []).append(x["name"])
+    return lines + [f"動かした理由：{why}：{'、'.join(dict.fromkeys(names))}" for why, names in whys.items()]
+
+
+def report(results):
+    """全部の検証の結果を、PR のコメントの文にまとめる"""
+    if not results:
+        return ""
+    used, new, reused = sum(sum(r["tokens"]) for r in results), *(sum(n) for n in zip(*map(counts, results)))
+    head = f"使用量：約 {used / 10_000:.0f} 万トークン（見込み 約 {sum(r['guess'] for r in results)} 万）。新しく動かした会話 {new} 件、保存した結果を使った会話 {reused} 件\n"
+    return head + "".join(f"\n**{r['title']}：{'合格' if r['ok'] else '不合格'}**\n" + "".join(f"- {x}\n" for x in (*r["ng"], *told(r))) for r in results)
 
 
 def main(item, model="sonnet"):
-    title, script, more, *_ = ITEMS[item]
-    began = time.time()
-    r = subprocess.run([sys.executable, str(HERE / script), model, *more], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    title, script, more, _, talks = ITEMS[item]
+    began, notes = time.time(), pathlib.Path(tempfile.mkdtemp(prefix="verify-")) / "talks.jsonl"
+    env = {**os.environ, "SMOKE_REPORT": str(notes), "SMOKE_STORE": str(pathlib.Path(os.environ.get("SMOKE_STORE") or pathlib.Path.home() / ".cache/agent-coordinator-verify") / item)}
+    r = subprocess.run([sys.executable, str(HERE / script), model, *more], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env)
     print(r.stdout, flush=True)
-    lines = [x for x in r.stdout.splitlines() if x.startswith("NG\t") or x.endswith("\tNG") or x.startswith("変更後\t0/")] or r.stdout.splitlines()[-3:]
-    talks, *used = tokens(began)
-    text = f"### {title}：{'不合格' if r.returncode else '合格'}\n\n" + "".join(f"- {x}\n".replace("\t", " ") for x in lines if r.returncode)
-    text += f"\n{(time.time() - began) / 60:.1f} 分、会話 {talks} 件、入力 {used[0]:,}、キャッシュの読み込み {used[1]:,}、キャッシュの書き込み {used[2]:,}、出力 {used[3]:,} トークン\n"
+    ng = [x.replace("\t", " ") for x in r.stdout.splitlines() if x.startswith("NG\t") or x.endswith("\tNG") or x.startswith("変更後\t0/")] or r.stdout.splitlines()[-3:]
+    result = {"title": title, "ok": not r.returncode, "ng": ng if r.returncode else [], "guess": talks * TALK, "tokens": tokens(began),
+              "talks": [json.loads(x) for x in notes.read_text(encoding="utf-8").splitlines()] if notes.exists() else []}
+    text = f"### {title}：{'合格' if result['ok'] else '不合格'}\n\n" + "".join(f"- {x}\n" for x in (*result["ng"], *told(result)))
+    text += "\n{:.1f} 分、入力 {:,}、キャッシュの読み込み {:,}、キャッシュの書き込み {:,}、出力 {:,} トークン\n".format((time.time() - began) / 60, *result["tokens"])
     print(text)
-    if os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-            f.write(text + "\n")
+    for name, body in (("GITHUB_STEP_SUMMARY", text + "\n"), ("SMOKE_RESULT", json.dumps(result, ensure_ascii=False))):
+        if os.environ.get(name):
+            with open(os.environ[name], "a", encoding="utf-8") as f:
+                f.write(body)
     return r.returncode
 
 
@@ -195,6 +226,8 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if sys.argv[1:2] == ["--need"] and len(sys.argv) == 4:
         print(json.dumps([{"item": k, "title": ITEMS[k][0], "tokens": ITEMS[k][4] * TALK} for k in need(*sys.argv[2:], passed)], ensure_ascii=False))
+    elif sys.argv[1:2] == ["--report"] and len(sys.argv) == 3:
+        print(report([json.loads(f.read_text(encoding="utf-8")) for f in sorted(pathlib.Path(sys.argv[2]).rglob("*.json"))]))
     elif len(sys.argv) > 1 and sys.argv[1] in ITEMS:
         sys.exit(main(*sys.argv[1:]))
     else:

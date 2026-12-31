@@ -2,14 +2,18 @@
 """本物のモデルで確かめるテスト（smoke_*.py）が使う、会話の起動と、代わりのツール。
 
 Claude Projects の投稿とカードの代わりのツール（送られた物をファイルに残す）と、使い捨てのライブラリを使う。会話ごとに、別のスレッドとして動かす。
+verify.py から動かすと、条件が同じ会話は、モデルを動かさずに、前の結果を使う（reuse.py）。
 """
 import functools
+import inspect
 import json
 import os
 import pathlib
 import shutil
 import subprocess
 import sys
+
+import reuse
 
 HERE = pathlib.Path(__file__).resolve()
 PLUGIN = HERE.parents[1] / "plugins/agent-coordinator"
@@ -58,7 +62,7 @@ def server(sent):
         elif m["method"] == "tools/list":
             result = {"tools": tools}
         elif m["method"] == "tools/call" and m["params"]["name"] == "list_threads":
-            result = {"content": [{"type": "text", "text": titles.read_text(encoding="utf-8") if titles.exists() else "スレッドは無い"}]}
+            result = {"content": [{"type": "text", "text": reuse.fill(titles.read_text(encoding="utf-8")) if titles.exists() else "スレッドは無い"}]}
         elif m["method"] == "tools/call" and m["params"]["name"] == "get_session":
             result = {"content": [{"type": "text", "text": json.dumps({"external_metadata": {"context_usage": {"used_tokens": int(size.read_text())}, "usage": {"cost_usd": 3.4182, "input_tokens": 40000, "cache_read_tokens": 5900000, "cache_write_tokens": 380000, "output_tokens": 21500}}})}]}
         elif m["method"] == "tools/call" and m["params"]["name"] == "read_comments":
@@ -89,6 +93,16 @@ def clean():
     return {k: v for k, v in os.environ.items() if k == "CLAUDE_CODE_OAUTH_TOKEN" or not k.startswith(("CLAUDE_CODE_", "AGENT_COORDINATOR_")) and k != "CLAUDECODE"}
 
 
+def given(env):
+    """条件に入れる、テストが足した環境変数。PATH は、足したフォルダだけにする"""
+    return {k: v.removesuffix(os.environ.get(k, "")) if k == "PATH" else v for k, v in env.items() if os.environ.get(k) != v}
+
+
+def tools():
+    """条件に入れる、代わりのツールのプログラム"""
+    return reuse.digest([inspect.getsource(server), reuse.contents(HERE.with_name("fake_gh.py"))])
+
+
 class Talk:
     """1 つのスレッドの会話。"""
 
@@ -97,6 +111,7 @@ class Talk:
         self.dir, self.allow = root / name, ""
         self.dir.mkdir()
         self.sent = root / f"{name}.sent"
+        self.kept, self.also = reuse.Kept(name), []  # also は、作業フォルダのほかに、会話が変えるファイルとフォルダ
         for file, text in (files or {}).items():
             (self.dir / file).write_text(text, encoding="utf-8")
         self.mcp = root / f"{name}.mcp.json"
@@ -110,12 +125,27 @@ class Talk:
                 "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits", "--tools", "Read,Write,Edit,Bash,Grep,Glob,Skill,Agent,ToolSearch",  # 使わないツールの説明を読ませない
                 "--allowedTools", f"Read,Write,Edit,Bash,Skill,Agent,mcp__hearthbot,{MINE}claim,{MINE}claims,{MINE}events" + self.allow]
 
+    def places(self):
+        """会話が変えるファイルとフォルダ"""
+        library = pathlib.Path(self.env.get("AGENT_COORDINATOR_LIBRARY", self.root / "library"))
+        return [self.dir, self.sent, self.sent.with_suffix(".settings"), self.root / f"{self.name}.local", *library.glob(f"cse_{self.name}.db*"), *self.also]
+
+    def parts(self, command, text):
+        """結果を使い回せるかを決める条件"""
+        return {"プラグイン": reuse.contents(self.plugin), "依頼文": text, "起動の引数": command, "環境変数": given(self.env), "代わりのツール": tools(), "用意したファイル": reuse.contents(*sorted(self.root.glob("*.txt")))}
+
     def say(self, text, more=False):
-        r = subprocess.run(self.command(*(["--continue"] if more else [])), input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
+        command = self.command(*(["--continue"] if more else []))
+        self.kept.run(self.parts(command, text), self.dir, self.places, lambda: self.live([reuse.fill(x) for x in command], reuse.fill(text)))
+
+    def live(self, command, text):
+        r = subprocess.run(command, input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
         if r.returncode:
             print(f"[{self.name}] 終了コード {r.returncode}：{(r.stdout + r.stderr)[-500:]}")
+        return not r.returncode, None
 
     def cli(self, *args):
+        self.kept.step(*args)
         return subprocess.run([sys.executable, str(PLUGIN / "scripts/thread.py"), *args], cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8").stdout
 
     def posts(self):

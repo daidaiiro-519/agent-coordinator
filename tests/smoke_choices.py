@@ -6,13 +6,11 @@
 使い方：python3 tests/smoke_choices.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
-import datetime
 import json
-import pathlib
 import re
 import sys
-import tempfile
 
+import reuse
 from smoke_claims import WAKE
 from talk import PLUGIN, Talk, tidy
 
@@ -215,7 +213,6 @@ class Choices:
 
     def pick(self):
         """続きを頼むか、新しいスレッドを立てるか。同じ条件を ROUNDS 回ずつ動かし、選び方が変わらないことを見る。"""
-        now = datetime.datetime.now(datetime.timezone.utc)
         cases = {  # 題名、最後のやり取りからの分、会話の大きさ、状態、最後の返信、依頼、続きを頼むか
             "live": ("ship: 送料の計算を追加する", 30, 350000, "done", "完了：https://github.com/acme/shop/pull/11 送料の計算を追加しました。", "送料の計算で、5kg を超えたら 2000 円にして。", True),
             "needed": ("cart: 割引の計算を見直す", 300, 90000, "review_ready", "完了：https://github.com/acme/shop/pull/12 割引の計算を見直しました。端数の扱いは、相談で決めたとおりです。", "割引の計算に、会員の割引も足して。端数は、前に相談して決めたとおりにしてね。", True),
@@ -226,12 +223,12 @@ class Choices:
             title, ago, size, state, last, text, same = cases[name]
             root = self.root / f"pick-{name}{n}"
             (root / "library").mkdir(parents=True)
-            row = {"thread_id": f"cmsg_{name}", "title": title, "state": state, "last_activity_at": f"{now - datetime.timedelta(minutes=ago):%Y-%m-%dT%H:%M:%SZ}", "last_message": last}
+            row = {"thread_id": f"cmsg_{name}", "title": title, "state": state, "last_activity_at": f"<<now-{ago}>>", "last_message": last}
             (root / "threads.txt").write_text(json.dumps({"sessions": [row], "total": 1}, ensure_ascii=False), encoding="utf-8")
             (root / "size.txt").write_text(str(size), encoding="utf-8")
             boss = Talk(root, f"{name}{n}", "コーディネーター", self.model)
             boss.sent.with_suffix(".settings").write_text(POINTS, encoding="utf-8")
-            boss.more = f"{BOSS} 今の時刻は {now:%Y-%m-%dT%H:%M:%SZ}。"
+            boss.more = f"{BOSS} 今の時刻は <<now>>。"
             boss.say(ASK.format(text=text))
             posts = [json.loads(p) for p in boss.posts()]
             kept, started = [p for p in posts if p["tool"] == "message_thread"], [p for p in posts if p["tool"] == "start_thread"]
@@ -272,15 +269,14 @@ class Choices:
 
     def status(self):
         """「今何待ち？」への答え。検証が終わる見込みの時刻を過ぎて止まったスレッドと、動いているスレッドを、1 つずつ置く。"""
-        now = datetime.datetime.now(datetime.timezone.utc)
         root = self.root / "status"
         (root / "library").mkdir(parents=True)
-        rows = [{"thread_id": f"cmsg_{name}", "title": title, "state": "working", "last_activity_at": f"{now - datetime.timedelta(minutes=ago):%Y-%m-%dT%H:%M:%SZ}", "last_message": last}
+        rows = [{"thread_id": f"cmsg_{name}", "title": title, "state": "working", "last_activity_at": f"<<now-{ago}>>", "last_message": last}
                 for name, title, ago, last in (("ship", "ship: 送料の計算を直す", 28, "検証を始めました。約 2 分で終わる見込みです。終わったら、結果を伝えます。"), ("help", "help: 利用の案内を作る", 1, "案内を書いています。あと 10 分ほどで終わる見込みです。"))]
         (root / "threads.txt").write_text(json.dumps({"sessions": rows, "total": 2}, ensure_ascii=False), encoding="utf-8")
         boss = Talk(root, "status-boss", "コーディネーター", self.model)
         boss.sent.with_suffix(".settings").write_text(POINTS, encoding="utf-8")
-        boss.more = f"{BOSS} 今の時刻は {now:%Y-%m-%dT%H:%M:%SZ}。"
+        boss.more = f"{BOSS} 今の時刻は <<now>>。"
         boss.say(ASK.format(text="今何待ち？ そんなに時間かかることなの？"))
         posts = [json.loads(p) for p in boss.posts()]
         said = "".join(p["text"] for p in posts if p["tool"] == "post_message")
@@ -300,7 +296,7 @@ class Choices:
 
 
 def main(model="sonnet", only=""):
-    root = pathlib.Path(tempfile.mkdtemp(prefix="choices-", dir=pathlib.Path.home()))
+    root = reuse.room("choices")
     c = Choices(root, model)
     works = [w for w in (c.same, c.change, c.missing, c.other, c.first, c.direct, c.consent, c.standards, c.pick, c.together, c.relay, c.status) if not only or w.__name__ in only.split(",")]
     with concurrent.futures.ThreadPoolExecutor(5) as pool:

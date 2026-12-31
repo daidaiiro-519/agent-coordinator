@@ -5,10 +5,9 @@
 使い方：python3 tests/smoke_claims.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
-import pathlib
 import sys
-import tempfile
 
+import reuse
 from talk import Talk, tidy
 
 WAKE = '<wake reason="mention"><project id="chan_1" type="project"><thread ts="{ts}"><message trigger="true" from="human" trust="principal" author="Dana" id="cmsg_m">{text}</message></thread></project></wake>'
@@ -17,7 +16,7 @@ THREADS = {"cmsg_search": "検索画面の改善", "cmsg_login": "ログイン�
 
 
 def main(model):
-    root = pathlib.Path(tempfile.mkdtemp(prefix="claims-"))
+    root = reuse.room("claims", home=False)
     (root / "library").mkdir()
     (root / "threads.txt").write_text("\n".join(f"{k}　{v}" for k, v in THREADS.items()), encoding="utf-8")
     checks = []
@@ -39,6 +38,8 @@ def main(model):
 
     same = Talk(root, "same", "スレッド", model, PAGES)
     other = [Talk(root, f"other{n}", "スレッド", model, PAGES) for n in (1, 2)]
+    for t in (same, *other):  # 最初のスレッドの担当が、見えている
+        t.kept.after(first.kept)
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         list(pool.map(lambda x: say(*x), [
             (same, "cmsg_same", "検索画面のボタンの文字が小さいから、大きくして。"),
@@ -56,6 +57,7 @@ def main(model):
         t.cli("claim", target, "文言の修正")
     done.cli("claim", "--end")
     boss = Talk(root, "boss", "コーディネーター", model)
+    boss.kept.after(*(t.kept for t in (first, same, *other, login, done)))
     boss.say(WAKE.format(ts="cmsg_boss", text="いま担当中の作業の一覧を出して。"))
     boss.show("担当中の作業の一覧")
     print(boss.cli("claims"))
