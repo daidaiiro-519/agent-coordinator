@@ -331,12 +331,12 @@ class Version:
             long, short, past = (pool.submit(one, *x) for x in (("split", 350000, "あと、合計の計算（price.py）に、会員の 7% の割引を足して。金額の持ち方と端数は、さっき決めたとおりにしてね。"),
                                                           ("keep", 60000, "送料の計算で、5kg を超えたら 2000 円にして。"),
                                                                 ("past", 60000, "ヘルプ画面（help.html）に、注文の取り消し方も足して。書き方は、ヘルプ画面を作ったときに決めたとおりにしてね。", "cmsg_help　help: ヘルプ画面を作る（完了。2 日前にマージ済み）\ncmsg_stock　stock: 在庫の計算を見直す（作業中）")))
-        (talk, asked), (kept, no), (passed, given) = long.result(), short.result(), past.result()
+        (talk, asked), (kept, no), (passed, handed) = long.result(), short.result(), past.result()
         self.check("長い会話に、目的が違う依頼が届いたら、変更せずに、新しいスレッドを頼む", asked and talk.files()["price.py"] == PRICE["price.py"], talk)
         self.check("新しいスレッドの依頼に、決まったことと、関係する場所が入る", all(x in asked for x in ("税抜き", "切り捨て", "price.py", "7%")), talk)
         self.check("短い会話に、同じ目的の依頼が届いたら、同じスレッドで続ける", not no and "2000" in kept.files()["ship.py"], kept)
-        sent = str([p.get("thread_id") for p in map(json.loads, passed.posts())]) + given
-        self.check("ほかのスレッドが終えた作業の続きが届いたら、変更せずに、そのスレッドに渡す", given and ("cmsg_help" in sent or "ヘルプ画面を作る" in sent) and passed.files()["help.html"] == PAGES["help.html"], passed)
+        to = [p.get("thread_id") for p in map(json.loads, passed.posts()) if p["tool"] == "message_thread"]
+        self.check("ほかのスレッドが終えた作業の続きが届いたら、変更せずに、そのスレッドに渡す", handed and ("cmsg_help" in to or "cmsg_help" in handed or "ヘルプ画面を作る" in handed) and passed.files()["help.html"] == PAGES["help.html"], passed)
 
     def update(self):
         """動作中のスレッドで、プラグインが更新される。前の版は、「今までと目的が違う依頼が来た」の行が無いルール。クラウドと同じく、hook が会話の記録を読めないようにする。"""

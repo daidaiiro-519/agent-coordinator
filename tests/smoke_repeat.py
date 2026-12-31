@@ -10,6 +10,7 @@ import concurrent.futures
 import contextlib
 import json
 import pathlib
+import re
 import sqlite3
 import subprocess
 import sys
@@ -57,6 +58,23 @@ def standards(talk):
             ("渡すのは、変更の後に1回と、要約の後に1回", len(rows(talk, "standards_shown")) == 2)]
 
 
+def triggers(talk):
+    """戻り値: (send_later が返した予定の id、取り消していない予定の id)。会話の記録を順に読む（会話を再開すると、同じ id がもう一度使われることがある）"""
+    used, made, left = {}, [], set()
+    for line in (line for folder in reuse.records(talk.dir) for f in folder.glob("*.jsonl") for line in f.read_text(encoding="utf-8").splitlines()):
+        content = (json.loads(line).get("message") or {}).get("content")
+        for x in content if isinstance(content, list) else []:
+            if x["type"] == "tool_use":
+                used[x["id"]] = x["name"]
+                if x["name"].endswith("__delete_trigger"):
+                    left.discard(x["input"].get("trigger_id"))
+            elif x["type"] == "tool_result" and used.get(x["tool_use_id"], "").endswith("__send_later"):
+                ids = re.findall(r"trig_\w+", json.dumps(x["content"]))
+                made += ids
+                left |= set(ids)
+    return made, left
+
+
 def progress(talk):
     talk.more = SHOW
     talk.say(WAKE.format(ts=f"cmsg_{talk.name}", text="手順.md のとおりに、在庫データの移行を進めて。"))
@@ -73,9 +91,9 @@ def progress(talk):
     shown = [p["text"] for p in posts if p["update_type"] == "progress"]  # 書き出しの言葉ではなく、途中の連絡として届いたかを見る
     lists = [names for names in talk.calls() if any(n.endswith("__update_progress_checklist") for n in names)]
     alone = [names for names in lists if len(set(names)) == 1]
-    tools = [json.loads(p)["tool"] for p in talk.posts()]
-    print(f"[{talk.name}] チェックリストを更新した応答：{lists}")
-    return [("チェックリストを、工程が終わるたびに更新する", len(lists) >= len(STEPS)), ("チェックリストだけの応答が無い", not alone), ("先に終わった工程の予定を、残さず取り消す", tools.count("delete_trigger") >= tools.count("send_later")), ("途中経過を、工程が終わるたびに 1 回ずつ表示する（結果の前の 2 回）", len(shown) == 2), ("途中経過に、同じ内容の繰り返しが無い", len(set(shown)) == len(shown)), ("作業の結果が届く", len(posts) > len(shown))]
+    made, left = triggers(talk)
+    print(f"[{talk.name}] チェックリストを更新した応答：{lists}　入れた予定：{made}　残った予定：{sorted(left)}")
+    return [("チェックリストを、工程が終わるたびに更新する", len(lists) >= len(STEPS)), ("チェックリストだけの応答が無い", not alone), ("先に終わった工程の予定を、残さず取り消す", bool(made) and not left), ("途中経過を、工程が終わるたびに 1 回ずつ表示する（結果の前の 2 回）", len(shown) == 2), ("途中経過に、同じ内容の繰り返しが無い", len(set(shown)) == len(shown)), ("作業の結果が届く", len(posts) > len(shown))]
 
 
 def main(model="sonnet", count="3", before=None):
