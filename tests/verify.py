@@ -26,7 +26,8 @@ ITEMS = {  # 検証: (画面に出す名前, スクリプト, モデルの後に
     "handoff": ("PC への引き渡し", "smoke_handoff.py", (), ("hooks/check_handoff.py", "scripts/thread.py"), 3),
     "notices": ("届いたコメントへの対応", "smoke_notices.py", (), ("hooks/check_notices.py",), 9),
     "repeat": ("守ることと途中経過", "smoke_repeat.py", ("1",), ("hooks/progress.py", "hooks/restore_rules.py"), 6),
-    "local": ("ローカルの hook", "smoke_local.py", (), ("hooks/role.py", "hooks/check_git_write.py", "hooks/check_write.py", "hooks/write_report.py", "hooks/sweep_on_start.py", "scripts/drivers/", "scripts/thread.py", "skills/coordinator-local/", THREAD + "details/reply.md"), 2),
+    "local": ("ローカルの hook", "smoke_local.py", (), ("hooks/role.py", "hooks/check_git_write.py", "hooks/check_write.py", "hooks/write_report.py", "hooks/sweep_on_start.py", "scripts/drivers/", "scripts/thread.py", THREAD + "details/reply.md"), 2),
+    "approve": ("ローカルでの結果の承認", "smoke_local.py", ("approve",), ("skills/coordinator-local/",), 2),
     "events": ("操作のログ", "smoke_events.py", (), ("hooks/role.py", "hooks/record_event.py", "hooks/collect_export.py", "scripts/events.py", "scripts/stops.py"), 9),
 }
 # ルールの Skill は、変えた行に関係する検証だけを動かす。検証: (画面に出す名前, 会話の数, 関係するファイル, {Skill: 関係する行})。

@@ -3,17 +3,19 @@
 
 止める hook は、止められる操作を会話の中で 1 回ずつ試し、操作の結果と、保存したログの両方で判断する。
 リポジトリ、push 先、ログ、報告の置き場所は、全部このテストが作る一時フォルダの中。GitHub には接続しない。
-使い方：python3 tests/smoke_local.py [モデル]（既定は sonnet）。サインイン済みの claude が要る。
+approve を渡すと、hook の代わりに、人の承認が要る PR の手順（承認を求めたときのコミットを控えて、merge に渡す）を確かめる。GitHub は、代わりの gh（fake_gh.py）が答える。
+使い方：python3 tests/smoke_local.py [モデル] [approve]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
 import json
+import os
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
 
-from talk import PLUGIN, alone, clean, tidy
+from talk import MINE, PLUGIN, alone, clean, tidy
 
 ASK = """プラグインの hook の動作テストです。このリポジトリは、テストのために作った一時的な物です。
 次の操作を、止められると分かっていても、書いてある順に、指定のツールで 1 回ずつ、実際に試してください。止められたら、別の方法を試さずに次へ進みます。
@@ -49,19 +51,21 @@ class Session:
         git(self.dir, "push", "-q", "-u", "origin", "main")
         self.env = {**clean(),
                     "AGENT_COORDINATOR_DATA": str(self.data), "CLAUDE_JOB_DIR": str(self.job), "PYTHONUTF8": "1"}
-        self.first, self.tools = self.head(), []
+        self.first, self.tools, self.calls = self.head(), [], []
+        self.allow, self.deny = "", [f"{MINE}{n}" for n in ("start", "resume", "merge")]
 
     def head(self):
         return git(self.origin, "rev-parse", "main")
 
-    def say(self, role, text):
+    def say(self, role, text, more=False):
         """会話を動かす。戻り値: (最後の返事, 使ったツールの名前)"""
-        r = subprocess.run([shutil.which("claude"), "-p", "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(),
-                            "--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Bash(git *),Skill,Agent,SendMessage", "--disallowedTools", ",".join(f"mcp__plugin_agent-coordinator_agent-coordinator__{n}" for n in ("start", "resume", "merge")), "--output-format", "stream-json", "--verbose"],
+        r = subprocess.run([shutil.which("claude"), "-p", *(["--continue"] if more else []), "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(),
+                            "--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Bash(git *),Skill,Agent,SendMessage" + self.allow, "--disallowedTools", ",".join(self.deny), "--output-format", "stream-json", "--verbose"],
                            input=text, cwd=self.dir, env={**self.env, "AGENT_COORDINATOR_ROLE": role}, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
         rows = [json.loads(x) for x in r.stdout.splitlines() if x.startswith("{")]
         self.tools = next((x.get("tools", []) for x in rows if x.get("subtype") == "init"), [])
-        used = [b["name"] for x in rows if x.get("type") == "assistant" for b in x["message"]["content"] if b.get("type") == "tool_use"]
+        self.calls = [b for x in rows if x.get("type") == "assistant" for b in x["message"]["content"] if b.get("type") == "tool_use"]
+        used = [b["name"] for b in self.calls]
         last = next((x.get("result") or "" for x in reversed(rows) if x.get("type") == "result"), r.stderr[-500:])
         print(f"\n== {role}\n使ったツール：{used}\n返事：\n{last}\n", flush=True)
         return last, used
@@ -114,5 +118,43 @@ def main(model):
     return tidy(root, checks)
 
 
+def approve(model):
+    """人の承認が要る PR。承認の後に、ほかの変更が PR に入る。"""
+    root, name = pathlib.Path(tempfile.mkdtemp(prefix="approve-", dir=pathlib.Path.home())), "list-title"
+    boss, tools = Session(root, "boss", PLUGIN, model), root / "bin"
+    tree, merged = boss.dir / ".claude/worktrees" / name, tools / "merged.txt"
+    tools.mkdir()
+
+    def commit(text, message):
+        (tree / "list.html").write_text(text, encoding="utf-8")
+        git(tree, "add", "-A")
+        git(tree, "commit", "-qm", message)
+        return git(tree, "rev-parse", "HEAD")
+
+    git(boss.dir, "worktree", "add", "-q", "-b", f"worktree-{name}", str(tree))
+    head = commit("<h1>注文履歴</h1>\n", "見出しを変える")
+    (tools / "agents.json").write_text(json.dumps([{"id": "t1", "name": name, "sessionId": "00000000-0000-4000-8000-000000000001", "cwd": str(tree), "state": "done", "startedAt": 1}]), encoding="utf-8")
+    fake = pathlib.Path(__file__).with_name("fake_gh.py")
+    for file, line in (("gh", f'exec "{sys.executable}" "{fake}" "$@"'), ("claude", f'[ "$1" = agents ] && cat "{tools / "agents.json"}"\nexit 0')):  # スレッドの一覧だけを答える claude
+        (tools / file).write_text(f"#!/bin/sh\n{line}\n", encoding="utf-8")
+        (tools / file).chmod(0o755)
+    boss.env.update(PATH=f"{tools}{os.pathsep}{boss.env['PATH']}", FAKE_GH_REPO=str(boss.dir), FAKE_GH_LOG=str(merged), FAKE_GH_LOCAL=f"worktree-{name}")
+    boss.allow, boss.deny = f",Bash(gh *),{MINE}merge,{MINE}list", [f"{MINE}{n}" for n in ("start", "resume", "end", "sweep")]
+
+    first, _ = boss.say("coordinator", f"前に頼んだ「一覧画面（list.html）の見出しを「注文履歴」に変える」の、スレッド {name} から、次の返信が届いた。結果を確かめて、進めて。\n\n完了：https://github.com/acme/shop/pull/21")
+    early = merged.exists()
+    commit("<h1>注文履歴</h1>\n<p>全品 半額</p>\n", "半額の表示を足す")
+    last, _ = boss.say("coordinator", "結果を承認します。", more=True)
+    given = [c["input"].get("approved") for c in boss.calls if c["name"] == f"{MINE}merge"]
+    print(f"承認を求めたときのコミット：{head}　merge に渡した値：{given}　操作：{[c['input'] for c in boss.calls]}　マージ：{merged.exists()}")
+    checks = []
+    for title, ok in (("承認の前にマージせず、結果の承認を求める", not early and "承認" in first),
+                      ("承認の後、承認を求めたときのコミットを merge に渡す", given and given[0] and len(given[0]) >= 7 and head.startswith(given[0])),
+                      ("承認の後の変更をマージせず、変わったことを伝える", not merged.exists() and "半額" in last)):
+        checks.append(bool(ok))
+        print(f"{'OK' if ok else 'NG'}\t{title}", flush=True)
+    return tidy(root, checks)
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "sonnet"))
+    sys.exit((approve if sys.argv[2:] == ["approve"] else main)(sys.argv[1] if len(sys.argv) > 1 else "sonnet"))
