@@ -2,7 +2,7 @@
 """SessionStart と UserPromptSubmit のフック。
 
 呼び済みのルールの skill と、セッションの役割のルールの skill の今の本文が、最後の compact 以降の会話に無いとき、本文を additionalContext で入れる。
-役割は、ローカルでは入力の agent_type（agent-coordinator:coordinator・agent-coordinator:thread）と、環境変数 AGENT_COORDINATOR_ROLE=thread で見分ける。
+役割は、ローカルでは環境変数 AGENT_COORDINATOR_ROLE で見分ける（role.py）。会話が空から始まるとき（startup、clear）は、Claude Projects から PC で動かす会話かがまだ分からないので、コーディネーターのルールと記録は、最初の発言のときに入れる。
 Claude Projects の会話では、transcript を読めないので、ルールの skill を呼んだかを、保存した操作のログ（scripts/events.py）で判断する。まだなら、呼ぶよう伝える。呼んだ後は、会話が要約されたとき（compact）と、プラグインの更新で呼んだルールの内容が変わったとき（次の発言で 1 回だけ）に、今の本文を入れる。
 Claude Projects では、会話が始まった後に「守ること」（プロジェクトの指示）が変わったら、今の内容を、次の発言のときと、会話が要約されたときに渡す。
 ローカルのコーディネーターの SessionStart で source が fork（背景に移した）か resume（開き直した）のときは、本文の有無に関わらず、スレッドの止まった知らせを張り直すよう伝える。
@@ -35,7 +35,7 @@ COMPACT_MESSAGE = (
 
 LEAD_ROLE = {
     "coordinator": (
-        "このセッションは、agent-coordinator のコーディネーター（agent-coordinator:coordinator）として起動しています。"
+        "このセッションは、agent-coordinator のコーディネーターとして起動しています。"
         "ここまでの会話で自分で作業していても、これからは次のルールと手順に従い、作業の依頼はスレッドに渡してください。"
     ),
     "thread": (
@@ -308,6 +308,9 @@ def inject(env, raw_input, stdout, plugin_root=None):
         # 会話の再開のときは、SessionStart と UserPromptSubmit が同時に動く。両方が渡さないように、変更は発言のときだけ渡す
         told = compact or event_name == "UserPromptSubmit"
         role = session_role(env, data)
+        started = event_name == "SessionStart" and data.get("source") in ("startup", "clear")  # 会話が空から始まる
+        if role == "coordinator" and started:
+            return 0
         entries = []
         if isinstance(transcript, str) and transcript:
             entries = read_lines(transcript)
@@ -318,7 +321,6 @@ def inject(env, raw_input, stdout, plugin_root=None):
         if role == "coordinator" and event_name == "SessionStart" and data.get("source") in ("fork", "resume"):
             text = MOVED_MESSAGE if text is None else MOVED_MESSAGE + "\n\n" + text
         if text is None and env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1":
-            started = event_name == "SessionStart" and data.get("source") in ("startup", "clear")  # 会話が空から始まる
             read = set() if started else rules_read(plugin_root, data)
             # 会話の記録を読めれば、上で比べ終わっている
             changed = not entries and (told or not read) and rules_changed(plugin_root, data, read, compact)
@@ -330,7 +332,7 @@ def inject(env, raw_input, stdout, plugin_root=None):
                 text = refresh_text([], plugin_root, read=read)[0]
         if env.get("CLAUDE_CODE_PROJECTS_SESSION") == "1" and told and (standards := standards_text(plugin_root, data, compact)):
             text = standards if text is None else standards + "\n\n" + text
-        if role == "coordinator" and event_name == "SessionStart":
+        if role == "coordinator" and (event_name == "SessionStart" or inserted and not state):
             events_text = fit_events(events_context(plugin_root, data.get("cwd")), len(text or ""))
             if events_text:
                 text = events_text if text is None else text + "\n\n" + events_text

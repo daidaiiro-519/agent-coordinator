@@ -1,10 +1,10 @@
 ---
 name: "coordinator-local"
-description: "コーディネーターのローカル（Claude Code CLI）での手順。agent 定義に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。"
+description: "コーディネーターのローカル（Claude Code CLI）での手順。hook に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。"
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# コーディネーターのローカルの手順（版 0.75.0）
+# コーディネーターのローカルの手順（版 0.76.0）
 
 ## 目的
 
@@ -41,7 +41,7 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 | `follow` の答えが `send` | `SendMessage` で、スレッドの名前あてに送る |
 | `follow` の答えが `resume` | ツール `resume` を呼ぶ |
 | `follow` の答えが `new`（キャッシュの期限が切れている） | coordinator-rules の判断で決める。同じスレッドなら、理由に出る方法で頼み、新しく立てるなら、前の PR と報告の場所を依頼文に書いて、別の名前で立てる |
-| 使う Agent が、ユーザーの指定にも要点にも無い | Agent の一覧の description から、目的の作業を受け持つ Agent を選び、無ければ `agent-coordinator:thread` を使う |
+| 使う Agent が、ユーザーの指定にも要点にも無い | Agent の一覧の description から、目的の作業を受け持つ Agent を選び、無ければ Agent を渡さない |
 | memory が使えず、要点を書けない | 別の場所に書かず、ユーザーに伝えて、扱いを聞く |
 | MCP のツールが使えない | 同じ名前のコマンドを `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py` で実行する（引数は `thread.py help`） |
 | 返信が、スレッドからのエスカレーション | coordinator-rules の判断で答えを決め、`SendMessage` でスレッドの名前あてに答える |

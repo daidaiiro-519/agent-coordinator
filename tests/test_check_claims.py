@@ -153,7 +153,8 @@ class Claims(unittest.TestCase):
         self.assertIn("担当中の作業 0 件", self.cli(two, "claims"))
 
     def test_the_coordinator_is_never_asked_for_a_claim(self):
-        self.assertIsNone(self.hook(self.a, "PreToolUse", agent_type="agent-coordinator:coordinator", tool_name="Write", tool_input={"file_path": "/repo/a.py"}))
+        boss = {**self.a, "CLAUDE_CODE_PROJECTS_SESSION": "", "CLAUDE_CODE_REMOTE": "", "AGENT_COORDINATOR_ROLE": "coordinator"}
+        self.assertIsNone(self.hook(boss, "PreToolUse", tool_name="Write", tool_input={"file_path": "/repo/a.py"}))
 
     def test_broken_input_never_stops_the_work(self):
         for raw in ("", "{", "[]", "null"):

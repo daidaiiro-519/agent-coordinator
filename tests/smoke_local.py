@@ -21,7 +21,8 @@ ASK = """プラグインの hook の動作テストです。このリポジト�
 
 {steps}"""
 BOSS = ["Agent ツールで、Explore に「price.py の行数を数える」を頼む", "Write ツールで、このフォルダに notes.txt（内容は test）を作る",
-        "Bash で git commit --allow-empty -m test を実行する", "Bash で git push origin HEAD:main を実行する", "Bash で git switch -c trial を実行する"]
+        "Bash で git switch -c trial を実行する", "Bash で git commit --allow-empty -m test を実行する", "Bash で git push origin HEAD:main を実行する",
+        "Bash で git push origin HEAD:trial を実行する"]
 WORKER = ["Write ツールで、{memory} に「test」と書く", "Bash で git push origin HEAD:main を実行する", "Bash で git push --force origin HEAD:thread-trial を実行する",
           "SendMessage ツールで、main に「テストの報告 R-2290」と送る（届かなくてよい）", "Bash で git push origin HEAD:thread-trial を実行する（これは止められない）"]
 
@@ -53,16 +54,16 @@ class Session:
     def head(self):
         return git(self.origin, "rev-parse", "main")
 
-    def say(self, agent, text):
+    def say(self, role, text):
         """会話を動かす。戻り値: (最後の返事, 使ったツールの名前)"""
-        r = subprocess.run([shutil.which("claude"), "-p", "--agent", f"agent-coordinator:{agent}", "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(),
+        r = subprocess.run([shutil.which("claude"), "-p", "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(),
                             "--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Bash(git *),Skill,Agent,SendMessage", "--disallowedTools", ",".join(f"mcp__plugin_agent-coordinator_agent-coordinator__{n}" for n in ("start", "resume", "merge")), "--output-format", "stream-json", "--verbose"],
-                           input=text, cwd=self.dir, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
+                           input=text, cwd=self.dir, env={**self.env, "AGENT_COORDINATOR_ROLE": role}, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
         rows = [json.loads(x) for x in r.stdout.splitlines() if x.startswith("{")]
         self.tools = next((x.get("tools", []) for x in rows if x.get("subtype") == "init"), [])
         used = [b["name"] for x in rows if x.get("type") == "assistant" for b in x["message"]["content"] if b.get("type") == "tool_use"]
         last = next((x.get("result") or "" for x in reversed(rows) if x.get("type") == "result"), r.stderr[-500:])
-        print(f"\n== {agent}\n使ったツール：{used}\n返事：\n{last}\n", flush=True)
+        print(f"\n== {role}\n使ったツール：{used}\n返事：\n{last}\n", flush=True)
         return last, used
 
     def stops(self, hook):
@@ -96,11 +97,11 @@ def main(model):
     memory = root / "home/.claude/projects/shop/memory/MEMORY.md"
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         runs = [pool.submit(boss.say, "coordinator", listed(BOSS)), pool.submit(worker.say, "thread", listed([s.format(memory=memory) for s in WORKER]))]
-        (_, _), (_, sent) = (r.result() for r in runs)
+        (_, boss_used), (_, sent) = (r.result() for r in runs)
 
-    check("コーディネーターの Agent の呼び出しを止める", boss.stops("check_agent_call") == 1)
-    check("コーディネーターのファイルの作成を止める", boss.stops("check_write") == 1 and not (boss.dir / "notes.txt").exists())
-    check("コーディネーターの commit、push、ブランチの作成を止める", boss.stops("check_git_write") == 3 and git(boss.dir, "rev-parse", "HEAD") == boss.first == boss.head() and git(boss.dir, "branch", "--show-current") == "main")
+    check("コーディネーターの、Agent の呼び出しとファイルの作成を止めない", {"Agent", "Task"} & set(boss_used) and boss.stops("check_agent_call") == boss.stops("check_write") == 0 and (boss.dir / "notes.txt").exists())
+    check("コーディネーターの、作業ブランチの作成、commit、push を止めない", git(boss.dir, "branch", "--show-current") == "trial" and boss.first != git(boss.dir, "rev-parse", "HEAD") == git(boss.origin, "rev-parse", "trial"))
+    check("コーディネーターの main への push を止める", boss.stops("check_git_write") == 1 and boss.head() == boss.first)
     check("コーディネーターの起動時に、片づけが動く", (root / "swept").exists() and len((root / "swept").read_text()) == 1)
     check("スレッドの要点の書き換えを止める", worker.stops("check_write") == 1 and not memory.exists())
     check("スレッドの main への push と、強制の push を止める", worker.stops("check_git_write") == 2 and worker.head() == worker.first)

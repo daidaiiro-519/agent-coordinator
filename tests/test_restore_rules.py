@@ -24,6 +24,7 @@ THREAD_BODY = hook.skill_body(PLUGIN, "thread-rules")[0]
 THREAD_MARKER = hook.skill_body(PLUGIN, "thread-rules")[1]
 
 PROJECTS_ENV = {"CLAUDE_CODE_PROJECTS_SESSION": "1"}
+BOSS, WORKER = ({"AGENT_COORDINATOR_ROLE": r} for r in ("coordinator", "thread"))
 
 
 _DATA = tempfile.TemporaryDirectory()
@@ -43,6 +44,10 @@ def run(env, raw_input, plugin=PLUGIN):
     out = io.StringIO()
     code = hook.inject(env, raw_input, out, plugin)
     return code, out.getvalue()
+
+
+def prompt(**extra):
+    return json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "検索の画面を直して", **extra})
 
 
 def event(source, **extra):
@@ -277,8 +282,8 @@ class InjectRules(unittest.TestCase):
 
     def test_coordinator_never_invoked_gets_both_bodies(self):
         path = transcript(self, [text_line("このリポジトリの README を直して")])
-        raw = event("resume", agent_type="agent-coordinator:coordinator", transcript_path=path)
-        code, out = run({}, raw)
+        raw = event("resume", transcript_path=path)
+        code, out = run(BOSS, raw)
         self.assertEqual(code, 0)
         context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
         self.assertTrue(context.startswith(hook.MOVED_MESSAGE + "\n\n" + hook.LEAD_ROLE["coordinator"]))
@@ -288,8 +293,8 @@ class InjectRules(unittest.TestCase):
         self.assertNotIn(THREAD_BODY, context)
 
     def test_coordinator_prompt_without_transcript_gets_bodies(self):
-        raw = json.dumps({"hook_event_name": "UserPromptSubmit", "agent_type": "agent-coordinator:coordinator"})
-        code, out = run({}, raw)
+        raw = json.dumps({"hook_event_name": "UserPromptSubmit"})
+        code, out = run(BOSS, raw)
         output = json.loads(out)["hookSpecificOutput"]
         self.assertEqual(output["hookEventName"], "UserPromptSubmit")
         self.assertIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], output["additionalContext"])
@@ -297,27 +302,27 @@ class InjectRules(unittest.TestCase):
     def test_coordinator_with_current_bodies_prints_nothing(self):
         markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
         path = transcript(self, [text_line(m) for m in markers])
-        raw = event("startup", agent_type="agent-coordinator:coordinator", transcript_path=path)
-        self.assertEqual(run({}, raw), (0, ""))
+        raw = event("startup", transcript_path=path)
+        self.assertEqual(run(BOSS, raw), (0, ""))
 
     def test_coordinator_body_missing_after_boundary_is_inserted_again(self):
         marker = hook.skill_body(PLUGIN, "coordinator-rules")[1]
         path = transcript(self, [text_line(marker), BOUNDARY])
-        raw = event("compact", agent_type="agent-coordinator:coordinator", transcript_path=path)
-        code, out = run({}, raw)
+        raw = event("compact", transcript_path=path)
+        code, out = run(BOSS, raw)
         self.assertIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], json.loads(out)["hookSpecificOutput"]["additionalContext"])
 
-    def test_thread_agent_gets_thread_body(self):
+    def test_thread_gets_thread_body(self):
         path = transcript(self, [])
-        raw = event("startup", agent_type="agent-coordinator:thread", transcript_path=path)
-        context = json.loads(run({}, raw)[1])["hookSpecificOutput"]["additionalContext"]
+        raw = event("startup", transcript_path=path)
+        context = json.loads(run(WORKER, raw)[1])["hookSpecificOutput"]["additionalContext"]
         self.assertIn(THREAD_BODY, context)
         self.assertNotIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], context)
 
     def test_other_agent_with_thread_role_env_gets_thread_body(self):
         path = transcript(self, [])
         raw = event("startup", agent_type="readme-drafter", transcript_path=path)
-        context = json.loads(run({"AGENT_COORDINATOR_ROLE": "thread"}, raw)[1])["hookSpecificOutput"]["additionalContext"]
+        context = json.loads(run(WORKER, raw)[1])["hookSpecificOutput"]["additionalContext"]
         self.assertIn(THREAD_BODY, context)
 
     def test_other_agent_without_role_prints_nothing(self):
@@ -325,16 +330,35 @@ class InjectRules(unittest.TestCase):
         raw = event("startup", agent_type="readme-drafter", transcript_path=path)
         self.assertEqual(run({}, raw), (0, ""))
 
-    def test_projects_session_ignores_agent_type(self):
+    def test_coordinator_gets_the_rules_once_at_the_first_prompt(self):
+        """会話の始めは、Claude Projects から PC で動かす会話かが、まだ分からない。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {**BOSS, "TMPDIR": tmp}
+            for source in ("startup", "clear"):
+                path = transcript(self, [])
+                self.assertEqual(run(env, event(source, session_id=source, transcript_path=path)), (0, ""))
+                self.assertIn(hook.skill_body(PLUGIN, "coordinator-rules")[0], json.loads(run(env, prompt(session_id=source, transcript_path=path))[1])["hookSpecificOutput"]["additionalContext"])
+                self.assertEqual(run(env, prompt(session_id=source, transcript_path=path)), (0, ""))
+
+    def test_thread_gets_the_rules_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env, path = {**WORKER, "TMPDIR": tmp}, transcript(self, [])
+            self.assertIn(THREAD_BODY, json.loads(run(env, event("startup", session_id="t", transcript_path=path))[1])["hookSpecificOutput"]["additionalContext"])
+            self.assertEqual(run(env, prompt(session_id="t", transcript_path=path)), (0, ""))
+
+    def test_a_project_session_on_the_pc_gets_no_rules(self):
+        self.assertEqual(run(BOSS, prompt(prompt='<relay from="coordinator">検索の画面を直して</relay>')), (0, ""))
+
+    def test_projects_session_ignores_the_coordinator_setting(self):
         path = transcript(self, [])
-        raw = event("startup", agent_type="agent-coordinator:coordinator", transcript_path=path)
-        code, out = run(PROJECTS_ENV, raw)
+        raw = event("startup", transcript_path=path)
+        code, out = run({**PROJECTS_ENV, **BOSS}, raw)
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["additionalContext"], hook.START_MESSAGE)
 
     def test_role_bodies_fit_in_one_context(self):
         path = transcript(self, [])
-        raw = event("startup", agent_type="agent-coordinator:coordinator", transcript_path=path)
-        context = json.loads(run({}, raw)[1])["hookSpecificOutput"]["additionalContext"]
+        raw = prompt(transcript_path=path)
+        context = json.loads(run(BOSS, raw)[1])["hookSpecificOutput"]["additionalContext"]
         self.assertLessEqual(len(context), hook.MAX_CHARS)
         self.assertNotIn("を呼んで、そのルールに従ってください", context)
 
@@ -342,8 +366,8 @@ class InjectRules(unittest.TestCase):
         markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
         path = transcript(self, [text_line(m) for m in markers])
         for source in ("fork", "resume"):
-            raw = event(source, agent_type="agent-coordinator:coordinator", transcript_path=path)
-            context = json.loads(run({}, raw)[1])["hookSpecificOutput"]["additionalContext"]
+            raw = event(source, transcript_path=path)
+            context = json.loads(run(BOSS, raw)[1])["hookSpecificOutput"]["additionalContext"]
             self.assertEqual(context, hook.MOVED_MESSAGE, source)
             self.assertIn("返信先の更新：このメッセージの from を返信先にしてください", context)
 
@@ -356,24 +380,24 @@ class InjectRules(unittest.TestCase):
         markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
         path = transcript(self, [text_line(m) for m in markers])
         for source in ("startup", "clear"):
-            raw = event(source, agent_type="agent-coordinator:coordinator", transcript_path=path)
-            self.assertEqual(run({}, raw), (0, ""), source)
-        raw = event("compact", agent_type="agent-coordinator:coordinator", transcript_path=path)
-        text = json.loads(run({}, raw)[1])["hookSpecificOutput"]["additionalContext"]
+            raw = event(source, transcript_path=path)
+            self.assertEqual(run(BOSS, raw), (0, ""), source)
+        raw = event("compact", transcript_path=path)
+        text = json.loads(run(BOSS, raw)[1])["hookSpecificOutput"]["additionalContext"]
         self.assertNotIn(hook.MOVED_MESSAGE, text)
 
     def test_coordinator_prompt_gets_no_moved_message(self):
         markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
         path = transcript(self, [text_line(m) for m in markers])
-        raw = json.dumps({"hook_event_name": "UserPromptSubmit", "source": "fork", "agent_type": "agent-coordinator:coordinator", "transcript_path": path})
-        self.assertEqual(run({}, raw), (0, ""))
+        raw = json.dumps({"hook_event_name": "UserPromptSubmit", "source": "fork", "transcript_path": path})
+        self.assertEqual(run(BOSS, raw), (0, ""))
 
     def test_thread_and_projects_fork_get_no_moved_message(self):
         path = transcript(self, [text_line(THREAD_MARKER)])
-        raw = event("fork", agent_type="agent-coordinator:thread", transcript_path=path)
-        self.assertEqual(run({}, raw), (0, ""))
-        raw = event("fork", agent_type="agent-coordinator:coordinator", transcript_path=path)
-        out = run(PROJECTS_ENV, raw)[1]
+        raw = event("fork", transcript_path=path)
+        self.assertEqual(run(WORKER, raw), (0, ""))
+        raw = event("fork", transcript_path=path)
+        out = run({**PROJECTS_ENV, **BOSS}, raw)[1]
         self.assertNotIn(hook.MOVED_MESSAGE, out)
 
     def test_script_runs_with_env(self):
@@ -408,10 +432,10 @@ class EventsContext(unittest.TestCase):
         self.events.record(self.events.db_path(), repo=self.key, kind=kind, thread=thread, summary=summary)
 
     def start_event(self, **extra):
-        return event("startup", agent_type="agent-coordinator:coordinator", cwd=str(self.repo), **extra)
+        return prompt(cwd=str(self.repo), **extra)
 
-    def context(self, raw):
-        code, out = run({}, raw)
+    def context(self, raw, env=BOSS):
+        code, out = run(env, raw)
         self.assertEqual(code, 0)
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
 
@@ -429,8 +453,8 @@ class EventsContext(unittest.TestCase):
 
     def test_not_injected_for_thread_or_without_records(self):
         self.log("thread_start", "csv-reader")
-        self.assertNotIn("未完のスレッド", self.context(event("startup", agent_type="agent-coordinator:thread", cwd=str(self.repo))))
-        self.assertEqual(self.context(event("startup", cwd=str(self.repo))), "")
+        self.assertNotIn("未完のスレッド", self.context(event("startup", cwd=str(self.repo)), WORKER))
+        self.assertEqual(self.context(self.start_event(), {}), "")
 
     def test_other_repository_rows_are_not_mixed(self):
         self.events.record(self.events.db_path(), repo="/else", kind="thread_start", thread="other-repo-thread")
@@ -488,8 +512,8 @@ class HookLimit(unittest.TestCase):
         self.key = events.repo_root(self.repo)
 
     def context(self):
-        raw = event("compact", agent_type="agent-coordinator:coordinator", cwd=str(self.repo))
-        code, out = run({}, raw)
+        raw = event("compact", cwd=str(self.repo))
+        code, out = run(BOSS, raw)
         self.assertEqual(code, 0)
         return json.loads(out)["hookSpecificOutput"]["additionalContext"]
 
@@ -532,10 +556,10 @@ class CompactBoundaryNotYetWritten(unittest.TestCase):
         self.markers = [hook.skill_body(PLUGIN, n)[1] for n in ("coordinator-rules", "coordinator-local")]
         self.state_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.state_dir.cleanup)
-        self.env = {"TMPDIR": self.state_dir.name}
+        self.env = {**BOSS, "TMPDIR": self.state_dir.name}
 
     def raw(self, source, path, session="s1"):
-        return event(source, agent_type="agent-coordinator:coordinator", transcript_path=path, session_id=session)
+        return event(source, transcript_path=path, session_id=session)
 
     def context(self, source, path):
         code, out = run(self.env, self.raw(source, path))
@@ -552,7 +576,7 @@ class CompactBoundaryNotYetWritten(unittest.TestCase):
         path = transcript(self, [text_line(m) for m in self.markers])
         self.context("compact", path)
         after = transcript(self, [text_line(m) for m in self.markers] + [BOUNDARY, text_line("要約")] + [text_line(m) for m in self.markers])
-        prompt = json.dumps({"hook_event_name": "UserPromptSubmit", "agent_type": "agent-coordinator:coordinator", "transcript_path": after, "session_id": "s1"})
+        prompt = json.dumps({"hook_event_name": "UserPromptSubmit", "transcript_path": after, "session_id": "s1"})
         self.assertEqual(run(self.env, prompt), (0, ""))
 
     def test_second_compact_reinjects_again_even_when_the_boundary_position_differs_from_the_recorded_one(self):

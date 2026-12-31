@@ -530,7 +530,7 @@ class Concurrency(unittest.TestCase):
 class HooksJson(unittest.TestCase):
     def test_conversations_started_before_the_update_are_not_stopped(self):
         """更新の前に始まった会話は、前の hooks.json で、外した hook を呼ぶ。"""
-        for name in ("check_pending", "check_reply_shape", "check_artifact_read"):
+        for name in ("check_pending", "check_reply_shape", "check_artifact_read", "check_agent_call"):
             r = subprocess.run([sys.executable, str(PLUGIN / f"hooks/{name}.py")], input="{}", capture_output=True, text=True)
             self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), name)
             self.assertNotIn(name, (PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8"))
@@ -541,7 +541,7 @@ class HooksJson(unittest.TestCase):
         mcp = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mcp)
         groups = json.loads((PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"].values()
-        self.assertEqual(sum(len(g["hooks"]) for event in groups for g in event), 22)
+        self.assertEqual(sum(len(g["hooks"]) for event in groups for g in event), 21)
         self.assertEqual(len(mcp.TOOLS), 12)
 
     def test_recording_hooks_are_registered_and_exist(self):

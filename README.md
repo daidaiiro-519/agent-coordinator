@@ -42,13 +42,21 @@
 /plugin install agent-coordinator@agent-coordinator
 ```
 
-コーディネーターを起動して、依頼します。`<一覧の名前>` は、スレッドと共有するタスク一覧の名前です。
+コーディネーターを使うリポジトリの `.claude/settings.local.json` に、次を1回だけ書きます。自分のPCだけで使う設定なので、コミットしません。`<一覧の名前>` は、スレッドと共有するタスク一覧の名前です。
 
-```
-CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claude --agent agent-coordinator:coordinator
+```json
+{
+  "env": {
+    "AGENT_COORDINATOR_ROLE": "coordinator",
+    "CLAUDE_CODE_TASK_LIST_ID": "<一覧の名前>",
+    "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"
+  }
+}
 ```
 
-起動コマンドの省略と、リポジトリごとの設定は[使い方](docs/USAGE.md)にあります。
+あとは、そのリポジトリで `claude` を起動して、依頼するだけです。
+
+普通の Claude として使う方法と、1つのリポジトリだけで使う設定は[使い方](docs/USAGE.md)にあります。
 
 ## 責務の範囲
 

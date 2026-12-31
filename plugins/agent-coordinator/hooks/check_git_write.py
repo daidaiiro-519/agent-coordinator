@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""PreToolUse（Bash）のフック。役割ごとに、git・gh の書き込みで、してはいけない物を止める。
+"""PreToolUse（Bash）のフック。コーディネーターとスレッドが、承認の前に main へ入れるのを止める。
 
-コーディネーター（agent_type が agent-coordinator:coordinator）：git commit、git push、ブランチの作成。
-スレッド（agent_type が agent-coordinator:thread か、環境変数 AGENT_COORDINATOR_ROLE=thread）：強制の push、既定のブランチへの push、gh pr merge。
+止めるのは、強制の push、既定のブランチへの push、gh pr merge。どちらの役割でも同じ。サブエージェントの操作も見る。
 command は、&& || ; | 改行で分け、( ) と { } を外し、shlex で読む。cd の後は、移った先のフォルダで見る。先頭の環境変数の代入と、git -C <dir>・git -c k=v は飛ばして見る。読めないときは止めない。
 """
 import json
@@ -18,26 +17,19 @@ import sys
 
 PLUGIN_NAME = "agent-coordinator"
 
-COORDINATOR_MESSAGE = (
-    "コーディネーターは、コミット・push・ブランチの作成をしません"
-    "（リポジトリへの書き込みは作業なので、スレッドに渡します）。"
-    "マージは、スレッドのツール merge（thread.py merge）で行ってください。"
-)
-THREAD_MESSAGE = (
-    "スレッドは、main へのマージと push、強制の push をしません。"
-    "作業ブランチに push して PR を開き、コーディネーターに返信してください。"
-    "main に入れるのはコーディネーターです（Claude Projects では、ユーザーがマージを承認したあと、スレッドがツール merge でマージします）。"
+MESSAGE = (
+    "main への push、強制の push、gh pr merge はしません。"
+    "作業ブランチに push して PR を開いてください。"
+    "マージは、ユーザーが承認した後に、ツール merge（ローカルでは、コーディネーターが thread.py merge）で行います。"
 )
 
 SPLIT = re.compile(r"&&|\|\||;|\||\n")
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-BRANCH_OTHER = {"-d", "-D", "--delete", "-m", "-M", "--move", "-l", "--list", "--show-current", "-a", "--all", "-r", "--remotes",
-                "--contains", "--merged", "--no-merged", "--no-contains", "-u", "--unset-upstream", "--edit-description"}
 FIXED_DEFAULTS = {"main", "master"}
 
 
 def role_of(env, data):
-    return role.of(data, env)
+    return role.of({**data, "agent_id": None}, env)
 
 
 def git_command(tokens):
@@ -65,20 +57,6 @@ def git_command(tokens):
     return "git", directory, tokens[i:]
 
 
-def coordinator_blocked(sub, args):
-    if sub in ("commit", "push"):
-        return True
-    if sub == "checkout":
-        return any(a in ("-b", "-B") for a in args)
-    if sub == "switch":
-        return any(a in ("-c", "-C", "--create", "--force-create") for a in args)
-    if sub == "branch":
-        if any(a in BRANCH_OTHER for a in args):
-            return False
-        return any(not a.startswith("-") for a in args)
-    return False
-
-
 def run_git(cwd, *args):
     try:
         r = subprocess.run(["git", *args], cwd=cwd or None, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5)
@@ -95,7 +73,7 @@ def default_branches(cwd):
     return names
 
 
-def thread_push_blocked(args, cwd):
+def push_blocked(args, cwd):
     flags = [a for a in args if a.startswith("-")]
     if {"--all", "--branches", "--mirror"} & set(flags):  # 既定のブランチも含む
         return True
@@ -128,8 +106,7 @@ def decide(env, raw_input):
             return None
         tool_input = data.get("tool_input")
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        role = role_of(env, data)
-        if role is None or not isinstance(command, str):
+        if role_of(env, data) is None or not isinstance(command, str):
             return None
         base = data.get("cwd") if isinstance(data.get("cwd"), str) else None
         for part in SPLIT.split(command):
@@ -146,18 +123,10 @@ def decide(env, raw_input):
             tool, directory, rest = parsed
             if not rest:
                 continue
-            if role == "coordinator":
-                blocked = tool == "git" and coordinator_blocked(rest[0], rest[1:])
-                message = COORDINATOR_MESSAGE
-            else:
-                cwd = os.path.join(base, directory) if base and directory else (directory or base)
-                if tool == "gh":
-                    blocked = rest[:2] == ["pr", "merge"]
-                else:
-                    blocked = rest[0] == "push" and thread_push_blocked(rest[1:], cwd)
-                message = THREAD_MESSAGE
+            cwd = os.path.join(base, directory) if base and directory else (directory or base)
+            blocked = rest[:2] == ["pr", "merge"] if tool == "gh" else rest[0] == "push" and push_blocked(rest[1:], cwd)
             if blocked:
-                return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": message}}
+                return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": MESSAGE}}
     except Exception:
         return None
     return None

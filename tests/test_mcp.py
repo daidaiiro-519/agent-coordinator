@@ -31,7 +31,7 @@ class Commands(unittest.TestCase):
 
     def test_each_tool_runs_the_command_of_the_same_name(self):
         cases = [
-            ("start", {"name": "a", "request": "依頼"}, ["start", "a", "agent-coordinator:thread", "default", "依頼"]),
+            ("start", {"name": "a", "request": "依頼"}, ["start", "a", "default", "default", "依頼"]),
             ("start", {"name": "a", "request": "依頼", "agent": "x:thread", "model": "sonnet"}, ["start", "a", "x:thread", "sonnet", "依頼"]),
             ("resume", {"name": "a", "request": "続き"}, ["resume", "a", "続き"]),
             ("follow", {"name": "a"}, ["follow", "a"]),

@@ -83,9 +83,9 @@ class Utf8EvenWhenTheDefaultIsCp932(unittest.TestCase):
         self.assertIn(NAME, messages[2]["error"]["message"])
 
     def test_hook(self):
-        payload = {"agent_type": "agent-coordinator:thread", "tool_name": "Write",
+        payload = {"tool_name": "Write",
                    "tool_input": {"file_path": "/home/u/.claude/projects/-p/memory/要点.md"}}
-        done = run_raw([sys.executable, str(PLUGIN / "hooks" / "check_write.py")], json.dumps(payload, ensure_ascii=False))
+        done = run_raw([sys.executable, str(PLUGIN / "hooks" / "check_write.py")], json.dumps(payload, ensure_ascii=False), {"AGENT_COORDINATOR_ROLE": "thread"})
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
         reason = json.loads(done.stdout.decode("utf-8"))["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertIn("要点の変更", reason)

@@ -28,7 +28,7 @@ TOOLS = {
     "start": spec("スレッドを立てる" + CLOUD, {
         "name": NAME, "request": {**TEXT, "description": "依頼文"},
         "model": {**TEXT, "description": "モデルの名前。渡さなければ、実行環境の既定のモデル"},
-        "agent": {**TEXT, "description": "スレッドの Agent の名前（既定は agent-coordinator:thread）"}},
+        "agent": {**TEXT, "description": "スレッドに使う Agent の名前。作業に合う Agent があるときだけ渡す"}},
         ["name", "request"]),
     "resume": spec("止まっているスレッドに、続きを頼む" + CLOUD, {"name": NAME, "request": {**TEXT, "description": "続きの依頼"}}, ["name", "request"]),
     "follow": spec("続きの頼み方を 1 行で返す（先頭の語：start ・ send ・ resume ・ new）", {"name": NAME}, ["name"]),
@@ -56,7 +56,7 @@ TOOLS = {
 def command(name, a):
     """ツールの引数から、thread.py の引数を作る。作れないときは、理由の文を返す。"""
     if name == "start":
-        return ["start", a["name"], a.get("agent") or "agent-coordinator:thread", a.get("model") or "default", a["request"]]
+        return ["start", a["name"], a.get("agent") or "default", a.get("model") or "default", a["request"]]
     if name in ("resume",):
         return ["resume", a["name"], a["request"]]
     if name in ("follow", "end"):

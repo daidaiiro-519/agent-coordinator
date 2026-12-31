@@ -1,4 +1,5 @@
 """verify.py の一覧と、検証が必要な項目の判定の単体テスト。"""
+import json
 import os
 import pathlib
 import sys
@@ -61,8 +62,20 @@ class Need(unittest.TestCase):
         self.assertEqual(self.need(), ["local"])
         self.commit("skills/thread-rules/skill.json", "x")
         self.assertEqual(self.need(), ["local"])
-        self.commit("hooks/hooks.json", "x")
+        self.commit("hooks/utf8.py", "x")
         self.assertEqual(self.need(), list(verify.ITEMS))
+
+    def test_a_registration_needs_the_checks_of_its_hook(self):
+        def register(**hooks):
+            return self.commit("hooks/hooks.json", json.dumps({"hooks": {"PreToolUse": [{"matcher": m, "hooks": [{"type": "command", "command": f'python3 "${{CLAUDE_PLUGIN_ROOT}}/hooks/{h}.py"'}]} for h, m in hooks.items()]}}))
+        self.git("switch", "-q", "main")
+        register(check_git_write="Bash", check_pending="Agent", check_notices="Read")
+        self.git("switch", "-q", "work")
+        self.git("merge", "-q", "main")
+        register(check_git_write="Bash", check_notices="Read")  # 外した hook のファイルは、何もしない
+        self.assertEqual(self.need(), [])
+        register(check_git_write="Bash", check_notices="Write")
+        self.assertEqual(self.need(), ["notices"])
 
     def test_an_item_that_passed_is_needed_again_only_when_its_files_change(self):
         self.commit("hooks/check_notices.py", "1")

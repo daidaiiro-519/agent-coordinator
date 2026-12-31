@@ -30,16 +30,35 @@
 /plugin install agent-coordinator@agent-coordinator
 ```
 
-2. コーディネーターを起動し、依頼する。`<一覧の名前>` は、スレッドと共有するタスク一覧の名前。
+2. コーディネーターを使うリポジトリの `.claude/settings.local.json` に、次を1回だけ書く。`<一覧の名前>` は、スレッドと共有するタスク一覧の名前。
+
+```json
+{
+  "env": {
+    "AGENT_COORDINATOR_ROLE": "coordinator",
+    "CLAUDE_CODE_TASK_LIST_ID": "<一覧の名前>",
+    "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"
+  }
+}
+```
+
+3. リポジトリの `.gitignore` に、`.claude/settings.local.json` を足す。共有の `settings.json` に書くと、このリポジトリを使う全員がコーディネーターになるので、書かない。
+4. そのリポジトリで `claude` を起動し、依頼する。
+
+普通の Claude として使うときは、その会話だけ設定を外します。設定の無いフォルダでは、いつも普通の Claude です。
 
 ```
-CLAUDE_CODE_TASK_LIST_ID=<一覧の名前> CLAUDE_CODE_ENABLE_TODO_TOOLS=1 claude --agent agent-coordinator:coordinator
+claude --settings '{"env":{"AGENT_COORDINATOR_ROLE":""}}'
 ```
 
-この入れ方では、自分のすべてのリポジトリで有効になります。
+設定したリポジトリでも、スレッド、サブエージェント、Claude Projects の会話（クラウドと、Remote Control で PC を使う物）は、コーディネーターになりません。
+
+0.75.0 以前の `claude --agent agent-coordinator:coordinator` と、設定の `"agent": "agent-coordinator:coordinator"` は使えません。上の設定に書き換えて、起動し直します。
+
+プラグインは、自分のすべてのリポジトリで有効になります。
 
 <details>
-<summary><b>1つのリポジトリだけで使う、毎回の起動コマンドを省く</b></summary>
+<summary><b>1つのリポジトリだけでプラグインを使う</b></summary>
 
 1. リポジトリの `.claude/settings.json`（コミットする）に、プラグインを書きます。このリポジトリでプラグインが有効になります。
 
@@ -61,26 +80,13 @@ claude plugin marketplace add daidaiiro-519/agent-coordinator
 claude plugin install agent-coordinator@agent-coordinator --scope project
 ```
 
-3. コーディネーターとして使う人は、リポジトリの `.claude/settings.local.json`（コミットしない）に次を書きます。そのリポジトリで `claude` を起動すると、コーディネーターとして始まります。
-
-```json
-{
-  "agent": "agent-coordinator:coordinator",
-  "env": {
-    "CLAUDE_CODE_TASK_LIST_ID": "<一覧の名前>",
-    "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"
-  }
-}
-```
-
-4. リポジトリの `.gitignore` に、`.claude/settings.local.json` を足します。
+3. コーディネーターとして使う人は、上の `.claude/settings.local.json` も書きます。
 
 | 項目 | 保存先 | 役割 |
 |---|---|---|
 | `extraKnownMarketplaces`・`enabledPlugins` | `.claude/settings.json` | このリポジトリでプラグインを有効にする。本体は入れない |
 | プラグインの本体とインストールの記録 | `~/.claude/plugins/cache/`・`~/.claude/plugins/installed_plugins.json` | 手順 2 のコマンドが、使う人の手元に置く |
-| `agent` | `.claude/settings.local.json` | 起動したセッションをコーディネーターにする。`settings.json` に書くと、このリポジトリで起動した全員がコーディネーターになるので、書かない |
-| `env` | `.claude/settings.local.json` | 共有のタスク一覧の名前を決め、タスクのツール（`TaskCreate` など）を使えるようにする |
+| `env` | `.claude/settings.local.json` | 起動した会話をコーディネーターにし、共有のタスク一覧の名前を決め、タスクのツール（`TaskCreate` など）を使えるようにする |
 
 </details>
 

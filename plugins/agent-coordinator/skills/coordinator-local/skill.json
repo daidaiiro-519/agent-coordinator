@@ -1,8 +1,8 @@
 {
   "$schema": "urn:agents-skills-creator:skill:v1",
   "name": "coordinator-local",
-  "description": "コーディネーターのローカル（Claude Code CLI）での手順。agent 定義に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。",
-  "title": "コーディネーターのローカルの手順（版 0.75.0）",
+  "description": "コーディネーターのローカル（Claude Code CLI）での手順。hook に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。",
+  "title": "コーディネーターのローカルの手順（版 0.76.0）",
   "purpose": "ユーザーが、ローカル（Claude Code CLI）でも、coordinator-rules のとおりに結果を受け取れるようにする。",
   "goal": "依頼が背景のスレッドで完了し、マージされた結果がユーザーに届いている。",
   "done": [
@@ -39,7 +39,7 @@
     },
     {
       "when": "使う Agent が、ユーザーの指定にも要点にも無い",
-      "do": "Agent の一覧の description から、目的の作業を受け持つ Agent を選び、無ければ `agent-coordinator:thread` を使う"
+      "do": "Agent の一覧の description から、目的の作業を受け持つ Agent を選び、無ければ Agent を渡さない"
     },
     {
       "when": "memory が使えず、要点を書けない",
