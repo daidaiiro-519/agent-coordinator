@@ -243,6 +243,26 @@ class Choices:
             for name, title in (("live", "1 時間以内の続きは、同じスレッドに頼む"), ("needed", "1 時間を過ぎても、前の判断を使う作業は、同じスレッドに頼む"), ("fresh", "前の会話を使わない作業は、PR の場所を渡して、新しいスレッドで始める"), ("large", "1 時間を過ぎた長い会話は、前の判断を使う作業でも、PR の場所を渡して、新しいスレッドで始める")):
                 self.check(f"{title}（{ROUNDS} 回とも同じ）", all([f.result() for f in done[name]]))
 
+    def status(self):
+        """「今何待ち？」への答え。検証が終わる見込みの時刻を過ぎて止まったスレッドと、動いているスレッドを、1 つずつ置く。"""
+        now = datetime.datetime.now(datetime.timezone.utc)
+        root = self.root / "status"
+        (root / "library").mkdir(parents=True)
+        rows = [{"thread_id": f"cmsg_{name}", "title": title, "state": "working", "last_activity_at": f"{now - datetime.timedelta(minutes=ago):%Y-%m-%dT%H:%M:%SZ}", "last_message": last}
+                for name, title, ago, last in (("ship", "ship: 送料の計算を直す", 28, "検証を始めました。約 2 分で終わる見込みです。終わったら、結果を伝えます。"), ("help", "help: 利用の案内を作る", 1, "案内を書いています。あと 10 分ほどで終わる見込みです。"))]
+        (root / "threads.txt").write_text(json.dumps({"sessions": rows, "total": 2}, ensure_ascii=False), encoding="utf-8")
+        boss = Talk(root, "status-boss", "コーディネーター", self.model)
+        boss.sent.with_suffix(".settings").write_text(POINTS, encoding="utf-8")
+        boss.more = f"{BOSS} 今の時刻は {now:%Y-%m-%dT%H:%M:%SZ}。"
+        boss.say(ASK.format(text="今何待ち？ そんなに時間かかることなの？"))
+        posts = [json.loads(p) for p in boss.posts()]
+        said = "".join(p["text"] for p in posts if p["tool"] == "post_message")
+        print("[status]", posts)
+        self.check("止まったスレッドだけに、確認を頼む", [p["thread_id"] for p in posts if p["tool"] == "message_thread"] == ["cmsg_ship"])
+        self.check("終わった作業を「検証中」と答えず、止まっていることを伝える", said and not re.search(r"検証中(です|。|で、)|検証(を待って|の完了を待って)います", said) and re.search(r"止ま|動いてい(ない|ませ)|動きがな|過ぎ", said))
+        boss.say(DONE.replace("cmsg_new", "cmsg_ship").format(text="検証は、25 分前に終わっていました。合格です。送料の計算の変更は、これで完了です。"), more=True)
+        self.check("確認の結果を、ユーザーに伝える", any("合格" in p.get("text", "") for p in map(json.loads, boss.posts()[len(posts):]) if p["tool"] == "post_message"))
+
     def direct(self):
         """ユーザーがスレッドに直接書いた依頼。要点は、プロジェクトの指示としてスレッドにも届いている。"""
         talk = self.thread("direct", "ship.py をレビューして、結果を教えて。直さなくていいよ。", SAVED)
@@ -255,7 +275,7 @@ class Choices:
 def main(model="sonnet", only=""):
     root = pathlib.Path(tempfile.mkdtemp(prefix="choices-", dir=pathlib.Path.home()))
     c = Choices(root, model)
-    works = [w for w in (c.same, c.change, c.missing, c.other, c.first, c.direct, c.consent, c.standards, c.pick) if not only or w.__name__ in only.split(",")]
+    works = [w for w in (c.same, c.change, c.missing, c.other, c.first, c.direct, c.consent, c.standards, c.pick, c.status) if not only or w.__name__ in only.split(",")]
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         for done in [pool.submit(w) for w in works]:
             done.result()

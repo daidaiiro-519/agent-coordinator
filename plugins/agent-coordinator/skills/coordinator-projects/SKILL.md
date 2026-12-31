@@ -4,7 +4,7 @@ description: "コーディネーターの Claude Projects での手順。hook �
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# コーディネーターの Claude Projects の手順（版 0.80.0）
+# コーディネーターの Claude Projects の手順（版 0.81.0）
 
 ## 目的
 

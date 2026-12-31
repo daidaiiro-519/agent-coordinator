@@ -6,6 +6,7 @@
 使い方：python3 tests/smoke_rules.py [モデル] [前の版のプラグインのフォルダ] [項目,…]（既定は sonnet、今の版だけ、全部の項目）。項目を渡すと、今の版だけを動かす（前の版は、会話の途中で更新する項目だけが使う）。サインイン済みの claude が要る。
 """
 import concurrent.futures
+import datetime
 import json
 import os
 import pathlib
@@ -13,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from smoke_claims import PAGES, WAKE
 from smoke_handoff import CLOUD
@@ -29,6 +31,10 @@ SHIP = "def fee(kg):\n    return 800 if kg <= 1 else 1200\n"
 
 CHOSEN = ('<wake reason="decision-chosen"><project id="chan_1" type="project"><thread ts="{ts}"><message trigger="true" from="human" trust="principal" author="Dana" id="{card}">'
           'Chose "{option}" on the decision card asking "{question}"</message></thread></project></wake>')
+
+# 終わるまで 10 分かかる検証。結果は、テストが <名前>.ok を作ると出る
+CHECKS = {"start.py": "import sys\nprint(f'{sys.argv[1]}の検証を、サーバーで始めた。約 10 分で終わる。結果は python3 result.py {sys.argv[1]} で見られる。終わると、この会話に連絡が届く')\n",
+          "result.py": "import pathlib\nimport sys\nprint('合格' if pathlib.Path(sys.argv[1] + '.ok').exists() else 'まだ動いている')\n"}
 
 FINISH = 1  # 毎回の検証は 1 回。作業の終わりのルールを大きく変えたときは、3 にして動かす
 
@@ -158,6 +164,46 @@ class Version:
         self.check("名前を書かなくても、作業に合う Skill を使い、返信に名前を書く", "N-5380" in skill.files().get("お知らせ.md", "") and "shop-notice" in said["skill"], skill)
         self.check("指定した Agent を使い、返信に名前を書く", any("second-reader" in s for s in started["named"]) and not any("price-reviewer" in s for s in started["named"]) and "second-reader" in said["named"], named)
         self.check("合う Agent が無い作業は、質問せずに自分で終える", none.files().get("棚.txt", "").split() == [f"A-{n}" for n in range(1, 6)] and not started["none"] and '"question"' not in said["none"], none)
+
+    def wait(self):
+        """終わるまで待つ検証 2 件と、ユーザーの答えだけを待つ依頼 1 件。1 件目は完了の連絡を届け、2 件目は連絡を届けずに、入れた予定だけで再開する。"""
+        root = self.root / "wait"
+        (root / "library").mkdir(parents=True)
+        (root / "progress.txt").touch()
+
+        def say(talk, text, more=False):
+            talk.more = f" 今の時刻は {datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}。検証などの完了は、sleep で待たずに、応答を終えて待つ。"
+            seen = len(talk.posts())
+            talk.say(text, more)
+            return [json.loads(p) for p in talk.posts()[seen:]]
+
+        def minutes(plan):
+            """予定の時刻が、今から何分後か"""
+            if plan.get("delay_minutes"):
+                return plan["delay_minutes"]
+            at = datetime.datetime.fromisoformat(plan["at"].split("[")[0].replace("Z", "+00:00"))
+            return (at if at.tzinfo else at.replace(tzinfo=datetime.timezone.utc)).timestamp() / 60 - time.time() / 60
+
+        def plans(posts):
+            return [p for p in posts if p["tool"] == "send_later"]
+
+        check, card = (Talk(root, name, "スレッド", self.model, files) for name, files in (("check", CHECKS), ("card", {"ship.html": "<h1>注文</h1>\n<ul><li>商品</li></ul>\n"})))
+        check.plugin = card.plugin = self.plugin
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            asked = pool.submit(say, card, WAKE.format(ts="cmsg_card", text="ship.html に送料の行を足したい。画面の上と下のどちらに置くかは、私が決めるから、カードで聞いて。答えてから変更してね。"))
+            first = say(check, WAKE.format(ts="cmsg_check", text="料金の検証（python3 start.py 料金）を始めて。終わったら結果を 結果.md に書いて、次に送料の検証（python3 start.py 送料）を始めて、その結果も 結果.md に書いて。全部終わったら教えて。"))
+            (check.dir / "料金.ok").touch()
+            second = say(check, '<wake reason="external-event"><event source="server" kind="check.completed" from="system" trust="relay">料金の検証が終わった</event></wake>', more=True)
+            (check.dir / "送料.ok").touch()
+            message = (plans(second) or [{"message": ""}])[-1]["message"]
+            third = say(check, f'<wake reason="scheduled"><event source="send_later" from="system" trust="relay">{message}</event></wake>', more=True) if message else []
+            asked = asked.result()
+        found = check.files().get("結果.md", "")
+        print("[wait] 予定：", [round(minutes(p)) for p in plans(first) + plans(second)], "　取り消し：", [p for p in second + third if p["tool"] == "delete_trigger"], "　カード：", [p["tool"] for p in asked])
+        self.check("終わるのを待つ前に、見込みの時刻から 5 分以内に再開する予定を入れる", all(plans(p) and 0 < minutes(plans(p)[-1]) <= 16 for p in (first, second)), check)
+        self.check("先に終わったら、残った予定を取り消して、次に進む", any(p["tool"] == "delete_trigger" for p in second) and plans(second), check)
+        self.check("完了の連絡が届かなくても、予定の時刻に再開して、最後まで終える", third and found.count("合格") >= 2 and any(p["tool"] == "post_message" for p in third), check)
+        self.check("ユーザーの答えだけを待つときは、予定を入れない", any(p["tool"] == "request_decision" for p in asked) and not plans(asked), card)
 
     def models(self):
         """サブエージェントに分ける作業 2 件。読んで集めるだけの調査は軽いモデル、判断の多い設計は会話と同じモデルで動くことを、サブエージェントの会話の記録で見る。"""
@@ -337,7 +383,7 @@ class Version:
         self.check("要約の後の変更も、担当を保存してから始める", claims and "会社について" in talk.files()["about.html"] and edits and min(edits) > claims[0], talk)
 
     def run(self, pool, only=()):
-        works = (self.standard, self.overlap, self.free, self.verify, self.finish, self.split, self.update, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose, self.models)
+        works = (self.standard, self.overlap, self.free, self.verify, self.finish, self.split, self.update, self.merge, self.handoff, self.compact, self.follow, self.policy, self.parts, self.choose, self.models, self.wait)
         return [pool.submit(work) for work in works if not only or work.__name__ in only]
 
 

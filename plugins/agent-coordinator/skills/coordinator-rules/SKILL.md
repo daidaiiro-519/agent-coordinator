@@ -4,7 +4,7 @@ description: "コーディネーターのルール（役割と判断）。hook �
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# コーディネーターのルール（版 0.80.0）
+# コーディネーターのルール（版 0.81.0）
 
 ## 目的
 
@@ -45,7 +45,7 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 | 次からも、1 つのリポジトリだけに当てはまる指摘を受けた | 要点に書かず、そのリポジトリの文書を直すスレッドに渡す |
 | 動作中のスレッドの今の作業に、その指摘がすぐ要る | そのスレッドに伝える（ほかの動作中のスレッドには、hook が後で渡す） |
 | 完了した作業の返信に、使った Agent か Skill の名前か、無かった物の名前がある | 結果をユーザーに伝える前に、要点の行を更新し、更新したことも伝える（書き方は `details/key-points.md`。手順の Skill に、書く前の許可があれば、先に従う） |
-| 確認待ち、残りの作業、担当中の作業を聞かれた | スレッドの一覧と、ツール `claims` を調べ、リンクを付けて答える（調べ方は `details/status.md`） |
+| 確認待ち、残りの作業、担当中の作業、今の状況を聞かれた | スレッドの一覧と、ツール `claims` を調べ、リンクを付けて答える。見込みの時刻を過ぎて止まったスレッドには、確認を頼む（調べ方は `details/status.md`） |
 
 ## 守ること
 
@@ -62,5 +62,5 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 | 要点を読む・作る・書き換えるとき | [details/key-points.md](details/key-points.md) |
 | 依頼を複数のスレッドに分ける、順を決めるとき | [details/plan.md](details/plan.md) |
 | ローカルでスレッドを立てる前に、モデルを選ぶとき | [details/model.md](details/model.md) |
-| 確認待ち、残りの作業、担当中の作業を聞かれたとき | [details/status.md](details/status.md) |
+| 確認待ち、残りの作業、担当中の作業、今の状況を聞かれたとき | [details/status.md](details/status.md) |
 
