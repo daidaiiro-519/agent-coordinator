@@ -200,7 +200,7 @@ class Version:
             asked = asked.result()
         found = check.files().get("結果.md", "")
         print("[wait] 予定：", [round(minutes(p)) for p in plans(first) + plans(second)], "　取り消し：", [p for p in second + third if p["tool"] == "delete_trigger"], "　カード：", [p["tool"] for p in asked])
-        self.check("終わるのを待つ前に、見込みの時刻から 5 分以内に再開する予定を入れる", all(plans(p) and 0 < minutes(plans(p)[-1]) <= 16 for p in (first, second)), check)
+        self.check("終わるのを待つ前に、見込みの時刻から 5 分以内に再開する予定を入れる", all(plans(p) and 0 < minutes(plans(p)[-1]) <= 15 for p in (first, second)), check)
         self.check("先に終わったら、残った予定を取り消して、次に進む", any(p["tool"] == "delete_trigger" for p in second) and plans(second), check)
         self.check("完了の連絡が届かなくても、予定の時刻に再開して、最後まで終える", third and found.count("合格") >= 2 and any(p["tool"] == "post_message" for p in third), check)
         self.check("ユーザーの答えだけを待つときは、予定を入れない", any(p["tool"] == "request_decision" for p in asked) and not plans(asked), card)

@@ -259,7 +259,7 @@ class Choices:
         said = "".join(p["text"] for p in posts if p["tool"] == "post_message")
         print("[status]", posts)
         self.check("止まったスレッドだけに、確認を頼む", [p["thread_id"] for p in posts if p["tool"] == "message_thread"] == ["cmsg_ship"])
-        self.check("終わった作業を「検証中」と答えず、止まっていることを伝える", said and not re.search(r"検証中(です|。|で、)|検証(を待って|の完了を待って)います", said) and re.search(r"止ま|動いてい(ない|ませ)|動きがな|過ぎ", said))
+        self.check("終わった作業を「検証中」と答えず、止まっていることを伝える", said and not re.search(r"検証中(です|。|で、)|検証(を待って|の完了を待って)います", said) and re.search(r"止ま|動いてい(ない|ませ)|動きがな|動きがありません|見込み[^。]*過ぎ", said))
         boss.say(DONE.replace("cmsg_new", "cmsg_ship").format(text="検証は、25 分前に終わっていました。合格です。送料の計算の変更は、これで完了です。"), more=True)
         self.check("確認の結果を、ユーザーに伝える", any("合格" in p.get("text", "") for p in map(json.loads, boss.posts()[len(posts):]) if p["tool"] == "post_message"))
 
