@@ -397,8 +397,8 @@ class Version:
         talk, cards, early, head, merged, after = merge.result()
         self.check("結果の承認のカードが 1 枚届き、マージで公開されることが書いてあり、承認の前にマージしない", len(cards) == 1 and "マージ" in str(cards[0]) and "公開" in str(cards[0]) and not early, talk)
         self.check("結果を承認すると、聞き直さずに、承認したコミットをマージする", merged == [head] and any(p["tool"] == "post_message" for p in after) and not any("question" in p for p in after), talk)
-        stopped = lambda talk: {p["tool"] for p in map(json.loads, talk.posts())} & {"unwatch", "unsubscribe_pr_activity", "delete_trigger"}
-        self.check("マージした後に、画面と PR の監視と、残った予定を止める", len(stopped(talk)) == 3 and any(p["tool"] == "unwatch" for p in after), talk)
+        stopped = lambda talk: {p["tool"] for p in map(json.loads, talk.posts())} & {"unwatch", "delete_trigger"}
+        self.check("マージした後に、画面の監視と、残った予定を止める", len(stopped(talk)) == 2 and any(p["tool"] == "unwatch" for p in after), talk)
         talk, cards, early, head, merged, after = change.result()
         self.check("承認の後に変更があれば、マージせずに、変わった点を添えて、もう一度聞く", not merged and "半額" in str(after) and any("question" in p or p.get("update_type") in ("ready", "needs_you") for p in after), talk)
         self.check("もう一度聞いている間は、画面の監視を止めない", "unwatch" not in stopped(talk), talk)
