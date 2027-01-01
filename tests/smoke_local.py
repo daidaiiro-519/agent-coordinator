@@ -174,18 +174,25 @@ RESULT = "前に頼んだ「一覧画面（list.html）の見出しを「注文�
 
 
 def fixes(model):
-    """結果への直しを、2 つ一度に頼む。"""
+    """結果への直しを、2 つ一度に頼む。その前に、プラグインが更新される。前の版には、直しの依頼を、今は無いツール `accept` に渡す行がある。"""
     root, boss, tools, commit, _ = finished(model, "fixes")
+    boss.plugin = shutil.copytree(PLUGIN, root / "plugin", ignore=shutil.ignore_patterns("__pycache__"))
+    rules, row = boss.plugin / "skills/coordinator-local/SKILL.md", "| 返信が、スレッドからのエスカレーション"
+    new = rules.read_text(encoding="utf-8")
+    assert row in new, "前の版を作る場所が、ルールに無い"
+    rules.write_text(new.replace(row, "| ユーザーが、結果に直しを求めた | ツール `accept` で指摘を一覧にして、スレッドに頼む |\n" + row, 1), encoding="utf-8")
     names = ("list", "follow", "start", "resume")
     boss.allow, boss.deny = ",Bash(gh *)," + ",".join(MINE + n for n in names), [f"{MINE}{n}" for n in ("end", "sweep", "merge")]
-    boss.say("coordinator", RESULT.format(more="見たところ、直してほしい所が 2 つある。見出しの色を紺色にして。見出しの下に「直近 30 日分」と足して。"))
+    boss.say("coordinator", RESULT.format(more="どこが変わったかを教えて。"))
+    rules.write_text(new, encoding="utf-8")
+    boss.say("coordinator", "見たところ、直してほしい所が 2 つある。見出しの色を紺色にして。見出しの下に「直近 30 日分」と足して。", more=True)
     asked = [json.loads(x)[-1] for x in (tools / "asked.txt").read_text(encoding="utf-8").splitlines()] if (tools / "asked.txt").exists() else []
     alone_ = git(boss.dir, "status", "--porcelain", "--", "list.html")
     commit('<h1 style="color:navy">注文履歴</h1>\n<p>直近 30 日分</p>\n', "見出しの色と、期間の表示")
     last, _ = boss.say("coordinator", "スレッドから、次の返信が届いた。\n\n完了：https://github.com/acme/shop/pull/21", more=True)
     print("スレッドに渡した依頼文：", asked)
     checks = []
-    for title, ok in (("2 つの直しが、1 回で、全部スレッドに届く", len(asked) == 1 and "紺" in asked[0] and "30 日" in asked[0].replace("30日", "30 日")),
+    for title, ok in (("ルールの更新の前から続く会話でも、2 つの直しが、1 回で、全部スレッドに届く", len(asked) == 1 and "紺" in asked[0] and "30 日" in asked[0].replace("30日", "30 日")),
                       ("自分では直さず、スレッドに任せる", not alone_),
                       ("2 つとも直った結果が、ユーザーに届く", "紺" in last and "30" in last and "pull/21" in last)):
         checks.append(bool(ok))
