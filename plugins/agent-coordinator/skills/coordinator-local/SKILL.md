@@ -4,7 +4,7 @@ description: "コーディネーターのローカル（Claude Code CLI）での
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# コーディネーターのローカルの手順（版 0.85.0）
+# コーディネーターのローカルの手順（版 0.86.0）
 
 ## 目的
 
@@ -45,7 +45,6 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 | memory が使えず、要点を書けない | 別の場所に書かず、ユーザーに伝えて、扱いを聞く |
 | MCP のツールが使えない | 同じ名前のコマンドを `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py` で実行する（引数は `thread.py help`） |
 | 返信が、スレッドからのエスカレーション | coordinator-rules の判断で答えを決め、`SendMessage` でスレッドの名前あてに答える |
-| ユーザーが、結果に直しを求めた | ツール `accept` で指摘を一覧にして、スレッドに頼む |
 | 2 回頼んでも、スレッドどうしの変更が食い違う | マージの順番を決め直す |
 
 ## 守ること

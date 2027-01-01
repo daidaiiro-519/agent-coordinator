@@ -39,8 +39,6 @@ class Commands(unittest.TestCase):
             ("list", {}, ["list"]),
             ("merge", {"name": "a"}, ["merge", "a"]),
             ("merge", {"name": "a", "approved": "abcdef1"}, ["merge", "a", "--approved", "abcdef1"]),
-            ("accept", {"name": "a", "note": "直す"}, ["accept", "a", "直す"]),
-            ("accept", {"name": "a", "done": 0}, ["accept", "a", "--done", "0"]),
             ("events", {}, ["events"]),
             ("events", {"count": 5}, ["events", "5"]),
             ("events", {"kind": "said", "thread": "cmsg_A", "text": "検索", "after": "cse_a:1", "failed": True, "count": 5},
@@ -67,7 +65,7 @@ class Commands(unittest.TestCase):
         self.assertEqual(result, {"content": [{"type": "text", "text": "読めない"}], "isError": True})
 
     def test_missing_or_conflicting_arguments_fail_without_running(self):
-        for name, arguments in (("start", {"name": "a"}), ("accept", {"name": "a"}), ("accept", {"name": "a", "note": "x", "done": 1})):
+        for name, arguments in (("start", {"name": "a"}), ("claim", {"target": "検索画面"})):
             result, run = self.call(name, arguments)
             self.assertTrue(result["isError"])
             self.assertEqual(run.calls, [])

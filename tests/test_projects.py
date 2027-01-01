@@ -157,10 +157,9 @@ class Cloud(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("消せなかった", out)
 
-    def test_wait_follow_and_accept_find_the_thread(self):
+    def test_wait_and_follow_find_the_thread(self):
         self.assertIn("new open", self.main("wait", "new")[1])
         self.assertTrue(self.main("follow", "new")[1].startswith("send\t"))
-        self.assertEqual(self.main("accept", "new", "矢印が届く")[1], "1. [ ] 矢印が届く\n")
 
     def test_what_only_the_project_can_do_says_where_to_do_it(self):
         for args in (("start", "abc", "a", "default", "x"), ("resume", "new", "x"), ("end", "new")):

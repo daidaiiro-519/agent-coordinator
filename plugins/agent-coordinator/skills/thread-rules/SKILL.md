@@ -4,7 +4,7 @@ description: "スレッドのルール。hook かプロジェクト指示か依�
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# スレッドのルール（版 0.85.0）
+# スレッドのルール（版 0.86.0）
 
 ## 目的
 

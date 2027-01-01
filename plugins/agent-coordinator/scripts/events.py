@@ -25,7 +25,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import pulls  # noqa: E402
 
 SUMMARY_MAX = 200
-ACCEPT_MAX = 1000  # 受け入れの指摘は、一覧の本文なので、長めに残す
 SAID_MAX = 1000  # 利用者の発言の本文
 STOP_MAX = 5000  # hook が止めた操作の内容（JSON。中の文は stops.py が短くする）
 ERROR_MAX = 1000  # 失敗したときのエラーの内容。前と後ろを残す（原因は、後ろに出ることが多い）
@@ -156,7 +155,7 @@ def record(path, **fields):
     if unknown:
         raise ValueError(f"未知の列: {sorted(unknown)}")
     if "summary" in fields:
-        fields["summary"] = clip(fields["summary"], {"accept": ACCEPT_MAX, "said": SAID_MAX, "hook_stop": STOP_MAX, "standards": STOP_MAX}.get(fields.get("kind"), SUMMARY_MAX))
+        fields["summary"] = clip(fields["summary"], {"said": SAID_MAX, "accept": SAID_MAX, "hook_stop": STOP_MAX, "standards": STOP_MAX}.get(fields.get("kind"), SUMMARY_MAX))
     if fields.get("error"):
         fields["error"] = clip_error(fields["error"])
     fields.setdefault("version", version())
@@ -559,34 +558,23 @@ def usage_totals(transcript):
     return dict(input_tokens=total["i"], cache_read_tokens=total["r"], cache_write_tokens=total["w"], output_tokens=total["o"], context_tokens=context)
 
 
-THREAD_KINDS = ("thread_start", "thread_resume", "accept", "accept_done", "thread_merge", "thread_end")
+THREAD_KINDS = ("thread_start", "thread_resume", "thread_merge", "thread_end")
 
 
 def _thread_rows(path, repo):
     return read(path, f"WHERE repo = ? AND kind IN ({','.join('?' * len(THREAD_KINDS))})", [repo, *THREAD_KINDS])
 
 
-def acceptance(path, repo, thread):
-    """スレッドの受け入れの一覧 [(番号, 指摘, 確認済みか)]。番号は、accept の行の順（1 から）。thread の最後の start より前の行は数えない。"""
-    rows = [r for r in _thread_rows(path, repo) if r["thread"] == thread]
-    start = max((i for i, r in enumerate(rows) if r["kind"] == "thread_start"), default=-1)
-    rows = rows[start + 1:]
-    items = [r["summary"] for r in rows if r["kind"] == "accept"]
-    done = {r["summary"] for r in rows if r["kind"] == "accept_done"}
-    return [(n, text, str(n) in done) for n, text in enumerate(items, 1)]
-
-
 def open_threads(path, repo):
-    """開始か再開のあと、merge か end がまだ無いスレッド [(名前, 最後の記録の時刻, 未確認の受け入れの件数)]。"""
+    """開始か再開のあと、merge か end がまだ無いスレッド [(名前, 最後の記録の時刻)]。"""
     last = {}
     for r in _thread_rows(path, repo):
-        if r["thread"] and r["kind"] in ("thread_start", "thread_resume", "thread_merge", "thread_end"):
+        if r["thread"]:
             last[r["thread"]] = r
     out = []
     for name, r in last.items():
         if r["kind"] in ("thread_start", "thread_resume"):
-            pending = sum(1 for _, _, done in acceptance(path, repo, name) if not done)
-            out.append((name, r["ts"], pending))
+            out.append((name, r["ts"]))
     return out
 
 
@@ -594,16 +582,15 @@ def context_text(path, repo, now=None, rows=20, width=80, threads_max=10):
     """コーディネーターの会話に入れる、記録の要約。入れるものが無ければ空文字。"""
     now = time.time() if now is None else now
     threads = open_threads(path, repo)
-    ops = [r for r in _thread_rows(path, repo) if r["kind"] in ("thread_start", "thread_resume", "accept", "thread_merge", "thread_end")][-rows:]
+    ops = _thread_rows(path, repo)[-rows:]
     if not threads and not ops:
         return ""
     lines = ["## 記録から（スレッドの操作。全体は thread.py events で読める）"]
     if threads:
         lines.append("未完のスレッド：")
         threads = sorted(threads, key=lambda x: -x[1])
-        for name, ts, pending in threads[:threads_max]:
-            extra = f"、受け入れの未確認 {pending} 件" if pending else ""
-            lines.append(f"- {name}（最後の操作 {int((now - ts) // 60)} 分前{extra}）")
+        for name, ts in threads[:threads_max]:
+            lines.append(f"- {name}（最後の操作 {int((now - ts) // 60)} 分前）")
         if len(threads) > threads_max:
             lines.append(f"- ほか {len(threads) - threads_max} 件（thread.py list で読める）")
     if ops:

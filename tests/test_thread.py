@@ -241,31 +241,6 @@ class ThreadCommand(unittest.TestCase):
         self.assertEqual(ttl, 3600)
         self.assertEqual(ts, 1797070200.0)
 
-    def test_accept_appends_numbers_and_prints_whole_list(self):
-        with tempfile.TemporaryDirectory() as root:
-            fake = Fake([row("csv-reader", "s-1", 1, cwd=root)])
-            with mock.patch.object(thread, "repo", return_value=pathlib.Path(root)):
-                self.run_main(fake, "accept", "csv-reader", "矢印が箱に届く")
-                code, out, _ = self.run_main(fake, "accept", "csv-reader", "余白を揃える")
-            self.assertEqual(code, 0)
-            self.assertEqual(out, "1. [ ] 矢印が箱に届く\n2. [ ] 余白を揃える\n")
-            self.assertFalse((pathlib.Path(root) / ".claude").exists())
-
-    def test_accept_done_closes_one_item_and_rejects_bad_numbers(self):
-        with tempfile.TemporaryDirectory() as root:
-            fake = Fake([row("csv-reader", "s-1", 1, cwd=root)])
-            with mock.patch.object(thread, "repo", return_value=pathlib.Path(root)):
-                self.run_main(fake, "accept", "csv-reader", "矢印が箱に届く")
-                self.run_main(fake, "accept", "csv-reader", "余白を揃える")
-                code, out, _ = self.run_main(fake, "accept", "csv-reader", "--done", "1")
-                self.assertEqual((code, out), (0, "1. [x] 矢印が箱に届く\n2. [ ] 余白を揃える\n"))
-                code, _, err = self.run_main(fake, "accept", "csv-reader", "--done", "1")
-                self.assertEqual(code, 1)
-                self.assertIn("確認済み", err)
-                code, _, err = self.run_main(fake, "accept", "csv-reader", "--done", "9")
-                self.assertEqual(code, 1)
-                self.assertIn("ありません", err)
-
     def merge_fake(self, body, mergeable="MERGEABLE", checks=None, state="OPEN", findings=True, **kw):
         if findings:
             body += "\n## 分かったこと\n特になし"
@@ -526,13 +501,12 @@ class ThreadCommand(unittest.TestCase):
         self.run_main(Fake([row("csv-reader", "s-1", 1)]), "resume", "csv-reader", "続き")
         self.assertEqual(self.logged(), [("thread_resume", "csv-reader")])
 
-    def test_accept_merge_end_are_logged(self):
+    def test_merge_and_end_are_logged(self):
         with tempfile.TemporaryDirectory() as root:
             with mock.patch.object(thread, "repo", return_value=pathlib.Path(root)):
-                self.run_main(Fake([row("csv-reader", "s-1", 1, cwd=root)]), "accept", "csv-reader", "矢印が届く")
                 self.run_main(self.merge_fake("人の承認が要るか：要る"), "merge", "csv-reader", "--approved", "abcdef1234567")
                 self.run_main(Fake([row("csv-reader", "s-1", 1, cwd=root)]), "end", "csv-reader")
-        self.assertEqual(self.logged(), [("accept", "csv-reader"), ("thread_merge", "csv-reader"), ("thread_end", "csv-reader")])
+        self.assertEqual(self.logged(), [("thread_merge", "csv-reader"), ("thread_end", "csv-reader")])
         merged = [r for r in thread.events.find(thread.events.db_path())[0] if r["kind"] == "thread_merge"][0]
         self.assertIn("approved=abcdef1234567", merged["summary"])
 

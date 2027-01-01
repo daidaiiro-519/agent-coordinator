@@ -15,8 +15,6 @@ thread.py wait <名前> [<秒>]    スレッドの状態が working でなくな
     状態は done（終わった）・blocked（承認などで止まった）・stopped・failed など。一覧に出なくなったときは「<名前> 見つからない」。
     立てた直後に Monitor（timeout_ms は 1800000）で張る。Monitor が時間で切れて、出力が無かったときは、張り直す。スレッドに次の作業を頼んだ後も、張り直す。
 thread.py end <名前>
-thread.py accept <名前> <指摘>    利用者の指摘を受け入れの一覧に足し、一覧の全部を出す
-thread.py accept <名前> --done <番号>    その番号の指摘を確認済みにし、一覧の全部を出す
 thread.py merge <名前> [--approved <コミット>]    承認 ・ 食い違い ・ チェックを確かめてマージし、git pull --ff-only をする。--approved は、利用者が結果を承認した後に、承認を求めたときの PR の最新のコミットを渡す（その後に変更があれば、マージしない）
 thread.py events [件数] [--kind <種類>] [--thread <スレッド>] [--text <語>] [--failed] [--after <番号>]    条件に合うログの行を、日時 ・ スレッド ・ 番号を付けて、古い順で出す（既定は新しい方から 30）。--after は、その行の後の、同じ会話の行
 thread.py claims    担当中の作業を、スレッド ・ 対象 ・ 開始日時を付けて、始めた順で出す（終えた作業は含まない）。Claude Projects では、回答の無い確認のカードも出す
@@ -285,25 +283,6 @@ def follow(name):
     print("\t".join(DRIVERS[row["tool"]].follow(row)))
 
 
-def accept(name, text, done=None):
-    """受け入れの一覧に、利用者の指摘を足す（done があれば、その番号の指摘を確認済みにする）。一覧は、記録（events.db）から求める。"""
-    root = repo()
-    if not find(root, name):
-        fail(f"スレッド「{name}」が見つかりません。thread.py list で名前を確かめてください。")
-    db, key = events.db_path(), events.repo_root(root)
-    if done is not None:
-        item = {n: d for n, _, d in events.acceptance(db, key, name)}
-        if done not in item:
-            fail(f"番号 {done} の指摘がありません。一覧を確かめてください。")
-        if item[done]:
-            fail(f"番号 {done} は、もう確認済みです。")
-        log(root, "accept_done", name, str(done))
-    else:
-        log(root, "accept", name, text)
-    for n, item_text, finished in events.acceptance(db, key, name):
-        print(f"{n}. [{'x' if finished else ' '}] {item_text}")
-
-
 def branch(root, name, row=None):
     """スレッドの worktree が、いま居るブランチ。同じスレッドに続きを頼むと、新しいブランチに移るので、名前から決めない。"""
     row = row or find(root, name)
@@ -428,10 +407,6 @@ def main(a):
         end(a[1])
     elif a == ["list"]:
         list_threads()
-    elif a[:1] == ["accept"] and len(a) == 4 and a[2] == "--done" and a[3].isdigit():
-        accept(a[1], None, int(a[3]))
-    elif a[:1] == ["accept"] and len(a) == 3 and a[2] != "--done":
-        accept(a[1], a[2])
     elif a[:1] == ["merge"] and (len(a) == 2 or len(a) == 4 and a[2] == "--approved"):
         merge(a[1], a[3] if a[3:] else None)
     elif a[:1] == ["events"]:

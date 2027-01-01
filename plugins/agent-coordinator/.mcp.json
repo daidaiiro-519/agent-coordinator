@@ -144,35 +144,6 @@
           }
         },
         {
-          "name": "accept",
-          "description": "利用者の指摘を受け入れの一覧に足す（note）か、その番号の指摘を確認済みにして（done）、一覧の全部を返す",
-          "inputSchema": {
-            "properties": {
-              "name": {
-                "type": "string",
-                "description": "スレッドの名前（小文字の英数字とハイフン）"
-              },
-              "note": {
-                "type": "string",
-                "description": "足す指摘"
-              },
-              "done": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "確認済みにする指摘の番号"
-              },
-              "repo": {
-                "type": "string",
-                "description": "リポジトリのフォルダの名前かパス。会話の作業フォルダの下にリポジトリがいくつもあるときに渡す"
-              }
-            },
-            "required": [
-              "name"
-            ],
-            "type": "object"
-          }
-        },
-        {
           "name": "events",
           "description": "実行ログの行を、条件で取り出す。操作、利用者の発言、hook が止めた操作、担当、トークンの累積などを、日時 ・ スレッド ・ 番号を付けて、古い順に返す。条件を渡さなければ、全部のスレッドの新しい行を返す。集計や分析は、返った行をもとに行う",
           "inputSchema": {

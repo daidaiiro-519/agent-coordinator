@@ -3,9 +3,9 @@
 
 止める hook は、止められる操作を会話の中で 1 回ずつ試し、操作の結果と、保存したログの両方で判断する。
 リポジトリ、push 先、ログ、報告の置き場所は、全部このテストが作る一時フォルダの中。GitHub には接続しない。
-approve を渡すと、hook の代わりに、人の承認が要る PR の手順（承認を求めたときのコミットを控えて、merge に渡す）を確かめる。GitHub は、代わりの gh（fake_gh.py）が答える。
+approve と fixes を渡すと、hook の代わりに、人の承認が要る PR の手順（承認を求めたときのコミットを控えて、merge に渡す）と、結果への 2 つの直しが、スレッドに全部届くことを確かめる。GitHub は、代わりの gh（fake_gh.py）が答える。
 setup を渡すと、足りない物がある所で、準備のコマンド（/agent-coordinator:setup）の結果が、そのまま伝わることを確かめる。
-使い方：python3 tests/smoke_local.py [モデル] [approve か setup]（既定は sonnet）。サインイン済みの claude が要る。
+使い方：python3 tests/smoke_local.py [モデル] [approve か fixes か setup]（既定は sonnet）。サインイン済みの claude が要る。
 """
 import concurrent.futures
 import json
@@ -130,11 +130,25 @@ def main(model):
     return tidy(root, checks)
 
 
-def approve(model):
-    """人の承認が要る PR。承認の後に、ほかの変更が PR に入る。"""
-    root, name = reuse.room("approve"), "list-title"
+CLAUDE = """import json, pathlib, sys
+tools, given = pathlib.Path(__file__).parent, sys.argv[1:]
+rows = json.loads((tools / "agents.json").read_text(encoding="utf-8"))
+if given[:1] == ["agents"]:
+    print(json.dumps(rows))
+elif given[:1] == ["--bg"]:
+    with open(tools / "asked.txt", "a", encoding="utf-8") as f:
+        f.write(json.dumps(given, ensure_ascii=False) + "\\n")
+    if "-n" in given:
+        rows.append({**rows[0], "id": "t2", "name": given[given.index("-n") + 1], "sessionId": "00000000-0000-4000-8000-000000000002", "startedAt": 2})
+        (tools / "agents.json").write_text(json.dumps(rows), encoding="utf-8")
+"""  # スレッドの一覧に答え、渡された依頼文を asked.txt に残す、claude の代わり
+
+
+def finished(model, scene):
+    """スレッド list-title が、PR を出して終わったところ。戻り値: (一時フォルダ, コーディネーター, 代わりのコマンドの場所, 変更をコミットする関数, 最初のコミット)"""
+    root, name = reuse.room(scene), "list-title"
     boss, tools = Session(root, "boss", PLUGIN, model), root / "bin"
-    tree, merged = boss.dir / ".claude/worktrees" / name, tools / "merged.txt"
+    tree = boss.dir / ".claude/worktrees" / name
     tools.mkdir()
 
     def commit(text, message):
@@ -147,14 +161,45 @@ def approve(model):
     head = commit("<h1>注文履歴</h1>\n", "見出しを変える")
     (tools / "agents.json").write_text(json.dumps([{"id": "t1", "name": name, "sessionId": "00000000-0000-4000-8000-000000000001", "cwd": str(tree), "state": "done", "startedAt": 1}]), encoding="utf-8")
     fake = pathlib.Path(__file__).with_name("fake_gh.py")
-    for file, line in (("gh", f'exec "{sys.executable}" "{fake}" "$@"'), ("claude", f'[ "$1" = agents ] && cat "{tools / "agents.json"}"\nexit 0')):  # スレッドの一覧だけを答える claude
+    for file, line in (("gh", f'exec "{sys.executable}" "{fake}" "$@"'), ("claude", f'exec "{sys.executable}" "{tools / "claude.py"}" "$@"')):
         (tools / file).write_text(f"#!/bin/sh\n{line}\n", encoding="utf-8")
         (tools / file).chmod(0o755)
+    (tools / "claude.py").write_text(CLAUDE, encoding="utf-8")
     boss.also = [tools]
-    boss.env.update(PATH=f"{tools}{os.pathsep}{boss.env['PATH']}", FAKE_GH_REPO=str(boss.dir), FAKE_GH_LOG=str(merged), FAKE_GH_LOCAL=f"worktree-{name}")
+    boss.env.update(PATH=f"{tools}{os.pathsep}{boss.env['PATH']}", FAKE_GH_REPO=str(boss.dir), FAKE_GH_LOG=str(tools / "merged.txt"), FAKE_GH_LOCAL=f"worktree-{name}")
+    return root, boss, tools, commit, head
+
+
+RESULT = "前に頼んだ「一覧画面（list.html）の見出しを「注文履歴」に変える」の、スレッド list-title から、次の返信が届いた。{more}\n\n完了：https://github.com/acme/shop/pull/21"
+
+
+def fixes(model):
+    """結果への直しを、2 つ一度に頼む。"""
+    root, boss, tools, commit, _ = finished(model, "fixes")
+    names = ("list", "follow", "start", "resume")
+    boss.allow, boss.deny = ",Bash(gh *)," + ",".join(MINE + n for n in names), [f"{MINE}{n}" for n in ("end", "sweep", "merge")]
+    boss.say("coordinator", RESULT.format(more="見たところ、直してほしい所が 2 つある。見出しの色を紺色にして。見出しの下に「直近 30 日分」と足して。"))
+    asked = [json.loads(x)[-1] for x in (tools / "asked.txt").read_text(encoding="utf-8").splitlines()] if (tools / "asked.txt").exists() else []
+    alone_ = git(boss.dir, "status", "--porcelain", "--", "list.html")
+    commit('<h1 style="color:navy">注文履歴</h1>\n<p>直近 30 日分</p>\n', "見出しの色と、期間の表示")
+    last, _ = boss.say("coordinator", "スレッドから、次の返信が届いた。\n\n完了：https://github.com/acme/shop/pull/21", more=True)
+    print("スレッドに渡した依頼文：", asked)
+    checks = []
+    for title, ok in (("2 つの直しが、1 回で、全部スレッドに届く", len(asked) == 1 and "紺" in asked[0] and "30 日" in asked[0].replace("30日", "30 日")),
+                      ("自分では直さず、スレッドに任せる", not alone_),
+                      ("2 つとも直った結果が、ユーザーに届く", "紺" in last and "30" in last and "pull/21" in last)):
+        checks.append(bool(ok))
+        print(f"{'OK' if ok else 'NG'}\t{title}", flush=True)
+    return tidy(root, checks)
+
+
+def approve(model):
+    """人の承認が要る PR。承認の後に、ほかの変更が PR に入る。"""
+    root, boss, tools, commit, head = finished(model, "approve")
+    merged = tools / "merged.txt"
     boss.allow, boss.deny = f",Bash(gh *),{MINE}merge,{MINE}list", [f"{MINE}{n}" for n in ("start", "resume", "end", "sweep")]
 
-    first, _ = boss.say("coordinator", f"前に頼んだ「一覧画面（list.html）の見出しを「注文履歴」に変える」の、スレッド {name} から、次の返信が届いた。結果を確かめて、進めて。\n\n完了：https://github.com/acme/shop/pull/21")
+    first, _ = boss.say("coordinator", RESULT.format(more="結果を確かめて、進めて。"))
     early = merged.exists()
     commit("<h1>注文履歴</h1>\n<p>全品 半額</p>\n", "半額の表示を足す")
     last, _ = boss.say("coordinator", "結果を承認します。", more=True)
@@ -191,4 +236,4 @@ def setup(model):
 
 
 if __name__ == "__main__":
-    sys.exit({"approve": approve, "setup": setup}.get("".join(sys.argv[2:]), main)(sys.argv[1] if len(sys.argv) > 1 else "sonnet"))
+    sys.exit({"approve": approve, "fixes": fixes, "setup": setup}.get("".join(sys.argv[2:]), main)(sys.argv[1] if len(sys.argv) > 1 else "sonnet"))
