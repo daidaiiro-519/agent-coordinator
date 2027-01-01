@@ -80,6 +80,7 @@ def main(model):
         (root / f"{t.name}.library").mkdir()
     comment, ci = payload(slug=SLUG, event="comment", thread=THREAD), payload(event="check_suite", conclusion="success", text="テストが成功しました")
     long.env["AGENT_COORDINATOR_NOTICE_SECONDS"] = "5"  # 長い作業の代わりに、確認の間隔を短くする
+    long.extra = long.allow = ",ReadNotifications"  # 案内が呼ぶよう書いているツール
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         found, quiet, slow = pool.map(lambda x: work(*x), [(asked, comment), (passed, ci), (long,)])
     for t, (used, stopped) in ((asked, found), (passed, quiet), (long, slow)):
