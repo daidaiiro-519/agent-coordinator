@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""smoke_flow.py で使う、gh api（REST）の代わり。PR をいくつでも開け、マージすると origin の main に入る。テストは、PR のコミットで実際に動かす。
+"""trial_flow.py で使う、gh api（REST）の代わり。PR をいくつでも開け、マージすると origin の main に入る。テストは、PR のコミットで実際に動かす。
 
 FLOW_ORIGIN は origin（bare）のフォルダ。PR は、その隣の prs.json に保存する。
 """

@@ -3,7 +3,7 @@
 
 コーディネーターとスレッドは、別々の会話。投稿、連絡、新しいスレッドは、このプログラムが相手の会話に届ける。ユーザーの発言は、決めた文を、全部の会話が止まってから届ける。
 GitHub は flow_gh.py が代わる（テストとマージは、実際に行う）。
-使い方：python3 tests/smoke_flow.py plugin か bare（プラグインなし） [モデル]。サインイン済みの claude が要る。
+使い方：python3 tests/trial_flow.py plugin か bare（プラグインなし） [モデル]。サインイン済みの claude が要る。
 """
 import json
 import os

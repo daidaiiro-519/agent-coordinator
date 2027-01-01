@@ -1,5 +1,5 @@
 name: flow
-# 3 つの依頼を、分担からマージまで通して動かす（tests/smoke_flow.py）。PR にラベル「通し」を付けると動く。試し用で、main には入れない。
+# 3 つの依頼を、分担からマージまで通して動かす（tests/trial_flow.py）。PR にラベル「通し」を付けると動く。試し用で、main には入れない。
 on:
   pull_request:
     types: [labeled]
@@ -21,6 +21,6 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: astral-sh/setup-uv@v6
       - run: npm install -g @anthropic-ai/claude-code && claude --version
-      - run: python3 -u tests/smoke_flow.py ${{ matrix.kind }}
+      - run: python3 -u tests/trial_flow.py ${{ matrix.kind }}
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
