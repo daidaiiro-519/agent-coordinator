@@ -25,7 +25,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import pulls  # noqa: E402
 
 SUMMARY_MAX = 200
-SAID_MAX = 1000  # 利用者の発言の本文
+SAID_MAX = 1000  # 利用者の発言の本文。0.85.0 までの行（accept：結果への指摘）を、PC から取り込むときも同じ
 STOP_MAX = 5000  # hook が止めた操作の内容（JSON。中の文は stops.py が短くする）
 ERROR_MAX = 1000  # 失敗したときのエラーの内容。前と後ろを残す（原因は、後ろに出ることが多い）
 
