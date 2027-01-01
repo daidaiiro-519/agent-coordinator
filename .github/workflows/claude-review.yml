@@ -1,7 +1,7 @@
 name: Claude のレビュー
 
 # 修正が終わった PR だけを見る。作業中の PR は下書き（Draft）にしておき、終わったら解除する。不合格なら、下書きに戻して直す。
-# 最後のコミットを見た記録が無いか、重要な指摘が残っていれば、失敗にする。同じファイルを、agent-coordinator、jamlow-oss、daidaiiro-lab、agents-skills-creator に置く。
+# 最後のコミットを見た記録が無いか、重要な指摘が残っていれば、失敗にする。同じファイルを、agent-coordinator、jamlow、daidaiiro-lab、agents-skills-creator に置く。
 
 on:
   pull_request:
@@ -22,17 +22,18 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+      # 履歴も取得する。無いと、PR の差分を git で作れない
       - name: リポジトリを取得する
         uses: actions/checkout@v6
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
       # /code-review は origin の既定のブランチにある REVIEW.md を読む。PR の側の REVIEW.md では決まりを変えられない
       - name: 既定のブランチを取得する
         env:
           BASE: ${{ github.event.repository.default_branch }}
         run: |
-          git fetch --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          git fetch origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
           git remote set-head origin "$BASE"
 
       # 前の回の要約コメントに残した印（reviewed=<SHA>）から、初回か再レビューかを決める。
