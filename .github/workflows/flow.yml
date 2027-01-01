@@ -1,0 +1,26 @@
+name: flow
+# 3 つの依頼を、分担からマージまで通して動かす（tests/smoke_flow.py）。PR にラベル「通し」を付けると動く。試し用で、main には入れない。
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+jobs:
+  flow:
+    name: 通し（${{ matrix.kind }}）
+    if: github.event.label.name == '通し'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [plugin, bare]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: astral-sh/setup-uv@v6
+      - run: npm install -g @anthropic-ai/claude-code && claude --version
+      - run: python3 -u tests/smoke_flow.py ${{ matrix.kind }}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
