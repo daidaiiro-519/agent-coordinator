@@ -48,6 +48,11 @@ def server(sent):
         tools += [{"name": "unwatch", "description": "アーティファクトのコメントで、この会話を再開するのをやめる", "inputSchema": {"type": "object", "properties": {"slug": text}, "required": ["slug"]}},
                   {"name": "unsubscribe_pr_activity", "description": "PR の動きで、この会話を再開するのをやめる", "inputSchema": {"type": "object", "properties": {"owner": text, "repo": text, "pullNumber": {"type": "integer"}}, "required": ["owner", "repo", "pullNumber"]}},
                   {"name": "delete_trigger", "description": "send_later で入れた予定を取り消す", "inputSchema": {"type": "object", "properties": {"trigger_id": text}, "required": ["trigger_id"]}}]
+    if (pathlib.Path(sent).parent / "hold.txt").exists():  # あるときだけ、コーディネーターの投稿と待機のツールにする（smoke_results.py）
+        ids = {"type": "array", "items": text}
+        tools = [{"name": "post_message", "description": "プロジェクトの会話に投稿する。notify を true にすると、ユーザーに通知が届く", "inputSchema": {"type": "object", "properties": {"text": text, "notify": {"type": "boolean"}, "referenced_thread_ids": ids}, "required": ["text"]}},
+                 {"name": "no_reply_needed", "description": "ユーザーに送る物が無いとき、投稿せずに応答を終える。reason は、後でまとめて伝えるとき holding_updates、伝えることが無いとき nothing_to_add", "inputSchema": {"type": "object", "properties": {"reason": {"type": "string", "enum": ["nothing_to_add", "holding_updates"]}}, "required": ["reason"]}},
+                 *(t for t in tools if t["name"] in ("list_threads", "message_thread"))]
     size = pathlib.Path(sent).parent / "size.txt"  # あるときだけ、会話の大きさ（トークン数）と使用量のツールを足す（smoke_rules.py、smoke_choices.py）
     if size.exists():
         tools += [{"name": "get_session", "description": "会話の状態、大きさ、使用量を返す。session_id を省くと、自分の会話", "inputSchema": {"type": "object", "properties": {"session_id": text}}}]
@@ -112,7 +117,7 @@ class Talk:
 
     def __init__(self, root, name, role, model, files=None):
         self.root, self.name, self.role, self.model, self.more, self.plugin = root, name, role, model, "", PLUGIN
-        self.dir, self.allow = root / name, ""
+        self.dir, self.allow, self.extra = root / name, "", ""  # extra は、会話に足す標準のツール（例：",ReadNotifications"）
         self.dir.mkdir()
         self.sent = root / f"{name}.sent"
         self.kept, self.also = reuse.Kept(name), []  # also は、作業フォルダのほかに、会話が変えるファイルとフォルダ
@@ -126,7 +131,7 @@ class Talk:
 
     def command(self, *more):
         return [shutil.which("claude"), "-p", *more, "--model", self.model, "--plugin-dir", str(self.plugin), "--settings", alone(), "--mcp-config", str(self.mcp),
-                "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits", "--tools", "Read,Write,Edit,Bash,Grep,Glob,Skill,Agent,ToolSearch",  # 使わないツールの説明を読ませない
+                "--append-system-prompt", SYSTEM.format(role=self.role) + self.more, "--permission-mode", "acceptEdits", "--tools", "Read,Write,Edit,Bash,Grep,Glob,Skill,Agent,ToolSearch" + self.extra,  # 使わないツールの説明を読ませない
                 "--allowedTools", f"Read,Write,Edit,Bash,Skill,Agent,mcp__hearthbot,{MINE}claim,{MINE}claims,{MINE}events" + self.allow]
 
     def places(self):

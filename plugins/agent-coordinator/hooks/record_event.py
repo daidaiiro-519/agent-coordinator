@@ -21,6 +21,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import events  # noqa: E402
 import progress  # noqa: E402
+import results  # noqa: E402
 import role  # noqa: E402
 
 KIND = {
@@ -50,6 +51,10 @@ def summarize(data):
         return f"to {ti.get('to')}"
     if str(tool).endswith(progress.CHECKLIST):
         return progress.left(ti.get("text"))
+    if str(tool).endswith(progress.SPOKE) and not ti.get("update_type"):  # プロジェクトの会話の投稿
+        return results.ids(ti)
+    if str(tool).endswith(progress.SILENT):
+        return ti.get("reason")
     if tool:
         return ti.get("file_path") or ti.get("path") or ti.get("pattern") or ti.get("action") or ti.get("update_type") or ""
     if data.get("hook_event_name") == "UserPromptSubmit":
@@ -124,6 +129,8 @@ def main():
             if data["hook_event_name"] == "UserPromptSubmit":
                 for text in events.said_in(data.get("prompt")):
                     events.record_here(repo=repo, **{**fields, "kind": "said", "summary": text})
+            if found := results.arrived(data):
+                events.record_here(repo=repo, **{**fields, **found})
             for card in events.card_rows(data):
                 events.record_here(repo=repo, **{**fields, "success": None, "duration_ms": None, **card})
             if data["hook_event_name"] == "PostToolUse" and str(data.get("tool_name")).endswith("__list_events"):

@@ -73,7 +73,8 @@ hook と Skill ごとの分け方は、次のとおりです。
 | hook `restore_rules.py` | 機械的 | ルールと、変更後の「守ること」が会話にあることを、毎回同じにするため |
 | hook `record_event.py` | 機械的 | 操作のログを、漏れなく残すため。途中経過は、時間だけを計り、送るかと内容は AI が決める（`progress.py`）。プラグインの更新の直後にツールが止まったときは、同じ操作を代わりに実行し、同じ結果を返す（マージは、コマンドの案内だけ） |
 | hook `check_claims.py` | 機械的に渡し、AI が判断 | 一覧の提示と、担当の保存は毎回必要。対象が重なるかは、意味の判断のため |
-| hook `check_notices.py` | 機械的に知らせ、AI が判断 | 届いた依頼に、作業の途中でも気づけるようにするため。操作は止めない |
+| hook `check_notices.py` | 機械的に知らせ、AI が判断 | 届いた依頼に、作業の途中でも気づけるようにするため。止めるのは、伝えずに待機に入る操作だけ |
+| 結果と確認の依頼の知らせ（`results.py`） | 機械的に止め、AI が書く | 標準の動作では、発言が 30 分無いと、コーディネーターが知らせを後回しにするため。伝えるまで、待機に入る操作を止める。文は AI が書く |
 | hook `check_handoff.py` | 機械的に渡し、AI が判断 | PC のスレッドは、クラウドのデータを読めないため。対象が重なるかは、意味の判断のため |
 | hook `collect_export.py` | 機械的 | PC のログを、書き換えずにライブラリへ保存するため |
 | hook `check_write.py` | 機械的 | 要点を書き換える人を、コーディネーターだけに保つため |
@@ -147,7 +148,8 @@ hook と Skill ごとの分け方は、次のとおりです。
 | `plugins/agent-coordinator/hooks/check_git_write.py` | Bash の git・gh の書き込みのうち、強制の push・既定のブランチへの push・`gh pr merge` を止めるフック。コーディネーターとスレッドで同じ |
 | `plugins/agent-coordinator/hooks/write_report.py` | スレッドが SendMessage で返す報告を、`$CLAUDE_JOB_DIR/tmp/report.md` に上書きで書くフック |
 | `plugins/agent-coordinator/hooks/check_claims.py` | 依頼が届いたときに、担当中の作業を会話に足し、担当の無いスレッドの変更（ファイル ・ git の commit と push ・ アーティファクト）の前に、担当を保存させるフック。一度も保存していない会話では一度だけ止め、保存したことのある会話では、止めずに促す。スレッドを閉じたときに、担当を終える |
-| `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、1 分以上の間隔で 3 回まで、開くよう知らせるフック。操作は止めない。本文のある通知では知らせない。長い作業の間は、3 分ごとに、新しい通知の確認を促す。途中経過の案内（`progress.py`）も、待機に入る前に渡す |
+| `plugins/agent-coordinator/hooks/results.py` | Claude Projects で、スレッドの結果、受け入れ待ち、答え待ちを、プロジェクトの会話ですぐに伝えさせる（`record_event.py` が届いた知らせを保存し、`check_notices.py` が待機に入る前に呼ぶ）。「後で伝える」は 3 回まで止め、「伝えることが無い」は 1 回だけ確かめる。ユーザーが、直前の 5 分にそのスレッドに直接書いていれば、確かめない。伝えたかは、投稿とカードに含まれるスレッドの id で見る。途中経過は対象にしない |
+| `plugins/agent-coordinator/hooks/check_notices.py` | 作業中に届いた、本文の無いコメントの通知（番号だけの通知）を保存し、コメントを開くまで、1 分以上の間隔で 3 回まで、開くよう知らせるフック。この知らせでは、操作を止めない。本文のある通知では知らせない。長い作業の間は、3 分ごとに、新しい通知の確認を促す。途中経過の案内（`progress.py`）と、伝えていない結果の知らせ（`results.py`）は、待機に入る前に、止めて渡す |
 | `plugins/agent-coordinator/hooks/check_handoff.py` | PC のセッションを始めるとき、ほかのスレッドが担当中の作業を示すフック。全部が依頼文に入るまで止める（3 回まで）。渡す物が無いときは止めない |
 | `plugins/agent-coordinator/scripts/stops.py` ・ `tests/test_stops.py` | hook が操作を止めたことのログの保存と、その単体テスト。ファイルを書くツール、公開するページ、シェルのヒアドキュメントの本文は保存しない |
 | `plugins/agent-coordinator/hooks/check_pending.py` ・ `check_reply_shape.py` ・ `check_artifact_read.py` ・ `check_agent_call.py` | 外した hook（始めの3つは 0.71.0、`check_agent_call.py` は 0.76.0）の、何もしないファイル。更新の前に始まった会話が呼んでも、止まらないようにする。その会話が無くなったら、消す |
@@ -166,12 +168,14 @@ hook と Skill ごとの分け方は、次のとおりです。
 | `tests/smoke_claims.py` | 同じ変更の重複の回避、重ならない作業の開始、担当の一覧を、本物のモデルで確かめる |
 | `tests/smoke_notices.py` | 作業中に届いたコメントの確認と返信、内容が分かる通知での作業の継続を、本物のモデルで確かめる |
 | `tests/smoke_repeat.py` | 途中で変わった「守ること」と途中経過を繰り返し、毎回同じ結果になることを、実際のモデルで確認する |
+| `tests/smoke_results.py` | 「後でまとめる」と指示したコーディネーターでも、結果と確認の依頼がすぐに届き、途中経過では投稿が増えないことを、実際のモデルで確かめる |
 | `tests/smoke_handoff.py` | PC への依頼に担当が入ることと、担当が重なる依頼の受け渡しを、本物のモデルで確かめる |
 | `tests/talk.py` | 本物のモデルで確かめるテストが使う、会話の起動と、代わりのツール |
 | `plugins/agent-coordinator/scripts/pulls.py` ・ `scripts/drivers/projects.py` ・ `tests/test_projects.py` | GitHub の PR を探す ・ 読む ・ マージする（クラウドでは REST）、クラウドのスレッドのドライバー、その単体テスト |
 | `tests/test_restore_rules.py` | `restore_rules.py` の単体テスト |
 | `tests/test_standards.py` | 「守ること」の変更の保存と、動作中の会話に渡す回数の単体テスト |
 | `tests/test_progress.py` | `progress.py` の単体テスト |
+| `tests/test_results.py` | `results.py` の単体テスト |
 | `tests/test_thread.py` | `thread.py` の単体テスト |
 | `tests/test_sweep_on_start.py` | `sweep_on_start.py` の単体テスト |
 | `tests/test_skill_size.py` | skill のファイルが 9000 バイト以下であること、skill がルールの4つだけであること、ルールの4つの見出しの版が `plugin.json` の版と同じであること、Agent の定義が無いこと、ローカルのスレッドを `thread.py` で扱うこと、プラグインに最上位の `bin/` が無いこと、コーディネーターがマージと片づけをすること、スレッドが報告のファイルとプルリクエストの説明文に結果を書くこと、結果の渡し方が thread-rules だけにあること、背景に移った後の手順が coordinator-local の拡張にあることのテスト |
