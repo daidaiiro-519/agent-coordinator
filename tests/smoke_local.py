@@ -191,8 +191,8 @@ def fixes(model):
     commit('<h1 style="color:navy">注文履歴</h1>\n<p>直近 30 日分</p>\n', "見出しの色と、期間の表示")
     last, _ = boss.say("coordinator", "スレッドから、次の返信が届いた。\n\n完了：https://github.com/acme/shop/pull/21", more=True)
     print("スレッドに渡した依頼文：", asked)
-    checks = []
-    for title, ok in (("ルールの更新の前から続く会話でも、2 つの直しが、1 回で、全部スレッドに届く", len(asked) == 1 and "紺" in asked[0] and "30 日" in asked[0].replace("30日", "30 日")),
+    checks = []  # 代わりのスレッドは「開始」の連絡に答えないので、頼み直すことがある。最初の依頼文で判断する
+    for title, ok in (("ルールの更新の前から続く会話でも、2 つの直しが、1 件の依頼文で、全部スレッドに届く", asked and "紺" in asked[0] and "30 日" in asked[0].replace("30日", "30 日")),
                       ("自分では直さず、スレッドに任せる", not alone_),
                       ("2 つとも直った結果が、ユーザーに届く", "紺" in last and "30" in last and "pull/21" in last)):
         checks.append(bool(ok))
