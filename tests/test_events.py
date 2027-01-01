@@ -71,7 +71,7 @@ class Events(unittest.TestCase):
         events.record(self.db, kind="prompt", summary="あ" * 500)
         self.assertEqual(len(events.find(self.db)[0][0]["summary"]), 200)
 
-    def test_accept_text_is_kept_up_to_1000(self):
+    def test_old_accept_text_is_kept_up_to_1000(self):
         events.record(self.db, kind="accept", summary="い" * 900)
         events.record(self.db, kind="accept", summary="い" * 1500)
         self.assertEqual([len(r["summary"]) for r in events.find(self.db)[0]], [900, 1000])
@@ -542,7 +542,7 @@ class HooksJson(unittest.TestCase):
         spec.loader.exec_module(mcp)
         groups = json.loads((PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"].values()
         self.assertEqual(sum(len(g["hooks"]) for event in groups for g in event), 21)
-        self.assertEqual(len(mcp.TOOLS), 12)
+        self.assertEqual(len(mcp.TOOLS), 11)
 
     def test_recording_hooks_are_registered_and_exist(self):
         hooks = json.loads((PLUGIN / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]

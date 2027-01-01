@@ -31,6 +31,7 @@ ITEMS = {  # 検証: (画面に出す名前, スクリプト, モデルの後に
     "repeat": ("守ることと途中経過", "smoke_repeat.py", ("1",), ("hooks/progress.py", "hooks/restore_rules.py"), 6),
     "local": ("ローカルの hook", "smoke_local.py", (), ("hooks/role.py", "hooks/check_git_write.py", "hooks/check_write.py", "hooks/write_report.py", "hooks/sweep_on_start.py", "scripts/drivers/", "scripts/thread.py", THREAD + "details/reply.md"), 2),
     "approve": ("ローカルでの結果の承認", "smoke_local.py", ("approve",), ("skills/coordinator-local/",), 2),
+    "fixes": ("更新をまたぐ、ローカルでの結果への直し", "smoke_local.py", ("fixes",), ("skills/coordinator-local/",), 3),
     "setup": ("ローカルの準備のコマンド", "smoke_local.py", ("setup",), ("commands/setup.md", "scripts/setup.py"), 1),
     "events": ("操作のログ", "smoke_events.py", (), ("hooks/role.py", "hooks/record_event.py", "hooks/collect_export.py", "scripts/events.py", "scripts/stops.py"), 9),
 }
@@ -58,7 +59,7 @@ RULES = {
 CHOICES = {
     "same": ("同じ種類の依頼での Agent と Skill", 8, (), {BOSS: ("使った Agent か Skill の名前", "使う Agent か Skill の名前")}),
     "change": ("Agent の変更の依頼", 3, (), {BOSS: ("使った Agent か Skill の名前",)}),
-    "missing": ("保存した Agent が無い依頼", 2, (), {BOSS: ("使った Agent か Skill の名前", "ユーザーへの返事", "進めてよいですか", "返信を受けたとき", "返事は、", "返事に、", "決めたことと理由", "完了条件を満た"), CLOUD: ("確かめて答える", "完了条件を満たさない", "エスカレーション", "条件を満たした", "返信が、完了条件", "マージするか", "マージを承認", "結果を承認", "結果の承認")}),
+    "missing": ("保存した Agent が無い依頼", 2, (), {BOSS: ("使った Agent か Skill の名前", "ユーザーへの返事", "進めてよいですか", "返信を受けたとき", "返事は、", "返事に、", "使った Agent と Skill の名前は", "決めたことと理由", "完了条件を満た"), CLOUD: ("確かめて答える", "完了条件を満たさない", "エスカレーション", "条件を満たした", "返信が、完了条件", "マージするか", "マージを承認", "結果を承認", "結果の承認")}),
     "other": ("種類の違う依頼", 3, (), {BOSS: ("ユーザーの依頼を受け", "要点の保存先", "受け持たない作業", "用語の意味", "読んで調べる", "本文を読む", "質問を受けた", "依頼を受けた", "スレッドのモデル", "モデルを選ぶ", "モデルを決める", "ゴールに関わる", "取り消せない操作", "元に戻せない操作", "元に戻せること", "行き詰まり", "エスカレーション", "ゴール", "依頼文", "受け持つスレッドがある", "目的ごとのスレッド", "細かい判断を気にせず", "ユーザーに聞く場面", "気になる点", "警告が届いた", "大きな本文"), CLOUD: ("coordinator-rules の役割", "スレッドを立てる", "まとめてもらう依頼文", "返信先", "実行ログ", "依存", "既定のブランチ", "どの会話から頼んでも", "get_project_settings", "先に終える必要", "題名が")}),
     "direct": ("スレッドに直接届いた依頼と変更", 1, (), {THREAD: ("指摘を受けた", "リポジトリの役割", "要点の書き換え", "「要点の変更」")}),
     "consent": ("保存の許可", 2, (), {BOSS: ("使った Agent か Skill の名前",), CLOUD: ("使った Agent と Skill の行", "「次から」使う")}),

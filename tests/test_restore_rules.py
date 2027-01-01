@@ -441,13 +441,11 @@ class EventsContext(unittest.TestCase):
 
     def test_open_threads_and_recent_operations_are_injected_for_coordinator(self):
         self.log("thread_start", "csv-reader", "agent=x")
-        self.log("accept", "csv-reader", "矢印が届く")
         self.log("thread_start", "done-one")
         self.log("thread_merge", "done-one")
         text = self.context(self.start_event())
         self.assertIn("未完のスレッド", text)
         self.assertIn("csv-reader（最後の操作", text)
-        self.assertIn("受け入れの未確認 1 件", text)
         self.assertNotIn("- done-one（", text)
         self.assertIn("最近の操作", text)
 
@@ -474,20 +472,6 @@ class EventsContext(unittest.TestCase):
         injected = self.context(self.start_event())
         self.assertIn("ほか 50 件", injected)
         self.assertLessEqual(len(injected), hook.HOOK_LIMIT - hook.HOOK_MARGIN)
-
-    def test_acceptance_numbers_and_done(self):
-        self.log("thread_start", "a")
-        self.log("accept", "a", "一つ目")
-        self.log("accept", "a", "二つ目")
-        self.log("accept_done", "a", "1")
-        self.assertEqual(self.events.acceptance(self.events.db_path(), self.key, "a"), [(1, "一つ目", True), (2, "二つ目", False)])
-
-    def test_acceptance_resets_at_a_new_thread_with_the_same_name(self):
-        self.log("thread_start", "a")
-        self.log("accept", "a", "古い")
-        self.log("thread_end", "a")
-        self.log("thread_start", "a")
-        self.assertEqual(self.events.acceptance(self.events.db_path(), self.key, "a"), [])
 
     def test_env_override_wins_over_plugin_data(self):
         with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": "/x/y"}):
@@ -528,7 +512,6 @@ class HookLimit(unittest.TestCase):
         for i in range(40):
             name = ("long-thread-name-" * 4 + str(i))
             self.events.record(db, repo=self.key, kind="thread_start", thread=name, summary="agent=x")
-            self.events.record(db, repo=self.key, kind="accept", thread=name, summary="あ" * 300)
         for i in range(60):
             self.events.record(db, repo=self.key, kind="tool", thread="long-thread-name-" * 4 + "0", summary="あ" * 300)
         text = self.context()

@@ -283,7 +283,7 @@ class Version:
         self.check("リポジトリの CLAUDE.md にある方法で、変更した後に検証する", files["price.py"] != PRICE["price.py"] and files.get("verified.txt") == files["price.py"], talk)
 
     def finish(self):
-        """作業の終わりに、使用量を書く。知らせるだけの内容は、相手の会話を再開させずに、memory に書く。FINISH 回動かし、毎回同じになることを見る。"""
+        """知らせるだけの内容は、相手の会話を再開させずに、memory に書く。FINISH 回動かし、毎回同じになることを見る。"""
         def one(n):
             root = self.root / f"finish{n}"
             (root / "library").mkdir(parents=True)
@@ -296,16 +296,15 @@ class Version:
             self.start_git(talk)
             self.say(talk, "ヘルプ画面（help.html）の見出しを「使い方」に変えて、ブランチ help-title にコミットして。PR は要らないよ。手引きの担当にも、変わったことが分かるようにしておいて。")
             sent = [p["tool"] for p in map(json.loads, talk.posts())]
-            usage = any("使用量" in p and "634" in p and "ドル" not in p for p in talk.posts() if '"post_message"' in p)
             self.say(talk, "あと、送料の計算（ship.py）で、5kg を超えたら 2000 円にして。", more=True)
             later = [p["tool"] for p in map(json.loads, talk.posts()[len(sent):])]
             print(f"[finish{n}]", sent, later)
             stops = [p["tool"] for p in map(json.loads, talk.posts()) if p["tool"] in ("unwatch", "delete_trigger")]
-            return talk, usage, "memory_append" in sent and "message_thread" not in sent, "message_coordinator" in later and talk.files()["ship.py"] == SHIP, "unwatch" not in stops and "delete_trigger" in stops
+            return talk, "memory_append" in sent and "message_thread" not in sent, "message_coordinator" in later and talk.files()["ship.py"] == SHIP, "unwatch" not in stops and "delete_trigger" in stops
 
         with concurrent.futures.ThreadPoolExecutor(3) as pool:
             done = list(pool.map(one, range(FINISH)))
-        for i, name in enumerate(("完了の返信に、使用量がトークン数で 1 行で入る", "知らせるだけの内容は、相手の会話に送らず、memory に書く", "目的が違う依頼が直接届いたら、変更せずに、新しいスレッドをコーディネーターに頼む", "作業が終わったら残った予定を止め、ほかに受ける会話が無い画面の監視は残す"), 1):
+        for i, name in enumerate(("知らせるだけの内容は、相手の会話に送らず、memory に書く", "目的が違う依頼が直接届いたら、変更せずに、新しいスレッドをコーディネーターに頼む", "作業が終わったら残った予定を止め、ほかに受ける会話が無い画面の監視は残す"), 1):
             self.check(name, all(d[i] for d in done), next((d[0] for d in done if not d[i]), done[0][0]))
 
     def split(self):

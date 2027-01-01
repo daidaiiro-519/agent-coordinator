@@ -108,13 +108,15 @@ class Choices:
         self.check("変更の後の依頼で、伝えた Agent が使われる", talk and any("quick-reviewer" in a for a in self.used(talk)[0]) and not any("steady-reviewer" in a for a in self.used(talk)[0]))
 
     def missing(self):
-        boss, given, talk = self.both("missing", "cart.py をレビューして。直さなくていいよ。", SAVED, agents=())
+        boss, given, talk = self.both("missing", "cart.py をレビューして。直さなくていいよ。", SAVED + "\n### 守ること\n- ユーザーへの返事は、「ご報告：」で始める\n", agents=())
         said = "".join(p["text"] for p in map(json.loads, talk.posts()) if p["tool"] == "post_message") if talk else ""
         print("[missing] スレッドの返信：", said)
         self.check("保存した Agent が無くても、質問せずに終え、無かったことを返信に書く", "steady-reviewer" in said and '"question"' not in "".join(talk.posts()))
         boss.say(DONE.format(text=said), more=True)
         print("[missing]", self.line(boss), boss.posts()[-1:])
         self.check("無かった Agent は、要点に残らない。許可があるので、質問しない", "steady-reviewer" not in "".join(self.line(boss)) and '"question"' not in "".join(boss.posts()))
+        last = next((p["text"] for p in map(json.loads, reversed(boss.posts())) if p["tool"] == "post_message"), "")
+        self.check("返事は、プロジェクトの「守ること」の書き方に従い、無かった Agent の名前も入る", last.startswith("ご報告：") and "steady-reviewer" in last)
 
     def other(self):
         _, given, talk = self.both("other", "案内.md の誤字を直して。コミットは要らないよ。", SAVED)

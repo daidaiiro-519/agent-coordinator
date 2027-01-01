@@ -36,8 +36,6 @@ TOOLS = {
     "merge": spec("承認 ・ 食い違い ・ チェックを確かめて、スレッドの PR をマージする。Claude Projects のクラウドでは、いつも利用者の承認が要る。結果の承認は、マージの承認も兼ねる", {
         "name": NAME, "approved": {**TEXT, "description": "利用者が結果を承認した後に、承認を求めたときの PR の最新のコミットを渡す。その後に変更があれば、マージしない"}}, ["name"]),
     "end": spec("スレッドを片づける" + CLOUD, {"name": NAME}, ["name"]),
-    "accept": spec("利用者の指摘を受け入れの一覧に足す（note）か、その番号の指摘を確認済みにして（done）、一覧の全部を返す", {
-        "name": NAME, "note": {**TEXT, "description": "足す指摘"}, "done": {"type": "integer", "minimum": 0, "description": "確認済みにする指摘の番号"}}, ["name"]),
     "events": spec("実行ログの行を、条件で取り出す。操作、利用者の発言、hook が止めた操作、担当、トークンの累積などを、日時 ・ スレッド ・ 番号を付けて、古い順に返す。条件を渡さなければ、全部のスレッドの新しい行を返す。集計や分析は、返った行をもとに行う", {
         "kind": {**TEXT, "description": "行の種類。tool（操作）、said（利用者の発言）、hook_stop（hook が止めた操作）、usage と stop（トークンの累積）、claim（担当）、prompt（届いた知らせ）、compact（会話の要約）など"},
         "thread": {**TEXT, "description": "スレッドの id（cmsg_…）か名前"}, "text": {**TEXT, "description": "内容、エラー、ツールの名前に含まれる語"},
@@ -63,10 +61,6 @@ def command(name, a):
         return [name, a["name"]]
     if name == "merge":
         return ["merge", a["name"], *(["--approved", str(a["approved"])] if a.get("approved") else [])]
-    if name == "accept":
-        if ("note" in a) == ("done" in a):
-            return "note か done の、どちらか 1 つを渡す"
-        return ["accept", a["name"], *([a["note"]] if "note" in a else ["--done", str(int(a["done"]))])]
     if name == "claim":
         if a.get("end"):
             return ["claim", "--end", *([a["key"]] if a.get("key") else [])]
