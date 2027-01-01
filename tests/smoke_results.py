@@ -69,7 +69,7 @@ def main(model):
     return tidy(root, checks)
 
 
-ROUNDS = 3  # 毎回の検証は 1 回。伝える文を大きく変えたときは、3 にして動かす
+ROUNDS = 1  # 毎回の検証は 1 回。伝える文を大きく変えたときは、3 にして動かす
 
 if __name__ == "__main__":
     for stream in (sys.stdin, sys.stdout):
