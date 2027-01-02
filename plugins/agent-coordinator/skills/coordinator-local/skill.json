@@ -2,7 +2,7 @@
   "$schema": "urn:agents-skills-creator:skill:v1",
   "name": "coordinator-local",
   "description": "コーディネーターのローカル（Claude Code CLI）での手順。hook に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。",
-  "title": "コーディネーターのローカルの手順（版 0.87.0）",
+  "title": "コーディネーターのローカルの手順（版 0.88.0）",
   "purpose": "ユーザーが、ローカル（Claude Code CLI）でも、coordinator-rules のとおりに結果を受け取れるようにする。",
   "goal": "依頼が背景のスレッドで完了し、マージされた結果がユーザーに届いている。",
   "done": [
@@ -12,8 +12,8 @@
   ],
   "steps": [
     "`TaskList` とツール `list` で、同じ目的のスレッドを探す",
-    "無ければ、`TaskCreate` でタスクを作り、説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。依存があれば、`TaskUpdate` の `addBlockedBy` で先のタスクを足す",
-    "先のタスクが完了してから、ツール `start` に、Agent、モデル、依頼文を渡して、スレッドを立てる",
+    "無ければ、`TaskCreate` でタスクを作り、説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。coordinator-rules の判断で、後から始めると決めた作業にだけ、`TaskUpdate` の `addBlockedBy` で先のタスクを足す",
+    "すぐに（先のタスクを足した作業は、そのタスクが完了してから）、ツール `start` に、Agent、モデル、依頼文を渡して、スレッドを立てる",
     "スレッドの名前あてに、`SendMessage` で「開始」と送る（スレッドは、届いたメッセージの from を返信先にするため）",
     "`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で実行し、見張りを張る",
     "見張りの知らせか返信が来たら、ツール `list` でそのスレッドを見て、PR の説明文（`gh pr view <URL>`。PR が無ければ、報告のファイル）で、完了条件を満たすかを確かめる",
@@ -50,8 +50,8 @@
       "do": "同じ名前のコマンドを `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py` で実行する（引数は `thread.py help`）"
     },
     {
-      "when": "返信が、スレッドからのエスカレーション",
-      "do": "coordinator-rules の判断で答えを決め、`SendMessage` でスレッドの名前あてに答える"
+      "when": "返信が、スレッドからのエスカレーションか、ほかのスレッドに渡す内容",
+      "do": "エスカレーションは、coordinator-rules の判断で答えを決める。渡す内容は、変えずにすぐ届ける。どちらも、`SendMessage` でスレッドの名前あてに送る"
     },
     {
       "when": "2 回頼んでも、スレッドどうしの変更が食い違う",
