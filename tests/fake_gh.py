@@ -29,7 +29,7 @@ def answer(path, more):
         return {"merged": True, "sha": head}
     if "/pulls?" in path or path.endswith("/pulls"):
         return [pull]
-    if "/pulls/20" in path:  # 前の作業の PR。テストが prior.txt を作ると、マージ済みになる
+    if path.endswith("/pulls/20"):  # 前の作業の PR。テストが prior.txt を作ると、マージ済みになる
         done = LOG.with_name("prior.txt").exists()
         return {**pull, "number": 20, "html_url": URL.replace("/21", "/20"), "state": "closed" if done else "open", "merged": done, "merged_at": "2026-01-01T00:00:00Z" if done else None, "title": "見出しの文言", "head": {"ref": "claude/words", "sha": "0" * 40, "repo": {"full_name": "acme/shop"}}}
     if "/pulls/21" in path:
