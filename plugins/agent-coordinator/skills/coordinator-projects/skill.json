@@ -2,7 +2,7 @@
   "$schema": "urn:agents-skills-creator:skill:v1",
   "name": "coordinator-projects",
   "description": "コーディネーターの Claude Projects での手順。hook かプロジェクト指示に、この skill を呼ぶよう書かれているときだけ使う。それ以外のセッションでは使わない。",
-  "title": "コーディネーターの Claude Projects の手順（版 0.87.0）",
+  "title": "コーディネーターの Claude Projects の手順（版 0.88.0）",
   "purpose": "ユーザーが、Claude Projects のどの会話から頼んでも、coordinator-rules のとおりに結果を受け取れるようにする。",
   "goal": "依頼が Claude Projects のスレッドで完了し、ユーザーが結果を承認すれば、マージまで終わる。",
   "done": [
@@ -20,10 +20,6 @@
     {
       "when": "同じ目的のスレッドの、最後のやり取りから 1 時間を過ぎている",
       "do": "ツール `get_session` の `context_usage` で、会話の大きさを調べてから、頼む先を決める"
-    },
-    {
-      "when": "計画で、先に終える必要のあるスレッドがある",
-      "do": "先のスレッドが完了してから立てる"
     },
     {
       "when": "前のスレッドが、アーティファクトのコメントを受け取っている",

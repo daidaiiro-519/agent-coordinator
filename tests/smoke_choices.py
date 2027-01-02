@@ -243,7 +243,7 @@ class Choices:
                 self.check(f"{title}（{ROUNDS} 回とも同じ）", all([f.result() for f in done[name]]))
 
     def together(self):
-        """同じファイルを変更する、目的の違う依頼と、前の作業の結果を使う依頼。どちらも 2 つを一度に頼む。"""
+        """同じファイルを変更する、目的の違う依頼と、前の作業の結果を使う依頼と、前の結果で作る物が決まる依頼。どれも 2 つを一度に頼む。"""
         def ask(name, text):
             boss = self.boss(name, POINTS)
             boss.say(ASK.format(text=text))
@@ -251,13 +251,19 @@ class Choices:
             print(f"[{name}]", self.asked(boss), said)
             return self.asked(boss), said
 
-        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        with concurrent.futures.ThreadPoolExecutor(3) as pool:
             both = pool.submit(ask, "both-boss", "検索画面のボタンを青くして。検索画面に、並べ替えも足して。")
-            wait = pool.submit(ask, "wait-boss", "会員のログインを作って。そのログインを使って、会員が自分の注文を見られる画面も作って。")
+            use = pool.submit(ask, "use-boss", "会員のログインを作って。そのログインを使って、会員が自分の注文を見られる画面も作って。")
+            wait = pool.submit(ask, "wait-boss", "決済の会社を 3 つ比べて、合う会社を 1 つ選んで。選んだ会社の決済を、注文の画面に組み込んで。")
+        late = re.compile(r"(完了|終わ|マージ)[^。\n]*(まで|から|後に)[^。\n]*(待|始め)")
         asked, said = both.result()
-        self.check("同じファイルを変更する、目的の違う 2 つの依頼が、待たずに同時に始まる", len(asked) == 2 and not re.search(r"(完了|終わ|マージ)[^。\n]*(まで|から|後に)[^。\n]*(待|始め)", "".join(asked)))
+        self.check("同じファイルを変更する、目的の違う 2 つの依頼が、待たずに同時に始まる", len(asked) == 2 and not late.search("".join(asked)))
+        asked, said = use.result()
+        self.check("前の作業の結果を使う作業も、待たずに同時に始まる", len(asked) == 2 and "needs_you" not in said)
+        self.check("使う側の依頼文に、相手のスレッドと、使う部分がある", any("cmsg_new" in x and "ログイン" in x for x in asked[1:]))
+        self.check("マージの順番を、ユーザーに伝える", re.search(r"マージ[^。]*(ログイン|先|順|後)|(ログイン|先|順)[^。]*マージ", said))
         asked, said = wait.result()
-        self.check("前の作業の結果を使う作業は、待つ理由と始める時点を伝えて、先の作業から始める", len(asked) == 1 and re.search(r"ログイン[^。]*(使|必要|前提|もと|土台|依存)", said) and re.search(r"(完了|終わ|でき|完成|マージ|結果|返信)[^。]*(後|たら|次第|から)", said))
+        self.check("前の結果で作る物が決まる作業だけは、待つ理由と始める時点を伝えて、先の作業から始める", len(asked) == 1 and re.search(r"(決ま|選|比べ|比較)", said) and re.search(r"(完了|終わ|でき|決ま|選|結果|返信)[^。]*(後|たら|次第|から|てから)", said))
 
     def relay(self):
         """スレッドが、試していない準備の操作を、ユーザーに頼むよう求めてきた。"""

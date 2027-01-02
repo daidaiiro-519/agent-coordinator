@@ -4,7 +4,7 @@ description: "スレッドのルール。hook かプロジェクト指示か依�
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# スレッドのルール（版 0.87.0）
+# スレッドのルール（版 0.88.0）
 
 ## 目的
 
@@ -37,6 +37,7 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 | 今までと目的が違う依頼が来た | 変更せず、`message_coordinator` で、その目的のスレッドに渡すよう頼み（終わっていてもよい。`list_threads` で探し、無ければ新しいスレッド）、ユーザーに伝える（書く内容は `details/start.md`） |
 | 目的が違っても、前の会話の内容が必要で、会話が 20 万トークン以下 | 分けずに続ける |
 | 同じ対象を、ほかのスレッドが先に始めている | 同じ変更か、ブランチで分けられない対象（Artifact、PC のフォルダなど）なら、変更せず、`message_thread`（無ければ返信先）で依頼を渡し、ユーザーに伝える（ユーザーが重複を承知で頼んだときを除く）。目的が違えば、変更する箇所を、返信は不要と添えて、先に `message_thread` で 1 回伝え、返事を待たずに自分のブランチで始める。コンフリクトは、後からマージする方が、両方の変更を残して直す |
+| ほかのスレッドの結果を使うか、自分の結果が使われる | 待たずに始め、決まった部分と変更を直接渡し合う（`details/share.md`） |
 | 依頼か要点に名前のある Agent か Skill が無い | 別の方法で進め、無かったことを返信に書く |
 | Agent を使う（自分がその Agent のときを除く） | 対象と完了条件を渡して起動し、結果を自分で検証する |
 | 調査や作業を、サブエージェントに分ける（ユーザーか Agent の定義が、モデルを指定しているときを除く） | 作業に足りる、この会話より軽いモデルを、起動するときの `model` で指定する（読んで集めるだけなら haiku、実装と原因の調査なら sonnet）。設計や、判断の多い作業では指定せず、この会話と同じモデルにする。数ファイルを読むだけなら、分けずに自分で読む |
@@ -63,6 +64,7 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 | 読む場面 | 読むファイル |
 |---|---|
 | 新しいスレッドを頼むとき、担当を保存するとき | [details/start.md](details/start.md) |
+| 結果を渡し合うとき | [details/share.md](details/share.md) |
 | 返信に「要点の変更」を書くとき | [details/remarks.md](details/remarks.md) |
 | Claude Projects で、マージするとき、PC のログを保存するとき | [details/projects.md](details/projects.md) |
 | ローカルで、コーディネーターに返信するとき | [details/reply.md](details/reply.md) |

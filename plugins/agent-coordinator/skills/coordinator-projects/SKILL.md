@@ -4,7 +4,7 @@ description: "コーディネーターの Claude Projects での手順。hook �
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# コーディネーターの Claude Projects の手順（版 0.87.0）
+# コーディネーターの Claude Projects の手順（版 0.88.0）
 
 ## 目的
 
@@ -34,7 +34,6 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 | 場面 | 行うこと |
 |---|---|
 | 同じ目的のスレッドの、最後のやり取りから 1 時間を過ぎている | ツール `get_session` の `context_usage` で、会話の大きさを調べてから、頼む先を決める |
-| 計画で、先に終える必要のあるスレッドがある | 先のスレッドが完了してから立てる |
 | 前のスレッドが、アーティファクトのコメントを受け取っている | 新しいスレッドの依頼文に、その受け取りも引き継ぐよう書く |
 | ユーザーが結果を承認した | マージの承認も兼ねるので、聞き直さず、そのスレッドに、ユーザーの承認のメッセージを添えて、マージを頼む |
 | 使った Agent と Skill の行を書きたいが、許可の行が要点に無い | 完了した作業の結果を伝える返事の最後に、保存するかを聞く（聞き方は `details/consent.md`） |

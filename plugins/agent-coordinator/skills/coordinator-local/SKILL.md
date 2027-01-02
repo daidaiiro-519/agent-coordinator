@@ -4,7 +4,7 @@ description: "コーディネーターのローカル（Claude Code CLI）での
 compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。プラグイン agent-coordinator のhookとツールを使う"
 ---
 
-# コーディネーターのローカルの手順（版 0.87.0）
+# コーディネーターのローカルの手順（版 0.88.0）
 
 ## 目的
 
@@ -25,8 +25,8 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 ### 手順
 
 1. `TaskList` とツール `list` で、同じ目的のスレッドを探す
-2. 無ければ、`TaskCreate` でタスクを作り、説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。依存があれば、`TaskUpdate` の `addBlockedBy` で先のタスクを足す
-3. 先のタスクが完了してから、ツール `start` に、Agent、モデル、依頼文を渡して、スレッドを立てる
+2. 無ければ、`TaskCreate` でタスクを作り、説明に `agent: <Agent の名前>（<選んだ理由>）` と書く。coordinator-rules の判断で、後から始めると決めた作業にだけ、`TaskUpdate` の `addBlockedBy` で先のタスクを足す
+3. すぐに（先のタスクを足した作業は、そのタスクが完了してから）、ツール `start` に、Agent、モデル、依頼文を渡して、スレッドを立てる
 4. スレッドの名前あてに、`SendMessage` で「開始」と送る（スレッドは、届いたメッセージの from を返信先にするため）
 5. `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py wait <名前>` を `Monitor`（`timeout_ms` は 1800000）で実行し、見張りを張る
 6. 見張りの知らせか返信が来たら、ツール `list` でそのスレッドを見て、PR の説明文（`gh pr view <URL>`。PR が無ければ、報告のファイル）で、完了条件を満たすかを確かめる
@@ -44,7 +44,7 @@ compatibility: "Claude Codeが必要（ローカルか、Claude Projects）。�
 | 使う Agent が、ユーザーの指定にも要点にも無い | Agent の一覧の description から、目的の作業を受け持つ Agent を選び、無ければ Agent を渡さない |
 | memory が使えず、要点を書けない | 別の場所に書かず、ユーザーに伝えて、扱いを聞く |
 | MCP のツールが使えない | 同じ名前のコマンドを `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/thread.py` で実行する（引数は `thread.py help`） |
-| 返信が、スレッドからのエスカレーション | coordinator-rules の判断で答えを決め、`SendMessage` でスレッドの名前あてに答える |
+| 返信が、スレッドからのエスカレーションか、ほかのスレッドに渡す内容 | エスカレーションは、coordinator-rules の判断で答えを決める。渡す内容は、変えずにすぐ届ける。どちらも、`SendMessage` でスレッドの名前あてに送る |
 | 2 回頼んでも、スレッドどうしの変更が食い違う | マージの順番を決め直す |
 
 ## 守ること
